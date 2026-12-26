@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <meta name="description" content="工资分配与收支记账：四账户比例分配、趋势图表、分类构成、月度预算">
   <!-- 版本标记：发布后用来确认线上已是新版 -->
-  <meta name="salary-app-version" content="2026.12.26-glass">
+  <meta name="salary-app-version" content="2026.12.26-glass.3">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="apple-mobile-web-app-title" content="资产分配">
@@ -154,7 +154,10 @@
     }
     .glass--sheen.is-lit::after { opacity: 1; }
     @supports (corner-shape: superellipse(1)) {
-      .glass, .btn, .switch, .step, .tile, .control, .iconbtn, .chipwrap { corner-shape: superellipse(.8); }
+      /* 超椭圆（方圆）只用在"方的"东西上：卡片、输入框、圆形按钮。
+         胶囊形的东西——底部导航栏、按钮、开关、日期胶囊、提示条——必须保持正圆弧，否则两端会被拉出尖角 */
+      .glass, .tile, .control, .iconbtn { corner-shape: superellipse(.8); }
+      .tabbar, .btn, .switch, .step, .chipwrap, .toast, .pager__btn { corner-shape: round; }
     }
 
     /* 按压 / 悬停：只动 transform，弹簧回弹 */
@@ -174,7 +177,7 @@
       transition: transform .6s var(--pop), border-radius .6s var(--pop);
     }
     body.sheet-open .shell { transform: scale(.94) translateY(10px); overflow: hidden; box-shadow: 0 30px 80px rgba(10, 16, 30, .35); }
-    .main { min-width: 0; container-type: inline-size; display: grid; gap: var(--gap); align-content: start; }
+    .main { min-width: 0; container: main / inline-size; display: grid; gap: var(--gap); align-content: start; }
 
     /* 侧栏（≥900px 显示；900–1179px 收成图标） */
     .side { display: none; }
@@ -213,31 +216,35 @@
     }
     [data-theme="dark"] .side__pill { background: rgba(255, 255, 255, .15); }
 
-    /* 顶栏：透明的大标题，滚动后收成一条磨砂玻璃 */
+    /* 顶栏：透明的大标题，滚动时跟手收成一条磨砂玻璃（进度由脚本写进 --p），小标题显示当前所在的板块 */
     .topbar {
       position: sticky; top: 0; z-index: 30; display: flex; align-items: center; justify-content: space-between; gap: 12px;
       height: 56px; padding: 0 10px; margin: 0 -10px; border-radius: 22px;
     }
     .topbar::before {
-      content: ""; position: absolute; inset: 0; z-index: -1; border-radius: inherit; opacity: 0; transition: opacity .3s var(--ease);
+      content: ""; position: absolute; inset: 0; z-index: -1; border-radius: inherit;
       background: var(--bar-fill); -webkit-backdrop-filter: blur(22px) saturate(1.9); backdrop-filter: blur(22px) saturate(1.9);
       box-shadow: inset 0 1px 0 var(--g-hi), inset 0 0 0 1px var(--g-lo), 0 10px 30px -14px rgba(30, 44, 84, .3);
       /* 下边缘渐隐：滚动经过的内容从玻璃里平滑浮出，而不是被硬切一刀 */
       -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 16px), transparent); mask-image: linear-gradient(to bottom, #000 calc(100% - 16px), transparent);
+      /* 玻璃底随滚动进度浮现，并且比标题先一步变实：内容滚到标题下面时已经垫在玻璃上了 */
+      opacity: min(1, calc(var(--p, 0) * 1.7));
     }
-    .topbar.is-condensed::before { opacity: 1; }
     /* 宽屏：侧栏已经提供导航和工具，顶栏不必吸顶，随页面自然滚走 */
     @media (min-width: 900px) {
       .topbar { position: static; height: 64px; }
       .topbar::before, .topbar .compact { display: none; }
-      .topbar.is-condensed .large { opacity: 1; transform: none; }
     }
     .titles { display: grid; align-items: center; height: 44px; min-width: 0; }
-    .titles h1 { grid-area: 1 / 1; white-space: nowrap; transition: transform .4s var(--ease), opacity .28s var(--ease); }
+    .titles h1 { grid-area: 1 / 1; white-space: nowrap; }
     .titles .large { font-size: clamp(24px, 2vw, 30px); }
-    .titles .compact { font-size: 17px; opacity: 0; transform: translateY(10px) scale(.9); }
-    .topbar.is-condensed .large { opacity: 0; transform: translateY(-12px) scale(.88); }
-    .topbar.is-condensed .compact { opacity: 1; transform: none; }
+    .titles .compact { font-size: 17px; }
+    .compact__text { display: inline-block; }
+    /* 手机：大标题按滚动进度（--p，0 → 1）连续地缩小、上移、淡出，小标题同时从下方浮上来——严格跟手，不在某个临界点突然切换 */
+    @media (max-width: 899px) {
+      .titles .large { opacity: calc(1 - var(--p, 0)); transform: translateY(calc(var(--p, 0) * -14px)) scale(calc(1 - var(--p, 0) * .14)); }
+      .titles .compact { opacity: var(--p, 0); transform: translateY(calc((1 - var(--p, 0)) * 10px)) scale(calc(.9 + var(--p, 0) * .1)); }
+    }
     .title-page { display: none; }
     @media (min-width: 900px) { .title-app { display: none; } .title-page { display: inline; } }
     .actions { display: flex; gap: 6px; }
@@ -280,13 +287,17 @@
     .page { display: none; }
     .page.active { display: grid; gap: var(--gap); }
     /* 手机：三页横向排开，可以像翻页一样左右滑动切换（手势由脚本处理，竖向滚动仍然交给浏览器）。
-       非当前页绝对定位在两侧、不占高度，所以整体高度始终等于当前页 */
+       非当前页平时完全不渲染：既不占高度，也不会把文档撑出一段滚不到内容的空白（记账页比总览矮很多）；
+       只在翻页动画进行中才铺到两侧，松手回弹或翻过去之后又收起。
+       注意 .pages 上不能加 overflow: clip / hidden——那会把铺在外面的邻页整个裁掉，翻页时只能看到背景 */
     @media (max-width: 899px) {
-      .pages { position: relative; touch-action: pan-y pinch-zoom; overflow-x: clip; }
+      .pages { position: relative; touch-action: pan-y pinch-zoom; }
       .page { display: grid; gap: var(--gap); width: 100%; }
       .page.active { position: relative; z-index: 1; }
-      .page:not(.active) { position: absolute; top: var(--peek-top, 0px); left: var(--peek-left, 100%); visibility: hidden; pointer-events: none; }
-      .pages.is-dragging > .page:not(.active) { visibility: visible; }
+      .page:not(.active) { display: none; }
+      .pages.is-dragging > .page:not(.active), .pages.is-settling > .page:not(.active) {
+        display: grid; position: absolute; top: var(--peek-top, 0px); left: var(--peek-left, 100%); visibility: visible; pointer-events: none;
+      }
       .pages.is-dragging, .pages.is-settling { will-change: transform; }
       .pages.is-dragging { user-select: none; -webkit-user-select: none; }
       .pages.is-dragging .rec:active { transform: none; }
@@ -326,10 +337,21 @@
     .acct__num { font-size: clamp(19px, .5vw + 16px, 24px); font-weight: 800; line-height: 1.1; white-space: nowrap; }
     .acct__sub { font-size: 12px; color: var(--t3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
-    /* 总览下方：窄屏单列，内容区 ≥760px 时两列（图表占更宽的一列） */
+    /* 总览下方：窄屏单列。内容区 ≥760px 时排成整齐的两栏——左栏上下叠"本月小结 / 分类构成"，
+       右栏是和它们上下对齐的"收支趋势"，最下面"最近流水"通栏。每一条横线都能对齐，不会在矮卡片下面留半截空白 */
     .duo { display: grid; gap: var(--gap); }
-    @container (min-width: 760px) { .duo { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; } }
     .duo > .card { min-width: 0; }
+    @container main (min-width: 760px) {
+      .duo { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-areas: "summary trend" "donut trend" "recent recent"; }
+      .duo > [data-title="本月小结"] { grid-area: summary; display: flex; flex-direction: column; }
+      #pageOverviewCharts { grid-area: trend; }
+      #pageOverviewBreakdown { grid-area: donut; display: flex; flex-direction: column; }
+      .duo > [data-title="最近流水"] { grid-area: recent; }
+      /* 左栏被拉到和右栏等高时：预算条贴底、环形图垂直居中，空白落在卡片内部而不是卡片下面 */
+      .duo > [data-title="本月小结"] .stats { margin-bottom: 16px; }
+      .duo > [data-title="本月小结"] .budget { margin-top: auto; }
+      #pageOverviewBreakdown .donut-wrap { margin-block: auto; }
+    }
 
     .stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
     .stat { display: grid; gap: 3px; min-width: 0; }
@@ -379,11 +401,24 @@
 
     /* 图表 */
     .chart__bar { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; }
+    /* 图表上方的三个数字：合计（大字）占满左侧，日均和最高按内容宽度靠右；卡片很宽时中间自然留白，而不是把三项平均拉开 */
+    .trend__stats { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; column-gap: clamp(16px, 2.4vw, 40px); align-items: end; margin-bottom: 14px; }
+    .trend__total { display: grid; gap: 1px; min-width: 0; }
+    .trend__total b { font-size: clamp(22px, 2.2cqw + 16.3px, 30px); font-weight: 800; line-height: 1.1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .trend__total span { font-size: 12px; font-weight: 650; color: var(--t3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .trend__mini { display: grid; gap: 1px; min-width: 0; padding-bottom: 2px; }
+    .trend__mini .k { font-size: 11.5px; font-weight: 650; color: var(--t3); white-space: nowrap; }
+    .trend__mini b { font-size: 15px; font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .trend__mini small { font-size: 11.5px; font-weight: 650; color: var(--t3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    /* 上一期 / 下一期 + 中间的原生选择器 */
+    .stepper { display: inline-flex; align-items: center; gap: 4px; }
+    .stepper .iconbtn[disabled] { opacity: .35; pointer-events: none; }
+    .detail__more { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; padding: 2px 2px 0; font-size: 12.5px; color: var(--t3); }
     .chart { position: relative; height: 230px; }
     @container (min-width: 560px) { .chart { height: 260px; } }
-    .chart canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: pan-y; }
+    /* 图表可以按住滑动看每一格：竖向滚动仍交给浏览器，横向拖动用来翻页 */
+    .chart canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: pan-y; cursor: crosshair; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
     .chart-empty { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; text-align: center; padding: 20px; font-size: 13px; line-height: 1.5; color: var(--t3); }
-    .chart__foot { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; margin-top: 6px; font-size: 12px; color: var(--t2); }
     .legendbar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; margin-bottom: 4px; font-size: 12.5px; color: var(--t2); }
     .legend-item { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; font-weight: 650; transition: opacity .15s ease; }
     button.legend-item { cursor: pointer; user-select: none; -webkit-user-select: none; }
@@ -401,6 +436,7 @@
     .detail__stat { padding: 9px 10px; border-radius: var(--r-sm); background: var(--g-fill); box-shadow: inset 0 1px 0 var(--g-hi), inset 0 0 0 1px var(--g-lo); min-width: 0; }
     .detail__stat .k { display: block; color: var(--t3); font-size: 11.5px; margin-bottom: 3px; }
     .detail__stat .v { display: block; color: var(--t1); font-size: 13.5px; font-weight: 800; font-variant-numeric: tabular-nums; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .detail__stat .v.is-long { font-size: 11.5px; letter-spacing: -0.01em; }
     .detail__stat .v.expense { color: var(--c-expense); }
     .detail__list { display: flex; flex-direction: column; gap: 6px; max-height: 190px; overflow-y: auto; -webkit-overflow-scrolling: touch; margin-bottom: 10px; }
     .detail__item { display: flex; justify-content: space-between; gap: 10px; align-items: center; padding: 8px 10px; border-radius: var(--r-sm); background: var(--g-fill); font-size: 12.5px; }
@@ -426,9 +462,18 @@
     .legend li small { color: var(--t3); font-size: 11px; margin-left: 4px; }
     .legend__more { display: block; grid-column: 1 / -1; font-size: 11.5px; color: var(--t3); padding-top: 2px; }
 
-    /* 记录卡片：总览的"最近流水"和流水页共用。每笔一张独立卡片，之间留间隔 */
+    /* 记录列表：总览的"最近流水"和流水页共用。按天分组——同一天的记录装在同一张卡片里（行与行之间是一条细线），
+       不同天之间留间隔 */
     .rec-list { display: grid; gap: 10px; scroll-margin-top: 68px; }
-    .rec { display: grid; grid-template-columns: 44px minmax(0, 1fr) auto; align-items: center; gap: 8px 12px; padding: 12px 14px; border-radius: var(--r-md); }
+    .rec-group { overflow: hidden; }
+    .rec-group__head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; padding: 11px 16px 3px; font-size: 12.5px; font-weight: 700; color: var(--t2); }
+    .rec-group__sum { font-size: 12px; font-weight: 650; color: var(--t3); white-space: nowrap; }
+    .rec { display: grid; grid-template-columns: 44px minmax(0, 1fr) auto; align-items: center; gap: 8px 12px; padding: 10px 14px 11px; }
+    .rec + .rec { box-shadow: inset 0 1px 0 var(--divider); }
+    @media (hover: hover) {
+      .rec:hover { background: rgba(255, 255, 255, .26); }
+      [data-theme="dark"] .rec:hover { background: rgba(255, 255, 255, .05); }
+    }
     .rec.is-static { cursor: default; }
     .tile { width: 44px; height: 44px; border-radius: 14px; display: grid; place-items: center; color: var(--tint); background: color-mix(in srgb, var(--tint) 17%, transparent); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .55); }
     .tile .icon { width: 22px; height: 22px; }
@@ -441,8 +486,6 @@
     .rec__actions { display: flex; gap: 2px; margin-left: auto; }
     .chip-info { display: inline-flex; align-items: center; gap: 5px; height: 24px; padding: 0 8px; border-radius: 999px; font-size: 12px; font-weight: 650; color: var(--t2); background: var(--well); white-space: nowrap; font-variant-numeric: tabular-nums; }
     .chip-info .dot { width: 6px; height: 6px; box-shadow: none; }
-    .day { padding: 8px 6px 0; font-size: 12.5px; font-weight: 650; color: var(--t2); }
-    #pageRecords .rec-list > .day:first-child { padding-top: 0; }
     .empty { padding: 32px 16px; text-align: center; color: var(--t2); font-size: 13.5px; }
 
     /* 记账页 */
@@ -505,6 +548,11 @@
 
     /* 流水页工具栏 */
     .toolbar { display: grid; gap: 10px; padding: 12px; }
+    /* 宽屏：搜索框靠左、筛选项靠右，排在同一行，左右沿和下面每一行流水对齐 */
+    @container main (min-width: 760px) {
+      .toolbar { grid-template-columns: minmax(240px, 360px) minmax(0, 1fr); align-items: center; }
+      .toolbar .chiprow { justify-content: flex-end; }
+    }
     .search { position: relative; display: block; }
     .search .icon { position: absolute; left: 14px; top: 50%; translate: 0 -50%; width: 18px; height: 18px; color: var(--t3); pointer-events: none; }
     .search .control { padding-left: 42px; height: 46px; }
@@ -603,7 +651,7 @@
     /* 数值变化时的轻微弹动 */
     .value-pop { display: inline-block; animation: valuePop .36s var(--ease); }
     @keyframes valuePop { 0% { transform: scale(.98); opacity: .8; } 45% { transform: scale(1.04); opacity: 1; } 100% { transform: scale(1); opacity: 1; } }
-    .rec, .day { animation: rowIn .45s var(--ease) backwards; animation-delay: calc(var(--i, 0) * 30ms); }
+    .rec { animation: rowIn .45s var(--ease) backwards; animation-delay: calc(var(--i, 0) * 30ms); }
     @keyframes rowIn { from { opacity: 0; transform: translateX(-8px); } to { opacity: 1; transform: none; } }
 
     /* ===== 零散补充 ===== */
@@ -624,12 +672,12 @@
       .topbar .actions { gap: 3px; }
       .row2 { grid-template-columns: minmax(0, 1fr); }
     }
-    /* 宽屏的流水页：卡片摊成一行——图标、标题、标签、金额、操作（总览里的最近流水卡片较窄，保持两行） */
+    /* 宽屏的流水页和通栏的最近流水：每笔摊成一行——图标、标题、标签、金额、操作 */
     @container (min-width: 760px) {
-      #pageRecords .rec { grid-template-columns: 44px minmax(0, 1fr) auto auto auto; }
-      #pageRecords .rec__foot { display: contents; }
-      #pageRecords .tile { order: 0; } #pageRecords .rec__main { order: 1; } #pageRecords .rec__meta { order: 2; }
-      #pageRecords .rec__amt { order: 3; min-width: 110px; } #pageRecords .rec__actions { order: 4; }
+      :is(#pageRecords, #recentList) .rec { grid-template-columns: 44px minmax(0, 1fr) auto auto auto; }
+      :is(#pageRecords, #recentList) .rec__foot { display: contents; }
+      :is(#pageRecords, #recentList) .tile { order: 0; } :is(#pageRecords, #recentList) .rec__main { order: 1; } :is(#pageRecords, #recentList) .rec__meta { order: 2; }
+      :is(#pageRecords, #recentList) .rec__amt { order: 3; min-width: 110px; } :is(#pageRecords, #recentList) .rec__actions { order: 4; }
     }
     .btn--ghost.btn--danger { color: var(--c-expense); }
     .list-row .dot { width: 7px; height: 7px; }
@@ -672,7 +720,7 @@
       <header class="topbar" id="topbar">
         <div class="titles">
           <h1 class="large"><span class="title-app">资产分配</span><span class="title-page">资产总览</span></h1>
-          <h1 class="compact"><span class="title-app">资产分配</span><span class="title-page">资产总览</span></h1>
+          <h1 class="compact"><span class="compact__text" id="topbarTitle">资产总览</span></h1>
         </div>
         <div class="actions">
           <button class="iconbtn glass glass--sheen press" onclick="openReminderModal()" aria-label="提醒"><i data-icon="bell" class="icon"></i></button>
@@ -716,7 +764,7 @@
 
           <div class="duo">
             <!-- 本月小结 + 月度预算 -->
-            <article class="card glass">
+            <article class="card glass" data-title="本月小结">
               <div class="card__head">
                 <div><h3 class="card__title">本月小结</h3><p class="card__sub">与上月对比</p></div>
                 <label class="chipwrap"><i data-icon="calendar" class="icon icon--sm"></i><input type="month" id="monthSummaryPicker" class="chipctl" onchange="renderMonthSummary()" aria-label="选择要查看的月份"></label>
@@ -740,16 +788,25 @@
             </article>
 
             <!-- 收支趋势 -->
-            <article class="card glass" id="pageOverviewCharts">
+            <article class="card glass" id="pageOverviewCharts" data-title="收支趋势">
               <div class="card__head">
-                <div><h3 class="card__title">收支趋势</h3><p class="card__sub" id="trendSubtitle"></p></div>
+                <h3 class="card__title">收支趋势</h3>
                 <div class="seg seg--sm"><span class="seg__pill js-pill"></span><button id="breakdownExpenseBtn" class="active" onclick="setBreakdownMode('expense')">支出</button><button id="breakdownIncomeBtn" onclick="setBreakdownMode('income')">收入</button></div>
+              </div>
+              <div class="trend__stats">
+                <div class="trend__total"><b class="num out" id="trendStatTotal">¥0</b><span id="trendStatCaption">本月支出合计</span></div>
+                <div class="trend__mini"><span class="k" id="trendStatAvgLabel">日均</span><b class="num" id="trendStatAvg">¥0</b><small id="trendStatAvgSub"></small></div>
+                <div class="trend__mini"><span class="k" id="trendStatMaxLabel">单日最高</span><b class="num" id="trendStatMax">—</b><small id="trendStatMaxSub"></small></div>
               </div>
               <div class="chart__bar">
                 <div class="seg seg--sm"><span class="seg__pill js-pill"></span><button id="trendModeYear" onclick="setTrendView('year')">年</button><button id="trendModeMonth" class="active" onclick="setTrendView('month')">月</button><button id="trendModeWeek" onclick="setTrendView('week')">周</button></div>
-                <label class="chipwrap" id="trendYearWrap"><select id="trendYearPicker" class="chipctl" onchange="onTrendPickerChange()" aria-label="选择年份"></select><i data-icon="chevron" class="icon icon--xs"></i></label>
-                <label class="chipwrap" id="trendMonthWrap" hidden><i data-icon="calendar" class="icon icon--sm"></i><input type="month" id="trendMonthPicker" class="chipctl" onchange="onTrendPickerChange()" aria-label="选择月份"></label>
-                <label class="chipwrap" id="trendDateWrap" hidden><i data-icon="calendar" class="icon icon--sm"></i><input type="date" id="trendDatePicker" class="chipctl" onchange="onTrendPickerChange()" aria-label="选择日期"></label>
+                <div class="stepper">
+                  <button type="button" class="iconbtn iconbtn--sm glass press" id="trendPrevBtn" onclick="stepTrendPeriod(-1)" aria-label="上一期"><i data-icon="chevron" class="icon icon--sm" style="transform:rotate(180deg)"></i></button>
+                  <label class="chipwrap" id="trendYearWrap"><select id="trendYearPicker" class="chipctl" onchange="onTrendPickerChange(event)" aria-label="选择年份"></select><i data-icon="chevron" class="icon icon--xs"></i></label>
+                  <label class="chipwrap" id="trendMonthWrap" hidden><i data-icon="calendar" class="icon icon--sm"></i><input type="month" id="trendMonthPicker" class="chipctl" onchange="onTrendPickerChange(event)" aria-label="选择月份"></label>
+                  <label class="chipwrap" id="trendDateWrap" hidden><i data-icon="calendar" class="icon icon--sm"></i><input type="date" id="trendDatePicker" class="chipctl" onchange="onTrendPickerChange(event)" aria-label="选择日期"></label>
+                  <button type="button" class="iconbtn iconbtn--sm glass press" id="trendNextBtn" onclick="stepTrendPeriod(1)" aria-label="下一期"><i data-icon="chevron" class="icon icon--sm"></i></button>
+                </div>
               </div>
               <div class="legendbar">
                 <span class="legend-item" id="legendType"><span class="legend-line" id="legendTypeLine"></span><span id="legendTypeText">支出</span></span>
@@ -768,11 +825,10 @@
                 </div>
                 <div class="detail__list" id="trendDetailList"></div>
               </div>
-              <div class="chart__foot"><span class="t3" id="trendRangeText"></span></div>
             </article>
 
             <!-- 分类构成 -->
-            <article class="card glass card--donut" id="pageOverviewBreakdown">
+            <article class="card glass card--donut" id="pageOverviewBreakdown" data-title="分类构成">
               <div class="card__head"><div><h3 class="card__title">分类构成</h3><p class="card__sub" id="breakdownSubtitle"></p></div></div>
               <div class="donut-wrap">
                 <div class="donut">
@@ -784,8 +840,8 @@
               </div>
             </article>
 
-            <!-- 最近流水：每笔一张卡片 -->
-            <article class="card glass">
+            <!-- 最近流水：最近 4 笔，同一天的挨在一起 -->
+            <article class="card glass" data-title="最近流水">
               <div class="card__head"><div><h3 class="card__title">最近流水</h3><p class="card__sub">最近 4 笔</p></div><button class="link" onclick="switchPage('records')">查看全部 <i data-icon="chevron" class="icon icon--xs"></i></button></div>
               <div class="rec-list" id="recentList"></div>
             </article>
@@ -1728,7 +1784,7 @@
     const bal = getAccountBalance(from);
     const amount = parseFloat(document.getElementById('transferAmount').value) || 0;
     const overdraft = amount > 0 && amount > bal;
-    hintEl.textContent = `当前余额 ${formatMoney(bal)}${overdraft ? ` · 本次将透支 ${formatMoney(amount - bal)}` : ''}`;
+    hintEl.textContent = `当前余额 ${formatCompactMoney(bal)}${overdraft ? ` · 本次将透支 ${formatMoney(amount - bal)}` : ''}`;
     hintEl.classList.toggle('warn', overdraft);
   }
 
@@ -1843,10 +1899,10 @@
     const bar = document.getElementById('budgetBar');
     bar.style.setProperty('--bar', over ? 'var(--c-expense)' : pct >= 80 ? 'var(--c-fund)' : 'var(--c-save)');
     bar.style.setProperty('--p', String(pct / 100));
-    document.getElementById('budgetSpent').textContent = `已支出 ${formatMoney(spent)}`;
+    document.getElementById('budgetSpent').textContent = `已支出 ${formatCompactMoney(spent)}`;
     document.getElementById('budgetLeft').textContent = over
-      ? `已超支 ${formatMoney(spent - budget)}`
-      : `剩余 ${formatMoney(budget - spent)} / 预算 ${formatMoney(budget)}`;
+      ? `已超支 ${formatCompactMoney(spent - budget)}`
+      : `剩余 ${formatCompactMoney(budget - spent)} / 预算 ${formatCompactMoney(budget)}`;
     document.getElementById('budgetFoot').classList.toggle('over', over);
   }
 
@@ -2054,7 +2110,7 @@
     const bal = getAccountBalance(account);
     const amount = parseFloat(document.getElementById('expenseAmount').value) || 0;
     const overdraft = amount > 0 && amount > bal;
-    hintEl.textContent = `当前余额 ${formatMoney(bal)}${overdraft ? ` · 本次将透支 ${formatMoney(amount - bal)}` : ''}`;
+    hintEl.textContent = `当前余额 ${formatCompactMoney(bal)}${overdraft ? ` · 本次将透支 ${formatMoney(amount - bal)}` : ''}`;
     hintEl.classList.toggle('warn', overdraft);
   }
 
@@ -2283,43 +2339,91 @@
       if (wrap) wrap.hidden = trendViewMode !== mode;
     });
 
-    const subtitle = document.getElementById('trendSubtitle');
-    if (subtitle) {
-      if (trendViewMode === 'year') subtitle.innerText = '全年各月的收入、支出与净资产走势。点图例可显隐序列。';
-      if (trendViewMode === 'month') subtitle.innerText = '当月每日收支走势，点按图表查看某天明细。点图例可显隐序列。';
-      if (trendViewMode === 'week') subtitle.innerText = '所选日期所在周（周一~周日）的每日收支。点图例可显隐序列。';
-    }
+    updateTrendStepper();
   }
 
-  function setTrendView(mode) {
-    if (mode !== 'month') {
-      selectedTrendDay = null;
-      const detailCard = document.getElementById('trendDetailCard');
-      if (detailCard) detailCard.classList.remove('show');
+  // 年 / 月 / 周共用一个"关注日期"：切换视图时年跟着月走、月跟着周走，不会看着 3 月切到年视图却跳回别的年份。
+  // 年份只列有记录的，关注日期落在没有记录的年份时折到最近的有记录的一年
+  let trendFocusDate = trendSelectedDate || todayStr();
+  function applyTrendFocus() {
+    const years = getAvailableTrendYears();
+    if (trendViewMode === 'year' && !years.includes(trendFocusDate.slice(0, 4))) {
+      trendFocusDate = years[years.length - 1] + trendFocusDate.slice(4);
     }
-    trendViewMode = mode;
-    localStorage.setItem('salary_trend_view_mode', mode);
+    trendSelectedYear = trendFocusDate.slice(0, 4);
+    trendSelectedMonth = trendFocusDate.slice(0, 7);
+    trendSelectedDate = trendFocusDate;
+  }
+  // 写成合法的 YYYY-MM-DD：1 月 32 日、平年的 2 月 29 日会折到月底
+  function normalizeDateStr(year, month, day) {
+    const last = new Date(year, month, 0).getDate();
+    const d = new Date(year, month - 1, Math.min(day, last));
+    return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+  }
+  const closeTrendDetailCard = () => {
+    selectedTrendDay = null;
+    const detailCard = document.getElementById('trendDetailCard');
+    if (detailCard) detailCard.classList.remove('show');
+  };
+
+  // 上一期 / 下一期：年视图 ±1 年、月视图 ±1 月、周视图 ±1 周，两端只到有记录的年份（按钮到边界会禁用，这里再挡一道）
+  function updateTrendStepper() {
+    const years = getAvailableTrendYears().map(Number);
+    const lo = new Date(Math.min(...years), 0, 1), hi = new Date(Math.max(...years) + 1, 0, 1);
+    const [y, m] = [Number(trendFocusDate.slice(0, 4)), Number(trendFocusDate.slice(5, 7))];
+    const start = trendViewMode === 'year' ? new Date(y, 0, 1) : trendViewMode === 'month' ? new Date(y, m - 1, 1) : getWeekStart(trendFocusDate);
+    const prevStart = trendViewMode === 'year' ? new Date(y - 1, 0, 1) : trendViewMode === 'month' ? new Date(y, m - 2, 1) : new Date(start.getTime() - 7 * 86400000);
+    const nextStart = trendViewMode === 'year' ? new Date(y + 1, 0, 1) : trendViewMode === 'month' ? new Date(y, m, 1) : new Date(start.getTime() + 7 * 86400000);
+    const state = { atFirst: prevStart < lo, atLast: nextStart >= hi };
+    Object.entries({ trendPrevBtn: state.atFirst, trendNextBtn: state.atLast }).forEach(([id, off]) => {
+      const btn = document.getElementById(id);
+      if (btn) btn.disabled = off;
+    });
+    return state;
+  }
+
+  function stepTrendPeriod(delta) {
+    const edge = updateTrendStepper();
+    if ((delta < 0 && edge.atFirst) || (delta > 0 && edge.atLast)) return;
+    const years = getAvailableTrendYears().map(Number);
+    const [y, m, d] = [Number(trendFocusDate.slice(0, 4)), Number(trendFocusDate.slice(5, 7)), Number(trendFocusDate.slice(8, 10))];
+    let next;
+    if (trendViewMode === 'year') next = normalizeDateStr(clamp(y + delta, Math.min(...years), Math.max(...years)), m, d);
+    else if (trendViewMode === 'month') { const t = new Date(y, m - 1 + delta, 1); next = normalizeDateStr(t.getFullYear(), t.getMonth() + 1, d); }
+    else { const t = new Date(y, m - 1, d + delta * 7); next = normalizeDateStr(t.getFullYear(), t.getMonth() + 1, t.getDate()); }
+    if (next === trendFocusDate) return;
+    trendFocusDate = next;
+    applyTrendFocus();
+    closeTrendDetailCard();
     ensureTrendPickerValues();
     updateTrendControlUI();
     renderTrendChart();
     renderBreakdownChart();
   }
 
-  function onTrendPickerChange() {
-    const yearPicker = document.getElementById('trendYearPicker');
-    const monthPicker = document.getElementById('trendMonthPicker');
-    const datePicker = document.getElementById('trendDatePicker');
-    if (yearPicker) trendSelectedYear = yearPicker.value || String(nowDate().getFullYear());
-    if (monthPicker) {
-      const nextMonth = monthPicker.value || thisMonthStr();
-      if (nextMonth !== trendSelectedMonth) {
-        selectedTrendDay = null;
-        const detailCard = document.getElementById('trendDetailCard');
-        if (detailCard) detailCard.classList.remove('show');
-      }
-      trendSelectedMonth = nextMonth;
+  function setTrendView(mode) {
+    if (mode === trendViewMode) return;
+    trendViewMode = mode;
+    try { localStorage.setItem('salary_trend_view_mode', mode); } catch (e) {}
+    applyTrendFocus();
+    closeTrendDetailCard();
+    ensureTrendPickerValues();
+    updateTrendControlUI();
+    renderTrendChart();
+    renderBreakdownChart();
+  }
+
+  function onTrendPickerChange(evt) {
+    const input = evt && evt.target ? evt.target : null;
+    const value = input ? input.value : '';
+    if (value) {
+      // 只换动了的那一部分：选年份保留月日、选月份保留日，另外两个视图跟着对齐
+      if (input.id === 'trendYearPicker') trendFocusDate = normalizeDateStr(Number(value), Number(trendFocusDate.slice(5, 7)), Number(trendFocusDate.slice(8, 10)));
+      else if (input.id === 'trendMonthPicker') trendFocusDate = normalizeDateStr(Number(value.slice(0, 4)), Number(value.slice(5, 7)), Number(trendFocusDate.slice(8, 10)));
+      else if (input.id === 'trendDatePicker') trendFocusDate = value;
     }
-    if (datePicker) trendSelectedDate = datePicker.value || todayStr();
+    applyTrendFocus();
+    closeTrendDetailCard();
     renderTrendChart();
     renderBreakdownChart();
   }
@@ -2413,8 +2517,6 @@
   let chartAnimationFrame = null;
   let trendChartHitData = null;
   let selectedTrendDay = null;
-  let trendPointerActive = false;
-  let trendTapPending = false;
   // 图例点击隐藏的序列。净资产是累计值、量级远大于当期收支，默认隐藏让图聚焦收支波动；
   // 用户点图例显隐后记住选择（默认只藏净资产，轨迹仍可随时点回）
   let hiddenTrendSeriesArr = safeParse(localStorage.getItem('salary_trend_hidden_series'), ['net']);
@@ -2722,7 +2824,7 @@
     const total = records.reduce((sum, r) => sum + Number(isIncome ? r.total : r.amount || 0), 0);
     if (titleEl) {
       const rangeLabel = getTrendRangeBounds().label;
-      titleEl.innerText = `${breakdownDetailNames[index]} · ${formatMoney(total)}（${rangeLabel}）`;
+      titleEl.innerText = `${breakdownDetailNames[index]} · ${formatCompactMoney(total)}（${rangeLabel}）`;
     }
 
     // 按日期倒序，同一天内后录入的排前面（与流水列表一致），不依赖事件流的遍历顺序
@@ -2754,24 +2856,23 @@
   }
 
 
+  // 汇总类金额的短写：千位用 k、万位用"万"（¥4.93k / ¥2.67万），一千以内保留到分（¥36.5、¥190）。
+  // 用在余额、合计、图表这些"看个大概"的地方；每一笔流水的金额仍然用下面的 formatMoney 精确到分
   function formatCompactMoney(value) {
-    const num = Number(value || 0);
+    const num = Number(value) || 0;
     const abs = Math.abs(num);
     const sign = num < 0 ? '-' : '';
+    const trim = n => String(+n.toFixed(2));                            // 去掉多余的 0：4.90 → 4.9，2.00 → 2
 
-    if (abs >= 100000000) {
-      const v = abs / 100000000;
-      return `${sign}¥${v >= 100 ? v.toFixed(0) : v >= 10 ? v.toFixed(1) : v.toFixed(2)}亿`;
-    }
-    if (abs >= 10000) {
-      const v = abs / 10000;
-      return `${sign}¥${v >= 100 ? v.toFixed(0) : v >= 10 ? v.toFixed(1) : v.toFixed(2)}万`;
-    }
+    if (abs >= 100000000) return `${sign}¥${trim(abs / 100000000)}亿`;
+    if (abs >= 10000000) return `${sign}¥${Math.round(abs / 10000)}万`; // 上千万：整数万就够了
+    if (abs >= 1000000) return `${sign}¥${(abs / 10000).toFixed(1).replace(/\.0$/, '')}万`;
+    if (abs >= 10000) return `${sign}¥${trim(abs / 10000)}万`;
     if (abs >= 1000) {
-      const v = abs / 1000;
-      return `${sign}¥${v >= 100 ? v.toFixed(0) : v >= 10 ? v.toFixed(1) : v.toFixed(2)}k`;
+      const v = +(abs / 1000).toFixed(2);
+      return v >= 10 ? `${sign}¥1万` : `${sign}¥${trim(v)}k`;          // 9,999 四舍五入满 10k，直接进位成 1万
     }
-    return `${sign}¥${abs.toFixed(2)}`;
+    return `${sign}¥${Number.isInteger(abs) ? abs : trim(abs)}`;
   }
 
   // 流水、明细、确认框用：精确到分并加千分位（¥1,234.56）。卡片和图表继续用上面的紧凑格式
@@ -2788,25 +2889,22 @@
     ensureTrendPickerValues();
     updateTrendControlUI();
 
-    if (!events.length) {
-      const rangeText = document.getElementById('trendRangeText');
-      if (rangeText) rangeText.innerHTML = '<strong>当前范围：</strong>暂无数据';
-      return [];
-    }
+    if (!events.length) return [];
 
     let buckets = [];
     let startDate;
     let endDate;
-    let rangeLabel = '';
 
     if (trendViewMode === 'year') {
       const year = parseInt(trendSelectedYear, 10) || nowDate().getFullYear();
       startDate = new Date(year, 0, 1, 0, 0, 0, 0);
       endDate = new Date(year + 1, 0, 1, 0, 0, 0, 0);
-      rangeLabel = `${year}年（x 轴：月份）`;
+      // dateKey：年视图是 'YYYY-MM'，月 / 周视图是 'YYYY-MM-DD'，明细、选中标记、"今天"都靠它对上
       buckets = Array.from({ length: 12 }, (_, index) => ({
         key: index + 1,
         label: `${index + 1}月`,
+        dateKey: `${year}-${pad2(index + 1)}`,
+        title: `${year}年${index + 1}月`,
         income: 0,
         expense: 0,
         net: 0
@@ -2824,14 +2922,19 @@
       startDate = new Date(year, month - 1, 1, 0, 0, 0, 0);
       endDate = new Date(year, month, 1, 0, 0, 0, 0);
       const daysInMonth = new Date(year, month, 0).getDate();
-      rangeLabel = `${trendSelectedMonth}（x 轴：日期）`;
-      buckets = Array.from({ length: daysInMonth }, (_, index) => ({
-        key: index + 1,
-        label: `${index + 1}日`,
-        income: 0,
-        expense: 0,
-        net: 0
-      }));
+      buckets = Array.from({ length: daysInMonth }, (_, index) => {
+        const dateKey = `${year}-${pad2(month)}-${pad2(index + 1)}`;
+        const day = dateLabel(dateKey);
+        return {
+          key: index + 1,
+          label: `${index + 1}日`,
+          dateKey,
+          title: `${day.text} ${day.week}`,
+          income: 0,
+          expense: 0,
+          net: 0
+        };
+      });
 
       events.forEach(event => {
         const dateObj = new Date(`${event.dateKey}T00:00:00`);
@@ -2848,14 +2951,18 @@
       const weekLabels = ['周一', '周二', '周三', '周四', '周五', '周六', '周日'];
       startDate = getWeekStart(trendSelectedDate);
       endDate = new Date(startDate.getTime() + 7 * 24 * 60 * 60 * 1000);
-      rangeLabel = `${formatDateLocal(startDate)} ~ ${formatDateLocal(new Date(endDate.getTime() - 24 * 60 * 60 * 1000))}（x 轴：星期）`;
-      buckets = Array.from({ length: 7 }, (_, index) => ({
-        key: index,
-        label: weekLabels[index],
-        income: 0,
-        expense: 0,
-        net: 0
-      }));
+      buckets = Array.from({ length: 7 }, (_, index) => {
+        const dateKey = formatDateLocal(new Date(startDate.getTime() + index * 24 * 60 * 60 * 1000));
+        return {
+          key: index,
+          label: weekLabels[index],
+          dateKey,
+          title: `${weekLabels[index]} ${dateLabel(dateKey).text}`,
+          income: 0,
+          expense: 0,
+          net: 0
+        };
+      });
 
       events.forEach(event => {
         const dateObj = new Date(`${event.dateKey}T00:00:00`);
@@ -2880,36 +2987,59 @@
       };
     });
 
-    const rangeText = document.getElementById('trendRangeText');
-    if (rangeText) rangeText.innerHTML = `<strong>当前范围：</strong>${rangeLabel}`;
-
     return buckets;
   }
 
-  function drawLine(ctx, points, color, progress = 1, pointEvery = 1) {
-    if (!points.length) return;
-    const visibleCount = Math.max(1, Math.ceil(points.length * progress));
-    const visiblePoints = points.slice(0, visibleCount);
+  /* ---------- 趋势图的交互状态与绘制工具 ---------- */
+  let trendHover = -1;                 // 手指或鼠标正指着的那一格（下标），-1 表示没有
+  let trendPress = false;              // 手指正按在图表上
+  let trendPaint = null;               // 当前这张图的重绘函数：高亮某一格时不必重新算数据
+  const FONT = '-apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif';
 
-    ctx.beginPath();
-    ctx.lineWidth = 2.2;
-    ctx.strokeStyle = color;
-    traceSmoothPath(ctx, visiblePoints);
-    ctx.stroke();
+  function resetTrendPointer() {
+    trendPress = false;
+    setTrendHover(-1);
+  }
+  function setTrendHover(index) {
+    const next = trendChartHitData ? index : -1;
+    if (next === trendHover) return;
+    trendHover = next;
+    if (trendPaint && !chartAnimationFrame) trendPaint(1);
+  }
 
-    visiblePoints.forEach((point, index) => {
-      const isEndpoint = index === 0 || index === visiblePoints.length - 1;
-      if (!isEndpoint && pointEvery > 1 && index % pointEvery !== 0) return;
-
-      ctx.beginPath();
-      ctx.fillStyle = '#ffffff';
-      ctx.arc(point.x, point.y, 3.1, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.beginPath();
-      ctx.fillStyle = color;
-      ctx.arc(point.x, point.y, 2.1, 0, Math.PI * 2);
-      ctx.fill();
-    });
+  // 取整的刻度：把 [min, max] 扩成若干等份，每份是 1 / 2 / 2.5 / 5 × 10ⁿ 这样的整数，轴上不再出现 ¥592 这种数
+  function niceStep(raw) {
+    if (!(raw > 0)) return 1;
+    const mag = Math.pow(10, Math.floor(Math.log10(raw)));
+    const n = raw / mag;
+    return (n <= 1 ? 1 : n <= 2 ? 2 : n <= 2.5 ? 2.5 : n <= 5 ? 5 : 10) * mag;
+  }
+  function niceScale(min, max) {
+    if (!(max > min)) { const spread = Math.max(Math.abs(max) * 0.2, 1); min -= spread; max += spread; }
+    const step = niceStep((max - min) / 4);
+    const lo = Math.floor(min / step + 1e-9) * step;
+    return { lo, hi: Math.ceil(max / step - 1e-9) * step, step };
+  }
+  const scaleTicks = scale => {
+    const ticks = [];
+    for (let v = scale.lo; v <= scale.hi + scale.step * 1e-6; v += scale.step) ticks.push(Number(v.toFixed(6)));
+    return ticks;
+  };
+  // 轴标签：整条轴用同一个单位（k 或 万），不会出现 ¥17.5k 和 ¥2万 混在一起
+  function axisLabels(scale) {
+    const top = Math.max(Math.abs(scale.lo), Math.abs(scale.hi));
+    const unit = top >= 1e8 ? [1e8, '亿'] : top >= 1e4 ? [1e4, '万'] : top >= 1e3 ? [1e3, 'k'] : [1, ''];
+    return scaleTicks(scale).map(v => (v === 0 ? '¥0' : `${v < 0 ? '-' : ''}¥${+(v / unit[0]).toFixed(2)}${unit[1]}`));
+  }
+  // 图表上的金额统一用 k / 万 的短写
+  const statMoney = formatCompactMoney;
+  // 把主题色（#rgb / #rrggbb）变成带透明度的颜色，用来画曲线下方的渐变
+  function tint(color, alpha) {
+    const m = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(String(color || '').trim());
+    if (!m) return '';
+    const h = m[1].length === 3 ? [...m[1]].map(c => c + c).join('') : m[1];
+    const n = parseInt(h, 16);
+    return `rgba(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}, ${alpha})`;
   }
 
   // 单调三次插值平滑（同 d3 curveMonotoneX）：曲线圆润但不过冲，不会在数据点之间造出假峰谷
@@ -2942,41 +3072,90 @@
     }
   }
 
-
-  function getRecordsForDate(dateStr) {
+  // 某个时间范围内的流水（收入按入账日期，支出按支出日期），按时间先后排好。[fromKey, toKey)
+  function getRecordsInRange(fromKey, toKey) {
+    const inRange = key => key >= fromKey && key < toKey;
     const income = salaryRecords
-      .filter(r => (r.date || `${r.month || ''}-01`) === dateStr)
+      .filter(r => inRange(r.date || (r.month ? `${r.month}-01` : '')))
       .map(r => ({
         type: 'income',
+        key: r.date || (r.month ? `${r.month}-01` : ''),
         label: r.incomeName || '收入',
         amount: Number(r.total || 0),
         time: getSalaryEventDateTime(r)
       }));
-
     const expense = expenseRecords
-      .filter(r => r.date === dateStr)
+      .filter(r => inRange(r.date || ''))
       .map(r => ({
         type: 'expense',
+        key: r.date || '',
         label: [r.category, (r.note && r.note !== '无备注') ? r.note : ''].filter(Boolean).join(' · ') || accountNames[r.account] || '支出',
         amount: Number(r.amount || 0),
         time: getExpenseEventDateTime(r)
       }));
-
     return income.concat(expense).sort((a, b) => a.time - b.time);
   }
 
-  function showTrendDayDetail(index) {
-    if (trendViewMode !== 'month' || !trendChartHitData) return;
-    const { data } = trendChartHitData;
-    if (!data[index]) return;
+  // 图表上方的三个数字：合计、日均、最高
+  function trendPeriodCaption() {
+    const now = nowDate();
+    const { start, end } = getTrendRangeBounds();
+    const y = start.getFullYear(), m = start.getMonth() + 1;
+    if (trendViewMode === 'year') return y === now.getFullYear() ? '今年' : `${y}年`;
+    if (trendViewMode === 'month') return y === now.getFullYear() && m === now.getMonth() + 1 ? '本月' : y === now.getFullYear() ? `${m}月` : `${y}年${m}月`;
+    if (now >= start && now < end) return '本周';
+    const last = new Date(end.getTime() - 24 * 60 * 60 * 1000);
+    const sameMonth = last.getFullYear() === y && last.getMonth() + 1 === m;
+    return sameMonth ? `${m}月${start.getDate()}–${last.getDate()}日` : `${m}月${start.getDate()}日–${last.getMonth() + 1}月${last.getDate()}日`;
+  }
+  function renderTrendStats(data, values) {
+    const total = values.reduce((sum, v) => sum + v, 0);
+    const isYear = trendViewMode === 'year';
+    const todayKey = todayStr();
+    const todayIndex = data.findIndex(item => item.dateKey === todayKey.slice(0, isYear ? 7 : 10));
+    const elapsed = todayIndex >= 0 ? todayIndex + 1 : data.length;          // 还没过的日子 / 月份不算进平均
+    let maxIndex = -1;
+    values.forEach((v, index) => { if (v > 0 && (maxIndex < 0 || v > values[maxIndex])) maxIndex = index; });
+    const isExpenseMode = breakdownMode === 'expense';
+    const set = (id, text) => { const el = document.getElementById(id); if (el) el.textContent = text; };
+    set('trendStatTotal', statMoney(total));
+    set('trendStatCaption', `${trendPeriodCaption()}${isExpenseMode ? '支出' : '收入'}合计`);
+    // 年视图的一格是一个月，平均按月算；月 / 周视图按天算
+    set('trendStatAvgLabel', isYear ? '月均' : '日均');
+    const avg = total / Math.max(1, elapsed);                            // 平均值是算出来的，千元以内取整（¥190，而不是 ¥189.62）
+    set('trendStatAvg', statMoney(avg >= 1000 ? avg : Math.round(avg)));
+    set('trendStatAvgSub', elapsed > 0 ? `按 ${elapsed} ${isYear ? '个月' : '天'}计` : '');
+    set('trendStatMaxLabel', isYear ? '单月最高' : '单日最高');
+    set('trendStatMax', maxIndex >= 0 ? statMoney(values[maxIndex]) : '—');
+    set('trendStatMaxSub', maxIndex >= 0 ? data[maxIndex].label : '无记录');
+    const totalEl = document.getElementById('trendStatTotal');
+    if (totalEl) { totalEl.classList.toggle('out', isExpenseMode); totalEl.classList.toggle('in', !isExpenseMode); }
+  }
 
-    const [year, month] = (trendSelectedMonth || thisMonthStr()).split('-');
-    const day = String(index + 1).padStart(2, '0');
-    const dateStr = `${year}-${month}-${day}`;
-    selectedTrendDay = dateStr;
+  function trendIndexAt(evt) {
+    if (!trendChartHitData || !evt || typeof evt.clientX !== 'number') return -1;
+    const canvas = document.getElementById('trendChart');
+    if (!canvas) return -1;
+    const { count, padLeft, chartWidth } = trendChartHitData;
+    if (count <= 1) return 0;
+    const x = evt.clientX - canvas.getBoundingClientRect().left;
+    return clamp(Math.round((x - padLeft) / chartWidth * (count - 1)), 0, count - 1);
+  }
 
-    const row = data[index];
-    const records = getRecordsForDate(dateStr);
+  // 点图表上的某一格：展开这一格（某天 / 某月）的收支明细
+  function showTrendBucketDetail(index) {
+    const data = trendChartHitData && trendChartHitData.data;
+    const row = data && data[index];
+    if (!row) return;
+    selectedTrendDay = row.dateKey;
+
+    const isYear = trendViewMode === 'year';
+    const year = Number(row.dateKey.slice(0, 4)), month = Number(row.dateKey.slice(5, 7));
+    const endKey = isYear
+      ? `${row.dateKey.slice(0, 4)}-${pad2(month + 1)}-01`
+      : formatDateLocal(new Date(year, month - 1, Number(row.dateKey.slice(8, 10)) + 1));
+    const records = getRecordsInRange(row.dateKey, endKey);
+    const sameYear = year === nowDate().getFullYear();
 
     const dateEl = document.getElementById('trendDetailDate');
     const incomeEl = document.getElementById('trendDetailIncome');
@@ -2985,37 +3164,58 @@
     const listEl = document.getElementById('trendDetailList');
     const card = document.getElementById('trendDetailCard');
 
-    if (dateEl) dateEl.textContent = `${month}月${Number(day)}日`;
-    if (incomeEl) incomeEl.textContent = formatMoney(row.income || 0);
-    if (expenseEl) expenseEl.textContent = formatMoney(row.expense || 0);
-    if (deltaEl) {
-      const delta = Number(row.income || 0) - Number(row.expense || 0);
-      deltaEl.textContent = `${delta >= 0 ? '+' : '-'}${formatMoney(Math.abs(delta))}`;
-      deltaEl.style.color = delta < 0 ? 'var(--expense)' : 'var(--text)';
-    }
+    if (dateEl) dateEl.textContent = isYear ? `${year}年${month}月` : sameYear ? row.title : `${year}年${row.title}`;
+    // 三个格子并排：金额用了 k / 万 的短写后一般都放得下，万一有一格太长，三格一起缩小字号，保持整齐
+    const delta = Number(row.income || 0) - Number(row.expense || 0);
+    const statValues = [formatCompactMoney(row.income || 0), formatCompactMoney(row.expense || 0), `${delta >= 0 ? '+' : '-'}${formatCompactMoney(Math.abs(delta))}`];
+    [incomeEl, expenseEl, deltaEl].forEach((el, i) => {
+      if (!el) return;
+      el.textContent = statValues[i];
+      el.classList.toggle('is-long', statValues.some(value => value.length > 9));
+    });
+    if (deltaEl) deltaEl.style.color = delta < 0 ? 'var(--expense)' : 'var(--text)';
 
     if (listEl) {
       if (!records.length) {
-        listEl.innerHTML = '<div class="detail__empty">当天没有单独流水记录。</div>';
+        listEl.innerHTML = '<div class="detail__empty">这一时段没有流水记录。</div>';
       } else {
-        listEl.innerHTML = records.map(item => {
-          const timeText = `${pad(item.time.getHours())}:${pad(item.time.getMinutes())}`;
+        const clock = time => `${pad2(time.getHours())}:${pad2(time.getMinutes())}`;
+        listEl.innerHTML = records.slice(0, 8).map(item => {
+          const day = new Date(`${item.key}T00:00:00`);                       // 年视图的一个格是一个月：每笔前面带上日期
+          const when = isYear && !isNaN(day) ? `${day.getMonth() + 1}月${day.getDate()}日 ${clock(item.time)}` : clock(item.time);
           const sign = item.type === 'income' ? '+' : '-';
           return `<div class="detail__item">
-            <div class="left">${timeText} · ${escapeHTML(item.label)}</div>
+            <div class="left">${when} · ${escapeHTML(item.label)}</div>
             <div class="amount num ${item.type === 'expense' ? 'out' : 'in'}">${sign}${formatMoney(item.amount)}</div>
           </div>`;
-        }).join('');
+        }).join('')
+          + (isYear && records.length > 8
+            ? `<div class="detail__more">共 ${records.length} 笔，<button type="button" class="link" onclick="openTrendBucketInRecords()">在流水里查看全部</button></div>`
+            : '');
       }
     }
 
     if (card) {
-      card.classList.remove('show');
-      void card.offsetWidth;
+      const wasOpen = card.classList.contains('show');
       card.classList.add('show');
+      if (!wasOpen) { card.classList.remove('show'); void card.offsetWidth; card.classList.add('show'); }
     }
-
     renderTrendChart(false);
+  }
+
+  // 明细卡里"在流水里查看全部"：带着这个年月跳到流水页
+  function openTrendBucketInRecords() {
+    if (!selectedTrendDay) return;
+    const setFilter = (id, value) => { const el = document.getElementById(id); if (el) el.value = value; };
+    setFilter('yearFilter', selectedTrendDay.slice(0, 4));
+    setFilter('monthFilter', selectedTrendDay.slice(5, 7));
+    setFilter('listTypeFilter', 'all');
+    setFilter('categoryFilter', 'all');
+    const search = document.getElementById('recordSearchInput');
+    if (search) search.value = '';
+    currentRecordPage = 1;
+    renderRecords();
+    switchPage('records');
   }
 
   function closeTrendDetail() {
@@ -3025,121 +3225,75 @@
     renderTrendChart(false);
   }
 
-  function getTrendIndexFromPointer(evt) {
-    if (!trendChartHitData || trendViewMode !== 'month') return null;
-    const canvas = document.getElementById('trendChart');
-    if (!canvas) return null;
-
-    const rect = canvas.getBoundingClientRect();
-    const clientX = evt.touches?.[0]?.clientX ?? evt.changedTouches?.[0]?.clientX ?? evt.clientX;
-    if (typeof clientX !== 'number') return null;
-
-    const x = clientX - rect.left;
-    const { paddingLeft, chartWidth, count } = trendChartHitData;
-    if (count <= 1) return 0;
-
-    const relative = Math.max(0, Math.min(chartWidth, x - paddingLeft));
-    const index = Math.round((relative / chartWidth) * (count - 1));
-    return Math.max(0, Math.min(count - 1, index));
-  }
-
-  function handleTrendPointer(evt) {
-    const index = getTrendIndexFromPointer(evt);
-    if (index === null) return;
-    showTrendDayDetail(index);
-  }
-
+  // 触屏：按下 / 滑动只高亮并显示气泡，松手才展开明细（原来边滑边弹，明细卡会不停闪动）；
+  // 鼠标：悬停高亮，点按展开
   function bindTrendChartInteraction() {
     const canvas = document.getElementById('trendChart');
     if (!canvas || canvas.dataset.boundTrendInteraction === '1') return;
     canvas.dataset.boundTrendInteraction = '1';
-
-    canvas.addEventListener('click', evt => handleTrendPointer(evt));
-
-    // 触屏：手指刚落下时还分不清是"点按看某天"还是"左右滑动翻页"，所以等到抬起时再决定要不要弹出明细；
-    // 抬起前如果发生过翻页拖动（lastSwipeAt 刚更新），这次就不算点按
-    canvas.addEventListener('touchstart', evt => {
-      if (trendViewMode !== 'month') return;
-      trendPointerActive = true;
-      trendTapPending = true;
-    }, { passive: true });
-
-    canvas.addEventListener('touchmove', evt => {
-      if (!trendPointerActive || trendViewMode !== 'month' || performance.now() - lastSwipeAt < 400) return;
-      handleTrendPointer(evt);
-    }, { passive: true });
-
-    canvas.addEventListener('touchend', evt => {
-      trendPointerActive = false;
-      if (trendTapPending && trendViewMode === 'month' && performance.now() - lastSwipeAt > 400) handleTrendPointer(evt);
-      trendTapPending = false;
-    }, { passive: true });
-    canvas.addEventListener('touchcancel', () => {
-      trendPointerActive = false;
-      trendTapPending = false;
-    }, { passive: true });
-
-    canvas.addEventListener('mousemove', evt => {
-      if (evt.buttons !== 1 || trendViewMode !== 'month') return;
-      handleTrendPointer(evt);
+    const justSwiped = () => performance.now() - lastSwipeAt < 400;        // 这一下其实是翻页滑动，不算点图表
+    canvas.addEventListener('pointerdown', evt => {
+      if (justSwiped()) return;
+      trendPress = true;
+      setTrendHover(trendIndexAt(evt));
     });
+    canvas.addEventListener('pointermove', evt => {
+      if (justSwiped()) return;
+      if (trendPress || evt.pointerType === 'mouse') setTrendHover(trendIndexAt(evt));
+    });
+    canvas.addEventListener('pointerup', evt => {
+      const pressed = trendPress;
+      trendPress = false;
+      if (!pressed || justSwiped()) return;
+      const index = trendHover;
+      if (evt.pointerType !== 'mouse') trendHover = -1;                    // 手指已经离开：收起气泡，改用选中标记
+      showTrendBucketDetail(index);
+    });
+    canvas.addEventListener('pointercancel', resetTrendPointer);
+    canvas.addEventListener('pointerleave', evt => { if (evt.pointerType === 'mouse') resetTrendPointer(); });
   }
 
   function renderTrendChart(animateChart = true, events = getUnifiedEvents()) {
     const canvas = document.getElementById('trendChart');
     const emptyEl = document.getElementById('trendChartEmpty');
     if (!canvas || !emptyEl) return;
+    if (chartAnimationFrame) { cancelAnimationFrame(chartAnimationFrame); chartAnimationFrame = null; }
 
     const data = getTrendSeries(events);
-
-    const year = parseInt(trendSelectedYear, 10) || nowDate().getFullYear();
-    let rangeEnd;
-    if (trendViewMode === 'year') {
-      rangeEnd = new Date(year + 1, 0, 1);
-    } else if (trendViewMode === 'month') {
-      const [y, m] = (trendSelectedMonth || thisMonthStr()).split('-').map(Number);
-      rangeEnd = new Date(y, m, 1);
-    } else {
-      const start = getWeekStart(trendSelectedDate);
-      rangeEnd = new Date(start.getTime() + 7 * 24 * 60 * 60 * 1000);
-    }
-
-    const hasIncome = data.some(item => Math.abs(item.income) > 0.000001);
-    const hasExpense = data.some(item => Math.abs(item.expense) > 0.000001);
-    const hasNetContext = events.some(event => event.dateTime < rangeEnd);
-
-    // 支出/收入由统一切换器决定：折线图一次只画其中一条，Y 轴更聚焦
     const isExpenseMode = breakdownMode === 'expense';
+    const typeColor = cssColor(isExpenseMode ? '--c-expense' : '--c-income');
+    const values = data.map(item => item[isExpenseMode ? 'expense' : 'income'] || 0);
+    const showType = values.some(v => Math.abs(v) > 0.000001);
+    // 支出 / 收入由统一切换器决定：折线图一次只画其中一条。净资产是累计值、量级大得多，
+    // 默认隐藏；点图例打开后走右侧独立坐标轴，不会把收支那条线压扁
+    const hasNetContext = events.some(event => event.dateTime < getTrendRangeBounds().end);
     const showNet = hasNetContext && !hiddenTrendSeries.has('net');
-    const showIncome = !isExpenseMode && hasIncome;
-    const showExpense = isExpenseMode && hasExpense;
-    const hasTypeData = isExpenseMode ? hasExpense : hasIncome;
+
+    renderTrendStats(data, values);
 
     const legendNet = document.getElementById('legendNet');
     if (legendNet) {
       legendNet.classList.toggle('series-empty', !hasNetContext);
       legendNet.classList.toggle('series-hidden', hiddenTrendSeries.has('net'));
     }
-    // 当前类型图例：颜色与文字随模式切换
     const legendType = document.getElementById('legendType');
     const legendTypeLine = document.getElementById('legendTypeLine');
     const legendTypeText = document.getElementById('legendTypeText');
-    if (legendTypeLine) legendTypeLine.style.background = isExpenseMode ? 'var(--c-expense)' : 'var(--c-income)';
+    if (legendTypeLine) legendTypeLine.style.background = typeColor;
     if (legendTypeText) legendTypeText.textContent = isExpenseMode ? '支出' : '收入';
-    if (legendType) legendType.classList.toggle('series-empty', !hasTypeData);
+    if (legendType) legendType.classList.toggle('series-empty', !showType);
 
-    // If the selected range is before any recorded activity, show an empty state instead of fake zero lines.
-    if (!data.length || (!hasNetContext && !hasIncome && !hasExpense)) {
-      canvas.style.display = 'none';
-      emptyEl.style.display = 'flex';
-      emptyEl.innerHTML = '当前时间范围暂无记录<br>切换时间范围或新增一笔收入 / 支出后查看趋势。';
+    // 所选范围里一条记录都没有（或这一类收支为空、净资产也藏着）时，用空状态代替一条贴着 0 的假线
+    const empty = text => {
+      canvas.style.display = 'none'; emptyEl.style.display = 'flex'; emptyEl.innerHTML = text;
+      trendPaint = null; trendChartHitData = null; trendHover = -1;
+    };
+    if (!data.length || (!hasNetContext && !showType)) {
+      empty('当前时间范围暂无记录<br>切换时间范围或新增一笔收入 / 支出后查看趋势。');
       return;
     }
-
-    if (!showNet && !hasTypeData) {
-      canvas.style.display = 'none';
-      emptyEl.style.display = 'flex';
-      emptyEl.innerHTML = `当前范围暂无${isExpenseMode ? '支出' : '收入'}记录${hasNetContext ? '，点图例可显示净资产。' : '。'}`;
+    if (!showType && !showNet) {
+      empty(`当前范围暂无${isExpenseMode ? '支出' : '收入'}记录${hasNetContext ? '，点图例可显示净资产。' : '。'}`);
       return;
     }
 
@@ -3151,178 +3305,225 @@
 
     canvas.style.display = 'block';
     emptyEl.style.display = 'none';
-
     canvas.width = Math.floor(cssWidth * dpr);
     canvas.height = Math.floor(cssHeight * dpr);
     canvas.style.width = cssWidth + 'px';
     canvas.style.height = cssHeight + 'px';
 
-    // 颜色全部取自主题变量：一次取好供整个绘制过程使用，切换深浅外观后重画即可
-    const inkColor = cssColor('--t1'), incomeColor = cssColor('--c-income'), expenseColor = cssColor('--c-expense');
-    const gridColor = cssColor('--canvas-grid'), tickColor = cssColor('--canvas-t3');
-
+    // 颜色全部取自主题变量：切换深浅外观后重画即可
+    const inkColor = cssColor('--t1'), gridColor = cssColor('--canvas-grid'), tickColor = cssColor('--canvas-t3');
     const ctx = canvas.getContext('2d');
-    ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.scale(dpr, dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
-    const visibleValues = [];
-    if (showNet) visibleValues.push(...data.map(item => item.net));
-    if (showIncome) visibleValues.push(...data.map(item => item.income));
-    if (showExpense) visibleValues.push(...data.map(item => item.expense));
-    if (!visibleValues.length) visibleValues.push(0);
+    // 纵轴：收支从 0 起、刻度取整；净资产（可选）在右边用自己的刻度
+    const maxValue = Math.max(...values);
+    const typeScale = { lo: 0, step: maxValue > 0 ? niceStep(maxValue / 4) : 1, hi: 0 };
+    typeScale.hi = typeScale.step * 4;
+    const netValues = data.map(item => item.net || 0);
+    const netScale = showNet ? niceScale(Math.min(...netValues), Math.max(...netValues)) : null;
 
-    let minVal = Math.min(...visibleValues, 0);
-    let maxVal = Math.max(...visibleValues, 0);
-    if (minVal === maxVal) {
-      const spread = Math.max(Math.abs(maxVal) * 0.15, 1);
-      minVal -= spread;
-      maxVal += spread;
-    } else {
-      const range = maxVal - minVal;
-      minVal -= range * 0.10;
-      maxVal += range * 0.10;
-    }
+    ctx.font = `10.5px ${FONT}`;
+    const typeLabels = axisLabels(typeScale);
+    const netLabels = netScale ? axisLabels(netScale) : [];
+    const widest = labels => Math.max(0, ...labels.map(label => ctx.measureText(label).width));
+    const padLeft = Math.ceil(widest(typeLabels) + 12);
+    const padRight = netScale ? Math.ceil(widest(netLabels) + 12) : 12;
+    const padTop = 26, padBottom = 30;
+    const chartWidth = Math.max(20, cssWidth - padLeft - padRight);
+    const chartHeight = Math.max(20, cssHeight - padTop - padBottom);
+    const n = data.length;
+    const xStep = n > 1 ? chartWidth / (n - 1) : 0;
+    const getX = index => padLeft + index * xStep;
+    const yOfType = value => padTop + chartHeight - (value - typeScale.lo) / (typeScale.hi - typeScale.lo) * chartHeight;
+    const yOfNet = value => padTop + chartHeight - (value - netScale.lo) / (netScale.hi - netScale.lo) * chartHeight;
+    const typePoints = data.map((item, index) => ({ x: getX(index), y: yOfType(values[index]) }));
+    const netPoints = showNet ? data.map((item, index) => ({ x: getX(index), y: yOfNet(item.net) })) : [];
 
-    const compactMoney = value => {
-      const abs = Math.abs(value);
-      const sign = value < 0 ? '-' : '';
-      if (abs >= 100000000) return `${sign}¥${(abs / 100000000).toFixed(abs >= 1000000000 ? 0 : 1)}亿`;
-      if (abs >= 10000) return `${sign}¥${(abs / 10000).toFixed(abs >= 100000 ? 0 : 1)}万`;
-      if (abs >= 1000) return `${sign}¥${(abs / 1000).toFixed(abs >= 10000 ? 0 : 1)}k`;
-      return `${sign}¥${Math.round(abs)}`;
+    // 今天之后的日子还没有发生：那一段单独画成淡色，看起来不像"支出归零"
+    const todayKey = todayStr();
+    const todayIndex = data.findIndex(item => item.dateKey === todayKey.slice(0, trendViewMode === 'year' ? 7 : 10));
+    const lastPast = todayIndex >= 0 ? todayIndex : n - 1;
+
+    // 横轴标签：月视图隔几天标一个；年视图挤不下 12 个月时只标双数月；周视图全标
+    ctx.font = `10.5px ${FONT}`;
+    const xLabelEvery = trendViewMode === 'month' ? (cssWidth < 330 ? 6 : cssWidth < 390 ? 5 : cssWidth < 460 ? 4 : 3) : 1;
+    const yearEvenOnly = trendViewMode === 'year' && xStep < ctx.measureText('12月').width + 6;
+    const showXLabel = index => {
+      if (trendViewMode === 'month') return index === 0 || index === n - 1 || index % xLabelEvery === 0;
+      if (trendViewMode === 'year') return !yearEvenOnly || index % 2 === 1;
+      return true;
     };
 
-    // Calculate the widest Y-axis label first, then reserve enough left space so ¥/minus signs are never clipped.
-    ctx.font = '10.5px -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif';
-    const yTicks = 4;
-    const yLabels = Array.from({ length: yTicks + 1 }, (_, i) => {
-      const value = maxVal - ((maxVal - minVal) / yTicks) * i;
-      return compactMoney(value);
-    });
-    const maxYLabelWidth = Math.max(...yLabels.map(label => ctx.measureText(label).width));
-    const padding = {
-      top: 18,
-      right: 10,
-      bottom: 34,
-      left: Math.ceil(maxYLabelWidth + 14)
-    };
+    const selectedIndex = selectedTrendDay ? data.findIndex(item => item.dateKey === selectedTrendDay) : -1;
+    let maxIndex = -1;
+    values.forEach((v, index) => { if (v > 0 && (maxIndex < 0 || v > values[maxIndex])) maxIndex = index; });
 
-    const chartWidth = Math.max(20, cssWidth - padding.left - padding.right);
-    const chartHeight = cssHeight - padding.top - padding.bottom;
-    const xStep = data.length > 1 ? chartWidth / (data.length - 1) : 0;
-    const getX = idx => padding.left + idx * xStep;
-    const getY = value => {
-      const ratio = (value - minVal) / (maxVal - minVal);
-      return padding.top + chartHeight - ratio * chartHeight;
-    };
-
-    // Adaptive label density: keep every data point, but skip only text labels.
-    let xLabelEvery = 1;
-    if (trendViewMode === 'month') {
-      if (cssWidth < 330) xLabelEvery = 6;
-      else if (cssWidth < 390) xLabelEvery = 5;
-      else if (cssWidth < 460) xLabelEvery = 4;
-      else xLabelEvery = 3;
-    }
-    // 周视图只有 7 个点，标签全部显示（xLabelEvery 保持 1）
-
-    const shouldShowXLabel = idx => {
-      if (idx === 0 || idx === data.length - 1) return true;
-      if (trendViewMode === 'year') return true;
-      return idx % xLabelEvery === 0;
-    };
-
-    const netPoints = showNet ? data.map((item, idx) => ({ x: getX(idx), y: getY(item.net) })) : [];
-    const incomePoints = showIncome ? data.map((item, idx) => ({ x: getX(idx), y: getY(item.income) })) : [];
-    const expensePoints = showExpense ? data.map((item, idx) => ({ x: getX(idx), y: getY(item.expense) })) : [];
-
-    trendChartHitData = { data, paddingLeft: padding.left, chartWidth, count: data.length, getX, getY };
+    trendChartHitData = { data, count: n, padLeft, chartWidth };
     bindTrendChartInteraction();
 
-    const drawStaticBase = () => {
-      ctx.clearRect(0, 0, cssWidth, cssHeight);
+    const text = (str, x, y, color, align = 'center', font = `10.5px ${FONT}`) => {
+      ctx.font = font; ctx.fillStyle = color; ctx.textAlign = align; ctx.fillText(str, x, y);
+    };
+    const roundRect = (x, y, w, h, r) => {
+      ctx.beginPath();
+      ctx.moveTo(x + r, y);
+      ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r);
+      ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r);
+      ctx.closePath();
+    };
+    const dot = (x, y, r, color, ring = 1.6) => {
+      ctx.beginPath(); ctx.fillStyle = '#fff'; ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
+      if (ring > 0) { ctx.beginPath(); ctx.fillStyle = color; ctx.arc(x, y, r - ring, 0, Math.PI * 2); ctx.fill(); }
+    };
+    const guide = (x, alpha, dashed) => {
+      ctx.save();
+      ctx.strokeStyle = inkColor; ctx.globalAlpha = alpha; ctx.lineWidth = 1;
+      if (dashed) ctx.setLineDash([4, 4]);
+      ctx.beginPath(); ctx.moveTo(x, padTop - 8); ctx.lineTo(x, padTop + chartHeight); ctx.stroke();
+      ctx.restore();
+    };
+    // 只画 [from, to] 这一段横坐标范围内的曲线
+    const band = (from, to, draw) => {
+      const x0 = getX(from) - 1.5, x1 = getX(to) + 1.5;
+      ctx.save(); ctx.beginPath(); ctx.rect(x0, 0, Math.max(0, x1 - x0), cssHeight); ctx.clip(); draw(); ctx.restore();
+    };
+    const stroke = (points, color, width) => {
+      ctx.beginPath(); traceSmoothPath(ctx, points);
+      ctx.lineWidth = width; ctx.lineJoin = 'round'; ctx.lineCap = 'round'; ctx.strokeStyle = color; ctx.stroke();
+    };
+    const drawType = (from, to, faded) => {
+      if (!showType || to < from) return;
+      band(from, to, () => {
+        ctx.globalAlpha = faded ? 0.3 : 1;
+        if (!faded && tint(typeColor, 1) && n > 1) {
+          const fill = ctx.createLinearGradient(0, padTop, 0, padTop + chartHeight);
+          fill.addColorStop(0, tint(typeColor, 0.24)); fill.addColorStop(1, tint(typeColor, 0));
+          ctx.beginPath(); traceSmoothPath(ctx, typePoints);
+          ctx.lineTo(typePoints[n - 1].x, padTop + chartHeight); ctx.lineTo(typePoints[0].x, padTop + chartHeight); ctx.closePath();
+          ctx.fillStyle = fill; ctx.fill();
+        }
+        stroke(typePoints, typeColor, 2.25);
+        ctx.globalAlpha = 1;
+      });
+    };
+    const drawNet = (from, to, faded) => {
+      if (!showNet || to < from) return;
+      band(from, to, () => { ctx.globalAlpha = faded ? 0.28 : 0.78; stroke(netPoints, inkColor, 1.6); ctx.globalAlpha = 1; });
+    };
+    // 手指 / 鼠标指着的那一格：日期、金额（打开了净资产时再带一行）
+    const drawBubble = index => {
+      const item = data[index];
+      if (!item) return;
+      const lines = [
+        { str: item.title, font: `10.5px ${FONT}`, color: tickColor },
+        { str: `${isExpenseMode ? '支出' : '收入'} ${formatCompactMoney(Math.abs(values[index]))}`, font: `600 12px ${FONT}`, color: typeColor },
+      ];
+      if (showNet) lines.push({ str: `净资产 ${formatCompactMoney(item.net)}`, font: `600 12px ${FONT}`, color: inkColor });
+      const w = Math.ceil(Math.max(...lines.map(line => { ctx.font = line.font; return ctx.measureText(line.str).width; }))) + 22;
+      const lh = 16, h = lines.length * lh + 11;
+      const py = typePoints[index].y, ny = showNet ? netPoints[index].y : py;
+      const x = clamp(getX(index) - w / 2, 4, cssWidth - w - 4);
+      let y = Math.min(py, ny) - 10 - h;
+      if (y < 2) y = Math.min(Math.max(py, ny) + 12, cssHeight - padBottom - h + 8);
+      ctx.save();
+      ctx.shadowColor = 'rgba(30, 44, 84, .2)'; ctx.shadowBlur = 14; ctx.shadowOffsetY = 5;
+      ctx.fillStyle = document.documentElement.dataset.theme === 'dark' ? 'rgba(28, 32, 48, .94)' : 'rgba(255, 255, 255, .94)';
+      roundRect(x, y, w, h, 11); ctx.fill();
+      ctx.restore();
+      ctx.lineWidth = 1; ctx.strokeStyle = gridColor;
+      roundRect(x + 0.5, y + 0.5, w - 1, h - 1, 10.5); ctx.stroke();
+      ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+      lines.forEach((line, i) => { ctx.font = line.font; ctx.fillStyle = line.color; ctx.fillText(line.str, x + 11, y + 6 + lh * (i + 0.5)); });
+    };
 
-      ctx.font = '10.5px -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif';
+    trendPaint = (progress, hover = trendHover) => {
+      ctx.clearRect(0, 0, cssWidth, cssHeight);
       ctx.textBaseline = 'middle';
 
-      for (let i = 0; i <= yTicks; i++) {
-        const y = padding.top + (chartHeight / yTicks) * i;
-
-        ctx.strokeStyle = gridColor;
-        ctx.lineWidth = 1;
-        ctx.beginPath();
-        ctx.moveTo(padding.left, y);
-        ctx.lineTo(cssWidth - padding.right, y);
-        ctx.stroke();
-
-        ctx.fillStyle = tickColor;
-        ctx.textAlign = 'right';
-        ctx.fillText(yLabels[i], padding.left - 7, y);
-      }
-
-      ctx.fillStyle = tickColor;
-      ctx.textBaseline = 'alphabetic';
-      data.forEach((item, idx) => {
-        if (!shouldShowXLabel(idx)) return;
-        const x = getX(idx);
-        ctx.textAlign = 'center';
-        ctx.fillText(item.label || '', x, cssHeight - 10);
+      // 横向网格线 + 左轴刻度
+      scaleTicks(typeScale).forEach((value, i) => {
+        const y = yOfType(value);
+        ctx.strokeStyle = gridColor; ctx.lineWidth = 1;
+        ctx.beginPath(); ctx.moveTo(padLeft, y); ctx.lineTo(padLeft + chartWidth, y); ctx.stroke();
+        text(typeLabels[i], padLeft - 8, y, tickColor, 'right');
       });
+      if (netScale) scaleTicks(netScale).forEach((value, i) => text(netLabels[i], padLeft + chartWidth + 8, yOfNet(value), tickColor, 'left'));
 
-      if (trendViewMode === 'month' && selectedTrendDay) {
-        const selectedIndex = Number(selectedTrendDay.slice(-2)) - 1;
-        if (selectedIndex >= 0 && selectedIndex < data.length) {
-          const markerX = getX(selectedIndex);
-          ctx.save();
-          ctx.strokeStyle = inkColor;
-          ctx.globalAlpha = 0.3;
-          ctx.setLineDash([4, 4]);
-          ctx.lineWidth = 1;
-          ctx.beginPath();
-          ctx.moveTo(markerX, padding.top);
-          ctx.lineTo(markerX, padding.top + chartHeight);
-          ctx.stroke();
-          ctx.setLineDash([]);
-          ctx.globalAlpha = 1;
-          ctx.beginPath();
-          ctx.fillStyle = inkColor;
-          ctx.arc(markerX, padding.top + 5, 3.4, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.restore();
+      // 横轴：月视图把今天标成"今天"，其它视图把今天那一格的字换成正文色。
+      // 两头的标签为了不出界会往里挪，从左到右排一遍，放不下的那个不标（"今天"优先保留）
+      ctx.textBaseline = 'alphabetic';
+      const shown = new Set();
+      data.forEach((item, index) => { if (showXLabel(index)) shown.add(index); });
+      if (todayIndex >= 0) shown.add(todayIndex);                           // 今天一定标出来
+      const labels = [];
+      data.forEach((item, index) => {
+        if (!shown.has(index)) return;
+        const isToday = index === todayIndex;
+        const label = isToday && trendViewMode === 'month' ? '今天' : item.label;
+        const font = `${isToday ? '600 ' : ''}10.5px ${FONT}`;
+        ctx.font = font;
+        const half = ctx.measureText(label).width / 2;
+        labels.push({ label, font, color: isToday ? inkColor : tickColor, cx: clamp(getX(index), padLeft + half, padLeft + chartWidth - half), half, today: isToday });
+      });
+      const placed = [];
+      labels.forEach(item => {
+        const prev = placed[placed.length - 1];
+        if (prev && item.cx - item.half < prev.cx + prev.half + 4) {
+          if (item.today) placed.pop(); else return;
         }
+        placed.push(item);
+      });
+      placed.forEach(item => text(item.label, item.cx, cssHeight - 9, item.color, 'center', item.font));
+      const todayX = todayIndex >= 0 ? getX(todayIndex) : -1e9;
+      if (todayIndex >= 0) guide(todayX, 0.14, false);
+
+      // 曲线：按进度从左往右"画出来"；已发生的一段实色，今天之后的淡色
+      const reveal = padLeft + chartWidth * progress + 4;
+      ctx.save(); ctx.beginPath(); ctx.rect(0, 0, Math.min(reveal, cssWidth), cssHeight); ctx.clip();
+      drawType(0, lastPast, false);
+      drawNet(0, lastPast, false);
+      if (todayIndex >= 0 && todayIndex < n - 1) { drawType(lastPast, n - 1, true); drawNet(lastPast, n - 1, true); }
+      ctx.restore();
+      if (progress < 0.999) return;
+
+      // 最高点：小圆点 + 金额，一眼看到这个范围里最大的一天 / 一个月在哪
+      if (showType && maxIndex >= 0 && maxIndex !== hover && maxIndex !== selectedIndex) {
+        const label = statMoney(values[maxIndex]), font = `600 10.5px ${FONT}`;
+        ctx.font = font;
+        const half = ctx.measureText(label).width / 2;
+        dot(typePoints[maxIndex].x, typePoints[maxIndex].y, 3.4, typeColor);
+        text(label, clamp(typePoints[maxIndex].x, padLeft + half, padLeft + chartWidth - half), Math.max(typePoints[maxIndex].y - 10, 10), tickColor, 'center', font);
+      }
+      if (showType && n > 1) dot(typePoints[lastPast].x, typePoints[lastPast].y, 3.6, typeColor);
+
+      // 明细卡正开着的那一格：虚线 + 空心圆
+      if (selectedIndex >= 0 && selectedIndex !== hover) {
+        guide(getX(selectedIndex), 0.34, true);
+        const p = typePoints[selectedIndex];
+        ctx.beginPath(); ctx.fillStyle = '#fff'; ctx.arc(p.x, p.y, 5, 0, Math.PI * 2); ctx.fill();
+        ctx.lineWidth = 2; ctx.strokeStyle = typeColor;
+        ctx.beginPath(); ctx.arc(p.x, p.y, 4, 0, Math.PI * 2); ctx.stroke();
+      }
+
+      // 指着的那一格：竖线 + 圆点 + 气泡
+      if (hover >= 0 && data[hover]) {
+        guide(getX(hover), 0.2, false);
+        if (showType) dot(typePoints[hover].x, typePoints[hover].y, 4.8, typeColor, 2);
+        if (showNet) dot(netPoints[hover].x, netPoints[hover].y, 3.6, inkColor, 1.5);
+        ctx.save(); drawBubble(hover); ctx.restore();
       }
     };
 
-    if (chartAnimationFrame) cancelAnimationFrame(chartAnimationFrame);
-
-    const prefersReducedMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    const pointEvery = trendViewMode === 'year' ? 1 : xLabelEvery;
-
-    const paint = progress => {
-      drawStaticBase();
-      if (showNet) drawLine(ctx, netPoints, inkColor, progress, pointEvery);
-      if (showIncome) drawLine(ctx, incomePoints, incomeColor, progress, pointEvery);
-      if (showExpense) drawLine(ctx, expensePoints, expenseColor, progress, pointEvery);
+    trendHover = data[trendHover] ? trendHover : -1;
+    if (reducedMotion() || !animateChart) { trendPaint(1); return; }
+    const start = performance.now(), duration = 520;
+    const tick = now => {
+      const raw = Math.min(1, (now - start) / duration);
+      trendPaint(1 - Math.pow(1 - raw, 3));
+      chartAnimationFrame = raw < 1 ? requestAnimationFrame(tick) : null;
     };
-
-    if (prefersReducedMotion || !animateChart) {
-      paint(1);
-      return;
-    }
-
-    const start = performance.now();
-    const duration = 460;
-    const animate = currentTime => {
-      const raw = Math.min(1, (currentTime - start) / duration);
-      const progress = 1 - Math.pow(1 - raw, 3);
-      paint(progress);
-      if (raw < 1) {
-        chartAnimationFrame = requestAnimationFrame(animate);
-      }
-    };
-
-    paint(0);
-    chartAnimationFrame = requestAnimationFrame(animate);
+    trendPaint(0);
+    chartAnimationFrame = requestAnimationFrame(tick);
   }
 
   // 月度小结：默认当前月，可通过选择器查看任意月份
@@ -3430,11 +3631,11 @@
     const nets = { life: netLife, save: netSave, fund: netFund, invest: netInvest };
     orderKeys.forEach(k => {
       const id = k.charAt(0).toUpperCase() + k.slice(1);
-      document.getElementById(`bal${id}`).innerText = formatMoney(nets[k]);
+      document.getElementById(`bal${id}`).innerText = formatCompactMoney(nets[k]);
       document.getElementById(`sub${id}`).innerText = `入 ${shortMoney(totalIn[k])} · 支 ${shortMoney(totalOut[k])}`;
     });
 
-    document.getElementById('balanceSummaryTotal').innerText = formatMoney(netTotal);
+    document.getElementById('balanceSummaryTotal').innerText = formatCompactMoney(netTotal);
 
     renderMonthSummary();
     animateValueElements();
@@ -3538,14 +3739,8 @@
     if (prevBtn) prevBtn.disabled = currentRecordPage <= 1;
     if (nextBtn) nextBtn.disabled = currentRecordPage >= totalRecordPages;
 
-    // 按天分组：每天一个日期标签，下面是这一天的记录，每笔一张独立卡片
-    let lastDay = '';
-    listEl.innerHTML = pageRecords.map((r, index) => {
-      const day = dateLabel(r.date || (r.month ? `${r.month}-01` : ''));
-      const head = day.key && day.key !== lastDay ? `<div class="day" style="--i:${index}">${day.text} ${day.week}</div>` : '';
-      lastDay = day.key;
-      return head + recordCardHTML(r, index, true);
-    }).join('');
+    // 按天分组：每天一张卡片，标题右侧是这一天的收 / 支合计
+    listEl.innerHTML = recordGroupsHTML(pageRecords, { totals: true });
   }
 
   /* ======================================================================
@@ -3595,7 +3790,7 @@
   };
   const icon = (name, cls = 'icon') => `<i class="${cls}"><svg viewBox="0 0 24 24" aria-hidden="true">${ICONS[name] || ICONS.dots}</svg></i>`;
 
-  /* ---------- 记录卡片：总览的"最近流水"和流水页共用，每笔一张独立卡片 ---------- */
+  /* ---------- 记录列表：总览的"最近流水"和流水页共用。按天分组，同一天装在一张卡片里 ---------- */
   const CAT_ICON = { 餐饮: 'meal', 交通: 'car', 购物: 'cart', 居住: 'home', 娱乐: 'ticket', 医疗: 'cross', 教育: 'book', 其他: 'dots' };
   const CAT_COLOR = { 餐饮: '#ff8a3d', 交通: '#2f8bff', 购物: '#f472b6', 居住: '#8b5cf6', 娱乐: '#f43f6b', 医疗: '#16bf78', 教育: '#fbbf24', 其他: '#8189a0' };
   const CAT_PALETTE = ['#ff8a3d', '#2f8bff', '#f472b6', '#8b5cf6', '#f43f6b', '#16bf78', '#fbbf24', '#14b8a6'];
@@ -3616,14 +3811,20 @@
     if (!/^\d{4}-\d{2}-\d{2}$/.test(dateStr || '')) return { key: '', text: '', week: '' };
     const d = new Date(`${dateStr}T00:00:00`);
     if (isNaN(d)) return { key: '', text: '', week: '' };
-    return { key: dateStr, text: `${d.getMonth() + 1}月${d.getDate()}日`, week: WEEKDAYS[d.getDay()] };
+    return { key: dateStr, text: `${d.getFullYear() === nowDate().getFullYear() ? '' : `${d.getFullYear()}年`}${d.getMonth() + 1}月${d.getDate()}日`, week: WEEKDAYS[d.getDay()] };
   }
 
-  // 账户卡片里的"入 / 支"：取整加千分位，很大时用"万"
-  const shortMoney = n => {
-    const v = Number(n) || 0;
-    return Math.abs(v) >= 1000000 ? `${Math.round(v / 10000).toLocaleString('zh-CN')}万` : Math.round(v).toLocaleString('zh-CN');
-  };
+  // 分组标题：今天 / 昨天带上相对说法，其余直接写日期
+  function dayHeadText(day) {
+    if (!day.key) return '更早的记录';
+    const yesterday = new Date(`${todayStr()}T00:00:00`);
+    yesterday.setDate(yesterday.getDate() - 1);
+    const prefix = day.key === todayStr() ? '今天 · ' : day.key === formatDateLocal(yesterday) ? '昨天 · ' : '';
+    return `${prefix}${day.text} ${day.week}`;
+  }
+
+  // 账户卡片里的"入 / 支"：和其它汇总数字一样用 k / 万 的短写
+  const shortMoney = formatCompactMoney;
 
   const recordSortKey = r => r.date || (r.month ? `${r.month}-01` : '');
   function recordCardHTML(r, index, withDay) {
@@ -3633,7 +3834,7 @@
       tint = 'var(--c-income)'; ico = 'income';
       title = `${r.incomeName || '工资'}入账`;
       sub = r.customAlloc ? '手动指定金额分配' : `按 ${orderKeys.map(k => snap[k]).join('/')} 分配`;
-      chips = orderKeys.map(k => `<span class="chip-info" style="--tint:${ACCOUNT_COLOR[k]}"><i class="dot"></i>${SHORT_ACCOUNT[k]} ${formatMoney(r[k] || 0)}</span>`).join('');
+      chips = orderKeys.map(k => `<span class="chip-info" style="--tint:${ACCOUNT_COLOR[k]}"><i class="dot"></i>${SHORT_ACCOUNT[k]} ${formatCompactMoney(r[k] || 0)}</span>`).join('');
       amount = `+${formatMoney(r.total)}`; amountCls = 'in'; canEdit = true;
     } else if (r.type === 'transfer') {
       tint = 'var(--c-transfer)'; ico = 'transfer';
@@ -3660,7 +3861,7 @@
       ? `<button class="iconbtn iconbtn--xs glass press" aria-label="编辑" onclick="edit${r.type === 'salary' ? 'Salary' : 'Expense'}(${r.id})">${icon('edit', 'icon icon--sm')}</button>`
       : '';
     return `
-      <article class="rec glass" style="--i:${index};--tint:${tint}">
+      <article class="rec" style="--i:${index};--tint:${tint}">
         <span class="tile">${icon(ico)}</span>
         <div class="rec__main"><b>${escapeHTML(title)}</b><span>${escapeHTML(sub)}</span></div>
         <div class="rec__amt num ${amountCls}">${amount}</div>
@@ -3671,15 +3872,38 @@
       </article>`;
   }
 
-  // 总览的"最近流水"：收入、支出、转账合在一起按时间倒序取前 4 笔
+  // 把一串已排好序的记录按天分组：每天一张卡片，标题是日期；行与行之间是细线，卡片之间才有间隔。
+  // totals：在日期右侧显示这一天的收 / 支合计（流水页用。总览只显示最后几笔，算合计没有意义）
+  function recordGroupsHTML(list, { totals = false } = {}) {
+    const groups = new Map();
+    list.forEach(r => {
+      const day = dateLabel(recordSortKey(r));
+      if (!groups.has(day.key)) groups.set(day.key, { day, rows: [] });
+      groups.get(day.key).rows.push(r);
+    });
+    let i = 0;
+    return [...groups.values()].map(({ day, rows }) => {
+      const sumOf = type => rows.filter(r => r.type === type).reduce((sum, r) => sum + (Number(type === 'salary' ? r.total : r.amount) || 0), 0);
+      const income = sumOf('salary'), expense = sumOf('expense');
+      const sumText = totals && (income || expense)
+        ? `<span class="rec-group__sum num">${[income ? `收 ${formatCompactMoney(income)}` : '', expense ? `支 ${formatCompactMoney(expense)}` : ''].filter(Boolean).join(' · ')}</span>`
+        : '';
+      return `<section class="rec-group glass">
+        <header class="rec-group__head"><span>${dayHeadText(day)}</span>${sumText}</header>
+        ${rows.map(r => recordCardHTML(r, Math.min(i++, 10), true)).join('')}
+      </section>`;
+    }).join('');
+  }
+
+  // 总览的"最近流水"：收入、支出、转账合在一起按时间倒序取前 4 笔，同一天的挨在一起
   function renderRecent() {
     const listEl = document.getElementById('recentList');
     if (!listEl) return;
     const recent = [...salaryRecords, ...expenseRecords, ...transferRecords]
-      .sort((a, b) => recordSortKey(b).localeCompare(recordSortKey(a)) || (b.id || 0) - (a.id || 0))
+      .sort((a, b) => recordSortKey(b).localeCompare(recordSortKey(a)) || (Number(b.id) || 0) - (Number(a.id) || 0))
       .slice(0, 4);
     listEl.innerHTML = recent.length
-      ? recent.map((r, index) => recordCardHTML(r, index, false)).join('')
+      ? recordGroupsHTML(recent)
       : '<div class="empty glass">还没有记录<br><span class="t3">记下第一笔收支，这里就会显示</span></div>';
   }
 
@@ -3733,7 +3957,7 @@
       const involved = type === 'salary' ? parts[k] > 0 : k === from || (to && k === to);
       const valueEl = $('.num', row);
       row.classList.toggle('is-dim', hasInput && !involved);
-      valueEl.textContent = formatMoney(values[k]);
+      valueEl.textContent = formatCompactMoney(values[k]);
       valueEl.classList.toggle('neg', values[k] < 0);
       $('.alloc__bar i', row).style.setProperty('--p', String(clamp(values[k] / scale, 0, 1)));
     });
@@ -3788,7 +4012,7 @@
 
   /* ---------- 入场动画：点标签进入时重播；页面是滑进来时直接停在终点，不再升起一遍 ---------- */
   function replayEnter(page) {
-    const els = [...page.children, ...$$('.rec, .day', page)];
+    const els = [...page.children, ...$$('.rec, .rec-group__head', page)];
     els.forEach(el => { el.style.animation = 'none'; }); void page.offsetWidth; els.forEach(el => { el.style.animation = ''; });
   }
   const finishEnter = page => [...page.children].forEach(el => el.getAnimations().forEach(a => a.finish()));
@@ -3907,6 +4131,8 @@
       pg.style.setProperty('--peek-top', top + 'px');
       pg.style.setProperty('--peek-left', (i - d.index) * 100 + '%');    // 按相对位置排开，拖动时只有紧邻的一页会露出来
     });
+    syncPills();                                                          // 邻页刚从 display:none 变成可见，里面的胶囊这时才量得到尺寸
+    resetTrendPointer();                                                  // 手指按在图表上起手的滑动不算点按
     const st = pillMotion.get(tabHost); if (st && st.anim) { st.anim.cancel(); st.anim = null; }
     if (selectedTrendDay) closeTrendDetail();
   }
@@ -3972,14 +4198,63 @@
   wideScreen.addEventListener('change', cancelPager);
   reducedMotionQuery.addEventListener('change', resetPills);
 
-  /* ---------- 顶栏：滚动后收成磨砂条 ---------- */
-  let scrollFrame = 0;
+  /* ---------- 顶栏：大标题随滚动距离连续收起（进度写进 --p），收起后的小标题显示当前所在的板块 ---------- */
+  const topbarEl = document.getElementById('topbar');
+  const topbarTitleEl = document.getElementById('topbarTitle');
+  const narrowScreen = matchMedia('(max-width: 899px)');
+  const BAR_TRAVEL = 38;                           // 滚过这么多像素，大标题完全收起
+  let scrollFrame = 0, barShown = NaN, barAnim = 0, barTitle = '';
+
+  function paintTopbar(progress) {
+    if (progress === barShown) return;
+    barShown = progress;
+    topbarEl.style.setProperty('--p', progress.toFixed(3));
+    topbarEl.classList.toggle('is-condensed', progress >= 0.5);
+  }
+  // 正在看的那个板块：屏幕上方约三分之一处的位置落在哪张卡片里，标题就是哪一块。
+  // 不用"顶到顶栏下沿"判断——页面最后一块滚到底也顶不到顶栏，那样它永远不会成为标题
+  function topbarSectionTitle() {
+    const page = pageEls.find(el => el.classList.contains('active'));
+    const fallback = PAGE_TITLE[page ? page.dataset.page : ''] || '资产分配';
+    if (!page || page.dataset.page !== 'overview') return fallback;
+    const line = Math.max(topbarEl.getBoundingClientRect().bottom + 14, window.innerHeight * 0.34);
+    let title = fallback;
+    $$('[data-title]', page).forEach(el => { if (el.getBoundingClientRect().top <= line) title = el.dataset.title; });
+    return title;
+  }
   function syncTopbar() {
     scrollFrame = 0;
-    const bar = document.getElementById('topbar');
-    if (bar) bar.classList.toggle('is-condensed', window.scrollY > 14);
+    if (!topbarEl) return;
+    // 宽屏的顶栏不吸顶，随页面滚走，不需要收起
+    const target = narrowScreen.matches ? clamp(window.scrollY / BAR_TRAVEL, 0, 1) : 0;
+    if (barAnim || barShown !== barShown || Math.abs(target - barShown) < 0.5) {
+      // 正常滚动：直接贴合，严格跟手
+      if (barAnim) { cancelAnimationFrame(barAnim); barAnim = 0; }
+      paintTopbar(target);
+    } else {
+      // 位置一下跳过去（切页回到顶部、恢复滚动位置）：用一小段动画过渡，不闪
+      const from = barShown, t0 = performance.now(), duration = reducedMotion() ? 0 : 220;
+      const step = now => {
+        const k = duration ? Math.min(1, (now - t0) / duration) : 1;
+        paintTopbar(from + (target - from) * (1 - Math.pow(1 - k, 3)));
+        barAnim = k < 1 ? requestAnimationFrame(step) : 0;
+      };
+      barAnim = requestAnimationFrame(step);
+    }
+    // 小标题：换了字就轻轻浮上来一下（只在看得见的时候）
+    const next = topbarSectionTitle();
+    if (next !== barTitle) {
+      barTitle = next;
+      if (topbarTitleEl) {
+        topbarTitleEl.textContent = next;
+        if (topbarEl.classList.contains('is-condensed') && !reducedMotion() && topbarTitleEl.animate) {
+          topbarTitleEl.animate([{ opacity: 0, transform: 'translateY(7px)' }, { opacity: 1, transform: 'none' }], { duration: 240, easing: 'cubic-bezier(.32,.72,0,1)' });
+        }
+      }
+    }
   }
   document.addEventListener('scroll', () => { if (!scrollFrame) scrollFrame = requestAnimationFrame(syncTopbar); }, { passive: true });
+  narrowScreen.addEventListener('change', syncTopbar);
 
   /* ---------- 弹层：打开时锁滚动、背后的页面缩小让位、标签栏收起 ---------- */
   const sheetStack = [];
@@ -4178,6 +4453,19 @@
 
     $$('.seg').forEach(host => makeSlidable(host, 'live'));
     makeSlidable(tabHost, 'release');
+    // 选项的 active 类一变，胶囊就跟着过去——不管是从哪段代码改的（点击、拖动、脚本切换）。
+    // 以前靠各处手动调 syncPills，漏掉的地方（年 / 月 / 周、支出 / 收入）点了只有文字变色、胶囊停在原地
+    const pillWatcher = new MutationObserver(records => {
+      const hosts = new Set();
+      records.forEach(record => {
+        if (record.target.tagName !== 'BUTTON') return;
+        const host = record.target.parentElement;
+        if (host && host.querySelector(':scope > .js-pill')) hosts.add(host);
+      });
+      // 正在按住拖动时，胶囊由拖动逻辑接管
+      hosts.forEach(host => { if (!host.classList.contains('is-dragging')) movePill(host); });
+    });
+    $$('.js-pill').forEach(pill => pillWatcher.observe(pill.parentElement, { subtree: true, attributes: true, attributeFilter: ['class'] }));
     // 记账页里任何输入变化都刷新右侧的余额预览
     document.addEventListener('input', e => { if (e.target.closest && e.target.closest('#pageEntry')) renderAllocPreview(); });
     document.addEventListener('change', e => { if (e.target.closest && e.target.closest('#pageEntry')) renderAllocPreview(); });
