@@ -1,5 +1,6 @@
 // 离线缓存：网络优先但限时，超时或断网先用缓存；网络成功后更新缓存，保证下次离线可用的是新页面
-const CACHE_NAME = 'salary-book-v2';
+// 改版后记得同步升级版本号：新旧缓存名不同，旧缓存会被整体清掉
+const CACHE_NAME = 'salary-book-v3';
 const NETWORK_TIMEOUT_MS = 2500;
 const CACHE_URLS = [
   './',
@@ -32,7 +33,9 @@ self.addEventListener('activate', event => {
 // 请求网络并顺手更新缓存；断网时返回 null
 async function fetchFromNetwork(request, cache) {
   try {
-    const response = await fetch(request);
+    // cache: 'no-cache' 跳过浏览器自己的 HTTP 缓存、向服务器重新验证：
+    // 否则发布新版后的几分钟内，"网络优先"拿到的仍可能是浏览器缓存的旧页面
+    const response = await fetch(request, { cache: 'no-cache' });
     // 只缓存成功的同源响应，避免偶发的 5xx / 404 页面覆盖掉可用的离线副本；
     // 带查询串的请求不另存（匹配时本来就忽略查询串，否则每种查询串都会多存一份整页）
     if (response.ok && response.type === 'basic' && !request.url.includes('?')) await cache.put(request, response.clone());
