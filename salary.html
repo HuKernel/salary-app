@@ -761,17 +761,6 @@
       perspective: 1200px;
     }
 
-    .page-caption,
-    .dashboard-header,
-    .trend-section,
-    .tab-nav,
-    #salaryForm,
-    #expenseForm,
-    .filter-bar,
-    #recordList {
-      will-change: transform, opacity;
-    }
-
     .animate-dashboard-head {
       animation: fadeSlideDown 0.36s cubic-bezier(0.2, 0.8, 0.2, 1) both;
     }
@@ -862,10 +851,13 @@
     .summary-item {
       transition: transform 0.22s ease, box-shadow 0.22s ease, background 0.18s ease, border-color 0.18s ease;
     }
-    .summary-item:hover {
-      transform: translateY(-2px);
-      box-shadow: 0 8px 18px rgba(15, 23, 42, 0.06);
-      border-color: rgba(148, 163, 184, 0.35);
+    /* 触摸屏没有真正的 hover，点一下样式会"粘住"，所以悬停效果只给支持 hover 的设备 */
+    @media (hover: hover) {
+      .summary-item:hover {
+        transform: translateY(-2px);
+        box-shadow: 0 8px 18px rgba(15, 23, 42, 0.06);
+        border-color: rgba(148, 163, 184, 0.35);
+      }
     }
     .summary-item:active {
       transform: scale(0.98);
@@ -882,13 +874,15 @@
       transition: transform 0.16s ease, box-shadow 0.2s ease, background-color 0.2s ease, opacity 0.16s ease;
     }
 
-    .btn-main:hover,
-    .btn-header-action:hover,
-    .btn-action-edit:hover,
-    .btn-action-del:hover,
-    .step-btn:hover {
-      transform: translateY(-1px);
-      box-shadow: 0 6px 14px rgba(15, 23, 42, 0.08);
+    @media (hover: hover) {
+      .btn-main:hover,
+      .btn-header-action:hover,
+      .btn-action-edit:hover,
+      .btn-action-del:hover,
+      .step-btn:hover {
+        transform: translateY(-1px);
+        box-shadow: 0 6px 14px rgba(15, 23, 42, 0.08);
+      }
     }
 
     .mobile-nav-btn .nav-icon,
@@ -909,9 +903,11 @@
       padding-right: 2px;
     }
 
-    .record-item:hover {
-      background: rgba(248, 250, 252, 0.8);
-      transform: translateY(-1px);
+    @media (hover: hover) {
+      .record-item:hover {
+        background: rgba(248, 250, 252, 0.8);
+        transform: translateY(-1px);
+      }
     }
 
     .record-item:nth-child(1) { animation-delay: 0.02s; }
@@ -986,9 +982,11 @@
       transition: transform 0.22s ease, box-shadow 0.22s ease;
     }
 
-    .chart-shell:hover {
-      transform: translateY(-1px);
-      box-shadow: 0 10px 22px rgba(15, 23, 42, 0.05);
+    @media (hover: hover) {
+      .chart-shell:hover {
+        transform: translateY(-1px);
+        box-shadow: 0 10px 22px rgba(15, 23, 42, 0.05);
+      }
     }
 
 
@@ -1161,12 +1159,10 @@
       grid-template-columns: repeat(3, 1fr);
       gap: 4px;
       padding: 6px;
-      background: rgba(255,255,255,0.94);
+      background: rgba(255,255,255,0.97);
       border: 1px solid rgba(226,232,240,0.9);
       border-radius: 18px;
       box-shadow: 0 12px 34px rgba(15,23,42,0.14);
-      backdrop-filter: blur(18px);
-      -webkit-backdrop-filter: blur(18px);
       z-index: 9000;
     }
 
@@ -1253,6 +1249,7 @@
       <span class="dashboard-label">净资产总池</span>
       <span class="dashboard-total" id="balanceSummaryTotal">¥0.00</span>
     </div>
+    <div class="summary-grid">
       <div class="summary-item" onclick="openRatioModal()">
         <div class="summary-item-header">
           <div class="summary-title-wrap"><span class="dot life"></span><span class="label">日常生活</span></div>
@@ -1588,10 +1585,7 @@
           <input type="time" id="dailyRemindTime" value="21:30">
         </div>
       </div>
-      <button class="btn-main" onclick="enableWebNotification()">🔔 开启直接弹窗通知</button>
-      <div style="margin-top: 8px;">
-        <button class="btn-action-edit" style="width: 100%; padding: 8px;" onclick="exportDailyCalendar()">或导入系统日历 (.ics)</button>
-      </div>
+      <button class="btn-main" onclick="exportDailyCalendar()">📅 导入系统日历，每天准时提醒</button>
     </div>
 
     <div id="remindSalaryPanel" style="display: none;">
@@ -1622,8 +1616,8 @@
       <button class="btn-main" onclick="exportSalaryCalendar()">导入手机日历准时响铃</button>
     </div>
 
-    <div id="notifStatusText" style="margin: 12px 0 14px; font-size: 0.72rem; color: var(--text-dim);">
-      点击开启后允许通知，到达时间直接在通知栏弹窗
+    <div style="margin: 12px 0 14px; font-size: 0.72rem; color: var(--text-dim); line-height: 1.5;">
+      提醒通过导入系统日历实现，到点由日历响铃。网页应用无法在后台定时推送通知。
     </div>
 
     <button class="btn-main" style="background:#f1f5f9; color:var(--text-muted); padding:10px;" onclick="closeReminderModal()">关闭</button>
@@ -1707,7 +1701,11 @@
     <div style="margin-top: 10px;">
       <button class="btn-action-edit" style="width: 100%; padding: 10px;" onclick="document.getElementById('backupFileInput').click()">📥 从备份文件恢复</button>
     </div>
-    <div id="backupStatusText" style="margin: 12px 0 0; font-size: 0.72rem; color: var(--text-dim); line-height: 1.5;">导入会覆盖当前设备上的全部记录（含分配比例）</div>
+    <div id="backupStatusText" style="margin: 12px 0 0; font-size: 0.72rem; color: var(--text-dim); line-height: 1.5;">导入会覆盖当前设备上的全部记录（含分配比例），导入后可在此撤销</div>
+    <div id="importResultBlock" style="display:none; margin-top: 12px; padding: 10px; background: #f0fdf4; border: 1px solid #bbf7d0; border-radius: 10px; font-size: 0.74rem; color: var(--text-muted);">
+      <div id="importResultText" style="text-align: left; line-height: 1.5;"></div>
+      <button class="btn-action-edit" style="width: 100%; margin-top: 8px; padding: 8px;" onclick="undoLastImport()">撤销本次导入，恢复导入前的数据</button>
+    </div>
     <input type="file" id="backupFileInput" accept=".json,application/json" style="display:none;" onchange="handleBackupImport(event)">
     <button class="btn-main" style="background:#f1f5f9; color:var(--text-muted); margin-top: 14px;" onclick="closeBackupModal()">关闭</button>
   </div>
@@ -1806,7 +1804,7 @@
 
   function resetRecordPageAndRender() {
     currentRecordPage = 1;
-    render();
+    renderRecords();
   }
 
   function changeRecordPage(direction) {
@@ -1817,7 +1815,7 @@
     if (nextPage === currentRecordPage) return;
 
     currentRecordPage = nextPage;
-    render();
+    renderRecords();
 
     const recordsPage = document.getElementById('pageRecords');
     if (recordsPage?.classList.contains('active')) {
@@ -1836,22 +1834,36 @@
     invest: '理财'
   };
 
-  const now = new Date();
-  const currentMonthStr = `${now.getFullYear()}-${String(now.getMonth()+1).padStart(2, '0')}`;
-  const currentDateStr = `${currentMonthStr}-${String(now.getDate()).padStart(2, '0')}`;
+  // 日期在用到时现取：PWA 常驻后台，跨天后页面加载时算好的日期就过期了
+  const nowDate = () => new Date();
+  const pad2 = n => String(n).padStart(2, '0');
+  const todayStr = () => {
+    const d = nowDate();
+    return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+  };
+  const thisMonthStr = () => todayStr().slice(0, 7);
   let trendViewMode = localStorage.getItem('salary_trend_view_mode') || 'month';
   if (trendViewMode === 'day') trendViewMode = 'week'; // 旧版"日(小时)"已升级为"周"
-  let trendSelectedYear = String(now.getFullYear());
-  let trendSelectedMonth = currentMonthStr;
-  let trendSelectedDate = currentDateStr;
-  document.getElementById('salaryDate').value = currentDateStr;
-  document.getElementById('expenseDate').value = currentDateStr;
-  document.getElementById('transferDate').value = currentDateStr;
+  let trendSelectedYear = String(nowDate().getFullYear());
+  let trendSelectedMonth = thisMonthStr();
+  let trendSelectedDate = todayStr();
+  document.getElementById('salaryDate').value = todayStr();
+  document.getElementById('expenseDate').value = todayStr();
+  document.getElementById('transferDate').value = todayStr();
 
   function saveStorage() {
     localStorage.setItem(RATIO_STORAGE_KEY, JSON.stringify(ratios));
     localStorage.setItem('salary_records', JSON.stringify(salaryRecords));
     localStorage.setItem('expense_records', JSON.stringify(expenseRecords));
+    requestPersistentStorage();
+  }
+
+  // 有了数据就向浏览器申请"持久存储"，降低记录被当作闲置数据清理的概率；不支持时静默跳过
+  let persistRequested = false;
+  function requestPersistentStorage() {
+    if (persistRequested || !navigator.storage || !navigator.storage.persist) return;
+    persistRequested = true;
+    navigator.storage.persist().catch(() => {});
   }
 
   function openReminderModal() {
@@ -1862,11 +1874,36 @@
   }
 
   /* ===== 数据备份 / 恢复 ===== */
+  const LAST_BACKUP_KEY = 'salary_last_backup_at';
+  // 上次备份距今超过这么多天，就在备份弹窗里提醒
+  const BACKUP_REMIND_DAYS = 30;
+  // 导入前的数据只留在内存里：只有备份弹窗还开着时才能撤销，关掉后不再可撤
+  let preImportSnapshot = null;
+
   function openBackupModal() {
+    renderBackupStatus();
     document.getElementById('backupModal').classList.add('active');
   }
   function closeBackupModal() {
     document.getElementById('backupModal').classList.remove('active');
+    preImportSnapshot = null;
+  }
+
+  function renderBackupStatus() {
+    const statusEl = document.getElementById('backupStatusText');
+    if (!statusEl) return;
+    const base = '导入会覆盖当前设备上的全部记录（含分配比例），导入后可在此撤销';
+    const lastBackup = Date.parse(localStorage.getItem(LAST_BACKUP_KEY) || '');
+
+    if (isNaN(lastBackup)) {
+      statusEl.textContent = `还没有导出过备份 · ${base}`;
+      statusEl.style.color = '';
+      return;
+    }
+    const days = Math.floor((Date.now() - lastBackup) / 86400000);
+    const overdue = days > BACKUP_REMIND_DAYS;
+    statusEl.textContent = `上次备份：${days <= 0 ? '今天' : `${days} 天前`}${overdue ? '，建议尽快导出一份' : ''} · ${base}`;
+    statusEl.style.color = overdue ? 'var(--expense)' : '';
   }
 
   function exportBackup() {
@@ -1884,11 +1921,13 @@
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `账本备份-${currentDateStr}.json`;
+    a.download = `账本备份-${todayStr()}.json`;
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);
     URL.revokeObjectURL(url);
+    localStorage.setItem(LAST_BACKUP_KEY, new Date().toISOString());
+    renderBackupStatus();
     showToast('备份文件已导出，请妥善保存');
   }
 
@@ -1918,6 +1957,9 @@
         return;
       }
 
+      // 覆盖前留一份当前数据，导入后可一键撤销
+      preImportSnapshot = { ratios, salaryRecords, expenseRecords, transferRecords, customCategories };
+
       ratios = (data.ratios && typeof data.ratios === 'object') ? data.ratios : { ...defaultRatios };
       tempEditRatios = { ...ratios };
       salaryRecords = data.salaryRecords;
@@ -1936,11 +1978,46 @@
       updateRatioUI();
       resetFiltersToAll();
       render();
-      closeBackupModal();
+      // 弹窗保持打开，显示导入结果并提供"撤销"
+      renderImportResult(data);
       showToast('备份已恢复');
     };
     reader.readAsText(file);
     evt.target.value = '';
+  }
+
+  function renderImportResult(data) {
+    const block = document.getElementById('importResultBlock');
+    const text = document.getElementById('importResultText');
+    if (!block || !text) return;
+    const count = list => (Array.isArray(list) ? list.length : 0);
+    text.textContent = `已恢复：收入 ${count(data.salaryRecords)} 笔，支出 ${count(data.expenseRecords)} 笔，转账 ${count(data.transferRecords)} 笔`;
+    block.style.display = 'block';
+  }
+
+  // 撤销刚完成的导入，回到导入前的数据
+  function undoLastImport() {
+    const snapshot = preImportSnapshot;
+    if (!snapshot) return;
+    ratios = snapshot.ratios;
+    tempEditRatios = { ...ratios };
+    salaryRecords = snapshot.salaryRecords;
+    expenseRecords = snapshot.expenseRecords;
+    transferRecords = snapshot.transferRecords;
+    customCategories = snapshot.customCategories;
+    preImportSnapshot = null;
+
+    saveTransferStorage();
+    localStorage.setItem(CUSTOM_CATEGORY_KEY, JSON.stringify(customCategories));
+    editingSalaryId = null;
+    editingExpenseId = null;
+    refreshCategoryOptions();
+    saveStorage();
+    updateRatioUI();
+    resetFiltersToAll();
+    render();
+    document.getElementById('importResultBlock').style.display = 'none';
+    showToast('已撤销导入，恢复到导入前的数据');
   }
 
   function switchRemindTab(type) {
@@ -1960,32 +2037,6 @@
       dailyPanel.style.display = 'none';
       salaryPanel.style.display = 'block';
     }
-  }
-
-  function enableWebNotification() {
-    const statusText = document.getElementById('notifStatusText');
-    const timeVal = document.getElementById('dailyRemindTime').value || '21:30';
-
-    if (!('Notification' in window)) {
-      alert('当前浏览器不支持直接通知，请使用下方的日历导入功能。');
-      return;
-    }
-
-    Notification.requestPermission().then(permission => {
-      if (permission === 'granted') {
-        localStorage.setItem('daily_notif_time', timeVal);
-        statusText.innerText = `✓ 已开启！每天 ${timeVal} 将直接弹出系统通知`;
-        statusText.style.color = '#10b981';
-        
-        new Notification('📝 记账提醒已就绪', {
-          body: `已设置每天 ${timeVal} 准时提醒你记账！`,
-          icon: 'data:image/svg+xml,%3Csvg viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg"%3E%3Ccircle cx="50" cy="50" r="50" fill="%236366f1"/%3E%3C/svg%3E'
-        });
-      } else {
-        statusText.innerText = '⚠️ 通知权限被拒绝，请在手机系统设置中允许浏览器通知';
-        statusText.style.color = '#ef4444';
-      }
-    });
   }
 
   const pad = n => String(n).padStart(2, '0');
@@ -2048,17 +2099,28 @@
     downloadICS(`每日记账提醒-${timeVal}.ics`, ics);
   }
 
+  // 下一个"发薪日提醒"时间点：先定年月再放日期，短月放不下（如 2 月 30 号）就跳到下个月，
+  // 避免 setDate 溢出成下月的某一天、再被 RRULE 固定成错误的提醒日
+  function nextPaydayOccurrence(day, hour, minute) {
+    const now = nowDate();
+    for (let offset = 0; offset < 24; offset++) {
+      const base = new Date(now.getFullYear(), now.getMonth() + offset, 1);
+      if (new Date(base.getFullYear(), base.getMonth(), day).getDate() !== day) continue;
+      const candidate = new Date(base.getFullYear(), base.getMonth(), day, hour, minute, 0, 0);
+      if (candidate.getTime() > now.getTime()) return candidate;
+    }
+    return null;
+  }
+
   function exportSalaryCalendar() {
     const day = parseInt(document.getElementById('remindDay').value, 10);
     const timeStr = document.getElementById('remindTime').value;
     const [hour, minute] = timeStr.split(':');
 
-    let target = new Date();
-    target.setDate(day);
-    target.setHours(parseInt(hour, 10), parseInt(minute, 10), 0, 0);
-
-    if (target.getTime() <= Date.now()) {
-      target.setMonth(target.getMonth() + 1);
+    const target = nextPaydayOccurrence(day, parseInt(hour, 10), parseInt(minute, 10));
+    if (!target) {
+      showToast('提醒日期无效，请重新选择发薪日');
+      return;
     }
 
     const startTime = formatICSDate(target);
@@ -2196,6 +2258,7 @@
 
   function switchPage(page) {
     const overviewCards = ['pageOverview', 'pageOverviewSub', 'pageOverviewCharts', 'pageOverviewBreakdown'];
+    const wasOverview = document.getElementById('pageOverview')?.classList.contains('active');
     const pages = {
       overview: document.getElementById('pageOverview'),
       entry: document.getElementById('pageEntry'),
@@ -2224,11 +2287,9 @@
     if (titleEl) titleEl.innerText = pageTitles[page] || '资产分配';
 
     try { localStorage.setItem('salary_app_active_page', page); } catch (e) {}
-    if (page === 'overview') {
-      setTimeout(() => {
-        renderTrendChart();
-        renderBreakdownChart();
-      }, 30);
+    // 切回总览时重画图表（收起期间画布宽度为 0，renderCharts 会跳过）；本来就在总览时不必重画
+    if (page === 'overview' && !wasOverview) {
+      setTimeout(() => renderCharts(), 30);
     }
     setTimeout(() => triggerPageVisuals(page), 20);
     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -2336,7 +2397,7 @@
     const bal = getAccountBalance(from);
     const amount = parseFloat(document.getElementById('transferAmount').value) || 0;
     const overdraft = amount > 0 && amount > bal;
-    hintEl.textContent = `当前余额 ${formatCompactMoney(bal)}${overdraft ? ` · 本次将透支 ${formatCompactMoney(amount - bal)}` : ''}`;
+    hintEl.textContent = `当前余额 ${formatMoney(bal)}${overdraft ? ` · 本次将透支 ${formatMoney(amount - bal)}` : ''}`;
     hintEl.classList.toggle('warn', overdraft);
   }
 
@@ -2369,7 +2430,7 @@
     }
 
     const balance = getAccountBalance(from);
-    if (amount > balance && !confirm(`「${accountNames[from]}」当前余额 ${formatCompactMoney(balance)}，本次转账 ${formatCompactMoney(amount)} 将透支，确定继续吗？`)) {
+    if (amount > balance && !confirm(`「${accountNames[from]}」当前余额 ${formatMoney(balance)}，本次转账 ${formatMoney(amount)} 将透支，确定继续吗？`)) {
       return;
     }
 
@@ -2389,7 +2450,7 @@
     saveTransferStorage();
     document.getElementById('transferAmount').value = '';
     document.getElementById('transferNote').value = '';
-    document.getElementById('transferDate').value = currentDateStr;
+    document.getElementById('transferDate').value = todayStr();
     resetFiltersToAll();
     render();
     updateTransferBalanceHint();
@@ -2446,7 +2507,7 @@
       return;
     }
 
-    const month = (document.getElementById('monthSummaryPicker')?.value) || currentMonthStr;
+    const month = (document.getElementById('monthSummaryPicker')?.value) || thisMonthStr();
     const spent = expenseRecords.filter(r => r.month === month).reduce((s, r) => s + Number(r.amount || 0), 0);
     const pct = Math.min(100, spent / budget * 100);
     const over = spent > budget;
@@ -2461,8 +2522,8 @@
         <div style="width:${pct}%; height:100%; background:${barColor}; border-radius:999px; transition: width 0.4s ease;"></div>
       </div>
       <div style="display:flex; justify-content:space-between; margin-top:6px; font-size:0.72rem; font-variant-numeric:tabular-nums; ${over ? 'color:var(--expense); font-weight:700;' : 'color:var(--text-dim);'}">
-        <span>已支出 ${formatCompactMoney(spent)}</span>
-        <span>${over ? `已超支 ${formatCompactMoney(spent - budget)}` : `剩余 ${formatCompactMoney(budget - spent)}`} / 预算 ${formatCompactMoney(budget)}</span>
+        <span>已支出 ${formatMoney(spent)}</span>
+        <span>${over ? `已超支 ${formatMoney(spent - budget)}` : `剩余 ${formatMoney(budget - spent)}`} / 预算 ${formatMoney(budget)}</span>
       </div>`;
   }
 
@@ -2484,7 +2545,8 @@
       return;
     }
     const usageCount = name => expenseRecords.filter(r => r.category === name).length;
-    listEl.innerHTML = customCategories.map(name => {
+    // 按索引传参：分类名会拼进 onclick，名字里带引号时整段 JS 都会坏掉
+    listEl.innerHTML = customCategories.map((name, index) => {
       const used = usageCount(name);
       return `
         <div style="display:flex; justify-content:space-between; align-items:center; padding:10px 2px; border-bottom:1px solid var(--border);">
@@ -2492,18 +2554,23 @@
             <div style="font-size:0.84rem; font-weight:600;">${escapeHTML(name)}</div>
             <div style="font-size:0.68rem; color:var(--text-dim); margin-top:1px;">已被 ${used} 笔支出使用</div>
           </div>
-          <button class="btn-action-del" onclick="deleteCustomCategory('${escapeHTML(name)}')">删除</button>
+          <button class="btn-action-del" onclick="deleteCustomCategory(${index})">删除</button>
         </div>`;
     }).join('');
   }
 
-  function deleteCustomCategory(name) {
+  function deleteCustomCategory(index) {
+    const name = customCategories[index];
+    if (!name) return;
     const used = expenseRecords.filter(r => r.category === name).length;
     if (used > 0 && !confirm(`「${name}」已被 ${used} 笔支出使用，删除后这些记录将变为"不分类"。确定删除吗？`)) {
       return;
     }
     customCategories = customCategories.filter(c => c !== name);
     localStorage.setItem(CUSTOM_CATEGORY_KEY, JSON.stringify(customCategories));
+    // 与确认框的说明保持一致：这些记录确实归为"不分类"，否则图表和筛选里这个分类还会继续存在
+    expenseRecords = expenseRecords.map(r => r.category === name ? { ...r, category: '' } : r);
+    saveStorage();
     refreshCategoryOptions();
     renderCategoryManageList();
     render();
@@ -2635,7 +2702,7 @@
     document.getElementById('incomeName').value = '';
     document.getElementById('salaryAmount').value = '';
     orderKeys.forEach(k => { document.getElementById(allocInputKeys[k]).value = ''; });
-    document.getElementById('salaryDate').value = currentDateStr;
+    document.getElementById('salaryDate').value = todayStr();
     if (allocMode === 'custom') updateCustomAllocSum();
     resetFiltersToAll();
     render();
@@ -2661,7 +2728,7 @@
     const bal = getAccountBalance(account);
     const amount = parseFloat(document.getElementById('expenseAmount').value) || 0;
     const overdraft = amount > 0 && amount > bal;
-    hintEl.textContent = `当前余额 ${formatCompactMoney(bal)}${overdraft ? ` · 本次将透支 ${formatCompactMoney(amount - bal)}` : ''}`;
+    hintEl.textContent = `当前余额 ${formatMoney(bal)}${overdraft ? ` · 本次将透支 ${formatMoney(amount - bal)}` : ''}`;
     hintEl.classList.toggle('warn', overdraft);
   }
 
@@ -2680,7 +2747,7 @@
 
     // 余额不足以覆盖本次支出时给出确认，避免误扣成负数
     const balance = getAccountBalance(account);
-    if (amount > balance && !confirm(`「${accountNames[account]}」当前余额 ${formatCompactMoney(balance)}，本次支出 ${formatCompactMoney(amount)} 将透支 ${formatCompactMoney(amount - balance)}，确定继续吗？`)) {
+    if (amount > balance && !confirm(`「${accountNames[account]}」当前余额 ${formatMoney(balance)}，本次支出 ${formatMoney(amount)} 将透支 ${formatMoney(amount - balance)}，确定继续吗？`)) {
       return;
     }
 
@@ -2720,6 +2787,8 @@
     document.getElementById('expenseAmount').value = '';
     document.getElementById('expenseNote').value = '';
     document.getElementById('expenseCategory').value = '';
+    // 日期回到今天：补录或编辑完一笔旧账后，下一笔不能再默认沿用那个旧日期
+    document.getElementById('expenseDate').value = todayStr();
     resetFiltersToAll();
     render();
     showToast(isEditing ? '支出记录已更新' : '支出记录已添加');
@@ -2729,16 +2798,16 @@
     if (type === 'salary') {
       const r = salaryRecords.find(item => item.id === id);
       if (!r) return '收入记录';
-      return `${r.date || `${r.month}-01`} ${r.incomeName || '收入'}入账 ${formatCompactMoney(Number(r.total || 0))}`;
+      return `${r.date || `${r.month}-01`} ${r.incomeName || '收入'}入账 ${formatMoney(r.total || 0)}`;
     }
     if (type === 'transfer') {
       const t = transferRecords.find(item => item.id === id);
       if (!t) return '转账记录';
-      return `${t.date} ${accountNames[t.from] || t.from} → ${accountNames[t.to] || t.to} ${formatCompactMoney(Number(t.amount || 0))}`;
+      return `${t.date} ${accountNames[t.from] || t.from} → ${accountNames[t.to] || t.to} ${formatMoney(t.amount || 0)}`;
     }
     const e = expenseRecords.find(item => item.id === id);
     if (!e) return '支出记录';
-    return `${e.date} 支出 ${formatCompactMoney(Number(e.amount || 0))}`;
+    return `${e.date} 支出 ${formatMoney(e.amount || 0)}`;
   }
 
   function triggerDelete(id, type) {
@@ -2912,7 +2981,7 @@
   }
 
   function getAvailableTrendYears() {
-    const years = new Set([String(now.getFullYear())]);
+    const years = new Set([String(nowDate().getFullYear())]);
     salaryRecords.forEach(r => { if (r.month) years.add(String(r.month).slice(0, 4)); });
     expenseRecords.forEach(r => {
       if (r.date) years.add(String(r.date).slice(0, 4));
@@ -2929,7 +2998,7 @@
 
     const years = getAvailableTrendYears();
     yearPicker.innerHTML = years.map(y => `<option value="${y}">${y}年</option>`).join('');
-    if (!years.includes(trendSelectedYear)) trendSelectedYear = years[years.length - 1] || String(now.getFullYear());
+    if (!years.includes(trendSelectedYear)) trendSelectedYear = years[years.length - 1] || String(nowDate().getFullYear());
     yearPicker.value = trendSelectedYear;
 
     monthPicker.value = trendSelectedMonth;
@@ -2976,9 +3045,9 @@
     const yearPicker = document.getElementById('trendYearPicker');
     const monthPicker = document.getElementById('trendMonthPicker');
     const datePicker = document.getElementById('trendDatePicker');
-    if (yearPicker) trendSelectedYear = yearPicker.value || String(now.getFullYear());
+    if (yearPicker) trendSelectedYear = yearPicker.value || String(nowDate().getFullYear());
     if (monthPicker) {
-      const nextMonth = monthPicker.value || currentMonthStr;
+      const nextMonth = monthPicker.value || thisMonthStr();
       if (nextMonth !== trendSelectedMonth) {
         selectedTrendDay = null;
         const detailCard = document.getElementById('trendDetailCard');
@@ -2986,13 +3055,13 @@
       }
       trendSelectedMonth = nextMonth;
     }
-    if (datePicker) trendSelectedDate = datePicker.value || currentDateStr;
+    if (datePicker) trendSelectedDate = datePicker.value || todayStr();
     renderTrendChart();
     renderBreakdownChart();
   }
 
   function getSalaryEventDateTime(record) {
-    const explicitDate = record.date || (record.month ? `${record.month}-01` : currentDateStr);
+    const explicitDate = record.date || (record.month ? `${record.month}-01` : todayStr());
 
     let sourceTime = null;
     if (record.createdAt) {
@@ -3012,7 +3081,7 @@
   }
 
   function getExpenseEventDateTime(record) {
-    const explicitDate = record.date || (record.month ? `${record.month}-01` : currentDateStr);
+    const explicitDate = record.date || (record.month ? `${record.month}-01` : todayStr());
 
     let sourceTime = null;
 
@@ -3043,7 +3112,9 @@
         type: 'income',
         amount: Number(item.total || 0),
         dateTime,
-        dateKey
+        timestamp: dateTime.getTime(),
+        dateKey,
+        record: item
       };
     });
 
@@ -3055,15 +3126,17 @@
         type: 'expense',
         amount: Number(item.amount || 0),
         dateTime,
-        dateKey
+        timestamp: dateTime.getTime(),
+        dateKey,
+        record: item
       };
     });
 
-    return incomeEvents.concat(expenseEvents).sort((a, b) => a.dateTime - b.dateTime);
+    return incomeEvents.concat(expenseEvents).sort((a, b) => a.timestamp - b.timestamp);
   }
 
-  function sumNetBefore(targetDate) {
-    return getUnifiedEvents().reduce((sum, event) => {
+  function sumNetBefore(events, targetDate) {
+    return events.reduce((sum, event) => {
       if (event.dateTime < targetDate) {
         return sum + (event.type === 'income' ? event.amount : -event.amount);
       }
@@ -3138,7 +3211,7 @@
 
   // 返回某日期所在周的周一 0 点
   function getWeekStart(dateStr) {
-    const d = new Date(`${dateStr || currentDateStr}T00:00:00`);
+    const d = new Date(`${dateStr || todayStr()}T00:00:00`);
     const dow = (d.getDay() + 6) % 7; // 0=周一
     d.setDate(d.getDate() - dow);
     return d;
@@ -3146,7 +3219,7 @@
 
   function getTrendRangeBounds() {
     if (trendViewMode === 'year') {
-      const year = parseInt(trendSelectedYear, 10) || now.getFullYear();
+      const year = parseInt(trendSelectedYear, 10) || nowDate().getFullYear();
       return {
         start: new Date(year, 0, 1, 0, 0, 0, 0),
         end: new Date(year + 1, 0, 1, 0, 0, 0, 0),
@@ -3155,7 +3228,7 @@
     }
 
     if (trendViewMode === 'month') {
-      const [year, month] = (trendSelectedMonth || currentMonthStr).split('-').map(Number);
+      const [year, month] = (trendSelectedMonth || thisMonthStr()).split('-').map(Number);
       return {
         start: new Date(year, month - 1, 1, 0, 0, 0, 0),
         end: new Date(year, month, 1, 0, 0, 0, 0),
@@ -3175,7 +3248,7 @@
   // 记录"分类/名称 -> 记录列表"的索引，供分类明细弹窗使用
   let breakdownRecordsIndex = new Map();
 
-  function getBreakdownData() {
+  function getBreakdownData(events) {
     const { start, end, label } = getTrendRangeBounds();
     const map = new Map();
     breakdownRecordsIndex = new Map();
@@ -3184,11 +3257,11 @@
       breakdownRecordsIndex.get(key).push(record);
     };
 
-    if (breakdownMode === 'expense') {
-      expenseRecords.forEach(record => {
-        const dt = getExpenseEventDateTime(record);
-        if (dt < start || dt >= end) return;
+    // 事件流的 type 与 breakdownMode 同为 'income' / 'expense'，时间在生成事件流时已经算好
+    const inRange = events.filter(event => event.type === breakdownMode && event.dateTime >= start && event.dateTime < end);
 
+    if (breakdownMode === 'expense') {
+      inRange.forEach(({ record }) => {
         const rawNote = String(record.note || '').trim();
         const hasUsefulNote = rawNote && rawNote !== '无备注';
 
@@ -3203,10 +3276,7 @@
         indexRecord(key, record);
       });
     } else {
-      salaryRecords.forEach(record => {
-        const dt = getSalaryEventDateTime(record);
-        if (dt < start || dt >= end) return;
-
+      inRange.forEach(({ record }) => {
         const key = (record.incomeName || '收入').trim() || '收入';
         map.set(key, (map.get(key) || 0) + Number(record.total || 0));
         indexRecord(key, record);
@@ -3222,7 +3292,6 @@
   }
 
   function getBreakdownColors(count) {
-    const styles = getComputedStyle(document.documentElement);
     const semantic = breakdownMode === 'expense'
       ? ['#e11d48', '#f59e0b', '#8b5cf6', '#3b82f6', '#64748b', '#10b981']
       : ['#10b981', '#3b82f6', '#8b5cf6', '#f59e0b', '#64748b', '#e11d48'];
@@ -3242,7 +3311,7 @@
     ctx.fill();
   }
 
-  function renderBreakdownChart() {
+  function renderBreakdownChart(animateChart = true, events = getUnifiedEvents()) {
     const canvas = document.getElementById('breakdownChart');
     const emptyEl = document.getElementById('breakdownEmpty');
     const legendEl = document.getElementById('breakdownLegend');
@@ -3257,12 +3326,11 @@
     if (expenseBtn) expenseBtn.classList.toggle('active', breakdownMode === 'expense');
     if (incomeBtn) incomeBtn.classList.toggle('active', breakdownMode === 'income');
 
-    const { data, label } = getBreakdownData();
+    const { data, label } = getBreakdownData(events);
     breakdownDetailNames = data.map(d => d.name);
     const total = data.reduce((sum, item) => sum + item.value, 0);
 
     if (subtitle) {
-      const modeText = trendViewMode === 'year' ? '年' : trendViewMode === 'month' ? '月' : '日';
       subtitle.textContent = breakdownMode === 'expense'
         ? `${label} · 支出优先按分类统计，无分类时按备注/账户归类；点击图例看明细`
         : `${label} · 收入按收入名称分类；点击图例看明细`;
@@ -3359,7 +3427,7 @@
     const prefersReducedMotion = window.matchMedia &&
       window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-    if (prefersReducedMotion) {
+    if (prefersReducedMotion || !animateChart) {
       paint(1);
       return;
     }
@@ -3405,10 +3473,11 @@
     const total = records.reduce((sum, r) => sum + Number(isIncome ? r.total : r.amount || 0), 0);
     if (titleEl) {
       const rangeLabel = getTrendRangeBounds().label;
-      titleEl.innerText = `${breakdownDetailNames[index]} · ${formatCompactMoney(total)}（${rangeLabel}）`;
+      titleEl.innerText = `${breakdownDetailNames[index]} · ${formatMoney(total)}（${rangeLabel}）`;
     }
 
-    const sorted = [...records].sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+    // 按日期倒序，同一天内后录入的排前面（与流水列表一致），不依赖事件流的遍历顺序
+    const sorted = [...records].sort((a, b) => (b.date || '').localeCompare(a.date || '') || (Number(b.id) || 0) - (Number(a.id) || 0));
     if (listEl) {
       listEl.innerHTML = sorted.map(r => {
         const amount = Number(isIncome ? r.total : r.amount || 0);
@@ -3421,7 +3490,7 @@
             <div style="font-weight:600; word-break:break-all;">${escapeHTML(mainText)}</div>
             <div style="font-size:0.68rem; color:var(--text-dim); margin-top:2px;">${escapeHTML(r.date)}${!isIncome && r.category ? ` · ${escapeHTML(r.category)}` : ''}</div>
           </div>
-          <div style="font-weight:800; ${isIncome ? '' : 'color:var(--expense);'} white-space:nowrap; font-variant-numeric:tabular-nums;">${isIncome ? '+' : '-'}${formatCompactMoney(amount)}</div>
+          <div style="font-weight:800; ${isIncome ? '' : 'color:var(--expense);'} white-space:nowrap; font-variant-numeric:tabular-nums;">${isIncome ? '+' : '-'}${formatMoney(amount)}</div>
         </div>
       `;
       }).join('');
@@ -3456,12 +3525,20 @@
     return `${sign}¥${abs.toFixed(2)}`;
   }
 
+  // 流水、明细、确认框用：精确到分并加千分位（¥1,234.56）。卡片和图表继续用上面的紧凑格式
+  function formatMoney(value) {
+    const num = Number(value || 0);
+    const [integer, decimals] = Math.abs(num).toFixed(2).split('.');
+    // 四舍五入后为 0 的不带负号，避免浮点误差显示成 -¥0.00
+    const sign = num < 0 && (integer + decimals) !== '000' ? '-' : '';
+    return `${sign}¥${integer.replace(/\B(?=(\d{3})+(?!\d))/g, ',')}.${decimals}`;
+  }
 
-  function getTrendSeries() {
+
+  function getTrendSeries(events = getUnifiedEvents()) {
     ensureTrendPickerValues();
     updateTrendControlUI();
 
-    const events = getUnifiedEvents();
     if (!events.length) {
       const rangeText = document.getElementById('trendRangeText');
       if (rangeText) rangeText.innerHTML = '<strong>当前范围：</strong>暂无数据';
@@ -3474,7 +3551,7 @@
     let rangeLabel = '';
 
     if (trendViewMode === 'year') {
-      const year = parseInt(trendSelectedYear, 10) || now.getFullYear();
+      const year = parseInt(trendSelectedYear, 10) || nowDate().getFullYear();
       startDate = new Date(year, 0, 1, 0, 0, 0, 0);
       endDate = new Date(year + 1, 0, 1, 0, 0, 0, 0);
       rangeLabel = `${year}年（x 轴：月份）`;
@@ -3494,7 +3571,7 @@
         }
       });
     } else if (trendViewMode === 'month') {
-      const [year, month] = (trendSelectedMonth || currentMonthStr).split('-').map(Number);
+      const [year, month] = (trendSelectedMonth || thisMonthStr()).split('-').map(Number);
       startDate = new Date(year, month - 1, 1, 0, 0, 0, 0);
       endDate = new Date(year, month, 1, 0, 0, 0, 0);
       const daysInMonth = new Date(year, month, 0).getDate();
@@ -3543,7 +3620,7 @@
       });
     }
 
-    let runningNet = sumNetBefore(startDate);
+    let runningNet = sumNetBefore(events, startDate);
     buckets = buckets.map(bucket => {
       runningNet += bucket.income - bucket.expense;
       return {
@@ -3644,7 +3721,7 @@
     const { data } = trendChartHitData;
     if (!data[index]) return;
 
-    const [year, month] = (trendSelectedMonth || currentMonthStr).split('-');
+    const [year, month] = (trendSelectedMonth || thisMonthStr()).split('-');
     const day = String(index + 1).padStart(2, '0');
     const dateStr = `${year}-${month}-${day}`;
     selectedTrendDay = dateStr;
@@ -3660,11 +3737,11 @@
     const card = document.getElementById('trendDetailCard');
 
     if (dateEl) dateEl.textContent = `${month}月${Number(day)}日`;
-    if (incomeEl) incomeEl.textContent = formatCompactMoney(Number(row.income || 0));
-    if (expenseEl) expenseEl.textContent = formatCompactMoney(Number(row.expense || 0));
+    if (incomeEl) incomeEl.textContent = formatMoney(row.income || 0);
+    if (expenseEl) expenseEl.textContent = formatMoney(row.expense || 0);
     if (deltaEl) {
       const delta = Number(row.income || 0) - Number(row.expense || 0);
-      deltaEl.textContent = `${delta >= 0 ? '+' : '-'}${formatCompactMoney(Math.abs(delta))}`;
+      deltaEl.textContent = `${delta >= 0 ? '+' : '-'}${formatMoney(Math.abs(delta))}`;
       deltaEl.style.color = delta < 0 ? 'var(--expense)' : 'var(--text)';
     }
 
@@ -3677,7 +3754,7 @@
           const sign = item.type === 'income' ? '+' : '-';
           return `<div class="trend-detail-item">
             <div class="left">${timeText} · ${escapeHTML(item.label)}</div>
-            <div class="amount ${item.type === 'expense' ? 'out' : ''}">${sign}${formatCompactMoney(item.amount)}</div>
+            <div class="amount ${item.type === 'expense' ? 'out' : ''}">${sign}${formatMoney(item.amount)}</div>
           </div>`;
         }).join('');
       }
@@ -3751,20 +3828,19 @@
     });
   }
 
-  function renderTrendChart(animateChart = true) {
+  function renderTrendChart(animateChart = true, events = getUnifiedEvents()) {
     const canvas = document.getElementById('trendChart');
     const emptyEl = document.getElementById('trendChartEmpty');
     if (!canvas || !emptyEl) return;
 
-    const data = getTrendSeries();
-    const events = getUnifiedEvents();
+    const data = getTrendSeries(events);
 
-    const year = parseInt(trendSelectedYear, 10) || now.getFullYear();
+    const year = parseInt(trendSelectedYear, 10) || nowDate().getFullYear();
     let rangeEnd;
     if (trendViewMode === 'year') {
       rangeEnd = new Date(year + 1, 0, 1);
     } else if (trendViewMode === 'month') {
-      const [y, m] = (trendSelectedMonth || currentMonthStr).split('-').map(Number);
+      const [y, m] = (trendSelectedMonth || thisMonthStr()).split('-').map(Number);
       rangeEnd = new Date(y, m, 1);
     } else {
       const start = getWeekStart(trendSelectedDate);
@@ -3988,8 +4064,8 @@
   // 月度小结：默认当前月，可通过选择器查看任意月份
   function renderMonthSummary() {
     const picker = document.getElementById('monthSummaryPicker');
-    const month = (picker && picker.value) || currentMonthStr;
-    if (picker && !picker.value) picker.value = currentMonthStr;
+    const month = (picker && picker.value) || thisMonthStr();
+    if (picker && !picker.value) picker.value = thisMonthStr();
 
     const monthIn = salaryRecords
       .filter(r => (r.month || '') === month)
@@ -4010,7 +4086,7 @@
       .reduce((sum, r) => sum + Number(r.amount || 0), 0);
     const prevNet = prevIn - prevOut;
 
-    const compareText = (cur, prev, goodWhenDown) => {
+    const compareText = (cur, prev) => {
       const hasPrev = prevIn + prevOut > 0;
       if (!hasPrev) return '';
       if (prev === 0) return cur > 0 ? '↑ 新增' : '';
@@ -4035,16 +4111,15 @@
     const cmpIn = document.getElementById('monthInCompare');
     const cmpOut = document.getElementById('monthOutCompare');
     const cmpNet = document.getElementById('monthNetCompare');
-    if (cmpIn) cmpIn.textContent = hasPrevData ? compareText(monthIn, prevIn, false) : '';
-    if (cmpOut) cmpOut.textContent = hasPrevData ? compareText(monthOut, prevOut, true) : '';
-    if (cmpNet) cmpNet.textContent = hasPrevData ? compareText(monthNet, prevNet, false) : '';
+    if (cmpIn) cmpIn.textContent = hasPrevData ? compareText(monthIn, prevIn) : '';
+    if (cmpOut) cmpOut.textContent = hasPrevData ? compareText(monthOut, prevOut) : '';
+    if (cmpNet) cmpNet.textContent = hasPrevData ? compareText(monthNet, prevNet) : '';
 
     renderBudgetSection();
   }
 
-  function render() {
-    populateFilters();
-
+  // 总览的账户汇总 + 月度小结（含预算进度）
+  function renderSummary() {
     let totalIn = { life: 0, save: 0, fund: 0, invest: 0 };
     let totalOut = { life: 0, save: 0, fund: 0, invest: 0 };
 
@@ -4089,12 +4164,28 @@
     document.getElementById('balanceSummaryTotal').innerText = formatCompactMoney(netTotal);
 
     renderMonthSummary();
-
     animateValueElements();
-    renderTrendChart();
-    renderBreakdownChart();
+  }
+
+  // 总览页收起时画布宽度为 0，画了也看不见，切回来时 switchPage 会重画。
+  // 事件流在这里只算一次，折线图和环形图共用
+  function renderCharts(animateChart = true) {
+    if (!document.getElementById('pageOverviewCharts')?.classList.contains('active')) return;
+    const events = getUnifiedEvents();
+    renderTrendChart(animateChart, events);
+    renderBreakdownChart(animateChart, events);
+  }
+
+  function render() {
+    renderSummary();
     updateAccountBalanceHint();
-    renderBudgetSection();
+    renderCharts();
+    renderRecords();
+  }
+
+  // 只刷新流水列表：搜索、筛选、翻页不必重算汇总和图表
+  function renderRecords() {
+    populateFilters();
 
     const yearFilter = document.getElementById('yearFilter').value;
     const monthFilter = document.getElementById('monthFilter').value;
@@ -4186,13 +4277,13 @@
           <div class="record-item">
             <div class="record-header">
               <span class="record-date">${escapeHTML(r.date || `${r.month}-01`)} ${escapeHTML(r.incomeName || '工资')}入账</span>
-              <span class="record-amount in">+${formatCompactMoney(Number(r.total))}</span>
+              <span class="record-amount in">+${formatMoney(r.total)}</span>
             </div>
             <div class="record-tags">
-              <span>生活(${snap.life}%): ${formatCompactMoney(Number(r.life))}</span>
-              <span>存储(${snap.save}%): ${formatCompactMoney(Number(r.save))}</span>
-              <span>备用(${snap.fund}%): ${formatCompactMoney(Number(r.fund))}</span>
-              <span>理财(${snap.invest}%): ${formatCompactMoney(Number(r.invest))}</span>
+              <span>生活(${snap.life}%): ${formatMoney(r.life)}</span>
+              <span>存储(${snap.save}%): ${formatMoney(r.save)}</span>
+              <span>备用(${snap.fund}%): ${formatMoney(r.fund)}</span>
+              <span>理财(${snap.invest}%): ${formatMoney(r.invest)}</span>
             </div>
             <div class="record-actions">
               <button class="btn-action-edit" onclick="editSalary(${r.id})">编辑</button>
@@ -4205,7 +4296,7 @@
           <div class="record-item">
             <div class="record-header">
               <span class="record-date">${escapeHTML(r.date)} ${escapeHTML(accountNames[r.from] || r.from)} → ${escapeHTML(accountNames[r.to] || r.to)}</span>
-              <span class="record-amount" style="color: #8b5cf6;">${formatCompactMoney(Number(r.amount))}</span>
+              <span class="record-amount" style="color: #8b5cf6;">${formatMoney(r.amount)}</span>
             </div>
             <div class="record-note" style="color: var(--text-dim);">${escapeHTML(r.note)}</div>
             <div class="record-actions">
@@ -4219,7 +4310,7 @@
           <div class="record-item">
             <div class="record-header">
               <span class="record-date">${escapeHTML(r.date)} ${escapeHTML(accountNames[r.account] || r.account)}${catTag}</span>
-              <span class="record-amount out">-${formatCompactMoney(Number(r.amount))}</span>
+              <span class="record-amount out">-${formatMoney(r.amount)}</span>
             </div>
             <div class="record-note">${escapeHTML(r.note)}</div>
             <div class="record-actions">
@@ -4247,20 +4338,47 @@
   updateTrendControlUI();
   updateRatioUI();
   render();
-  renderBreakdownChart();
   setTimeout(() => {
     const initialPage = localStorage.getItem('salary_app_active_page') || 'overview';
     triggerPageVisuals(initialPage);
   }, 80);
+  // 地址栏伸缩、拖动窗口都会连续触发 resize：防抖后重画，且不带动画
+  let resizeTimer = null;
   window.addEventListener('resize', () => {
-    renderTrendChart();
-    renderBreakdownChart();
+    clearTimeout(resizeTimer);
+    resizeTimer = setTimeout(() => renderCharts(false), 150);
   });
+
+  // 回到前台时如果已经跨天，把"还停在旧默认值"的日期带到今天；用户手动选过的日期不动
+  let knownToday = todayStr();
+  function refreshDatedDefaults() {
+    const today = todayStr();
+    if (today === knownToday) return;
+    const previous = knownToday;
+    knownToday = today;
+
+    ['salaryDate', 'expenseDate', 'transferDate'].forEach(id => {
+      const input = document.getElementById(id);
+      if (input && (!input.value || input.value === previous)) input.value = today;
+    });
+
+    const previousMonth = previous.slice(0, 7);
+    const monthPicker = document.getElementById('monthSummaryPicker');
+    if (monthPicker && (!monthPicker.value || monthPicker.value === previousMonth)) monthPicker.value = today.slice(0, 7);
+    if (trendSelectedMonth === previousMonth) trendSelectedMonth = today.slice(0, 7);
+    if (trendSelectedDate === previous) trendSelectedDate = today;
+
+    render();
+  }
+  const checkDayRollover = () => { if (!document.hidden) refreshDatedDefaults(); };
+  document.addEventListener('visibilitychange', checkDayRollover);
+  window.addEventListener('focus', checkDayRollover);
 
   // PWA：注册 Service Worker，实现离线可用与安装到主屏幕
   if ('serviceWorker' in navigator) {
     window.addEventListener('load', () => {
-      navigator.serviceWorker.register('sw.js').catch(err => {
+      // updateViaCache: 'none' 让 sw.js 本身不走 HTTP 缓存，发新版后能更快被发现
+      navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).catch(err => {
         console.warn('Service Worker 注册失败（不影响使用）', err);
       });
     });
