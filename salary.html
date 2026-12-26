@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <meta name="description" content="工资分配与收支记账：四账户比例分配、趋势图表、分类构成、月度预算">
   <!-- 版本标记：发布后用来确认线上已是新版 -->
-  <meta name="salary-app-version" content="2026.12.26-glass.3">
+  <meta name="salary-app-version" content="2026.12.26-glass.4">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="apple-mobile-web-app-title" content="资产分配">
@@ -49,6 +49,11 @@
       --ease: cubic-bezier(.32, .72, 0, 1);
       --pop: cubic-bezier(.34, 1.36, .64, 1);
       --pill-mix: rgba(255, 255, 255, .5);
+      --pop-fill: rgba(255, 255, 255, .64);
+      /* 滑块（各种滑动高亮）的玻璃底色与边缘：fill 用在玻璃容器里面的滑块，fill-thin 用在页面上的分段控件滑块 */
+      --pill-fill: linear-gradient(180deg, rgba(255, 255, 255, .68), rgba(255, 255, 255, .44) 52%, rgba(255, 255, 255, .58));
+      --pill-fill-thin: linear-gradient(180deg, rgba(255, 255, 255, .74), rgba(255, 255, 255, .38) 52%, rgba(255, 255, 255, .54));
+      --pill-edge: inset 0 1px 0 rgba(255, 255, 255, .98), inset 0 -1px 0 rgba(255, 255, 255, .40), inset 0 0 0 1px rgba(255, 255, 255, .44), inset 0 -9px 12px -9px rgba(30, 44, 84, .20), 0 7px 16px -8px rgba(30, 44, 84, .55);
       --bar-fill: rgba(255, 255, 255, .44);
       --scrim: rgba(12, 18, 32, .34);
 
@@ -86,6 +91,10 @@
       --c-expense: #fb7185; --c-income: #34d399; --c-transfer: #a78bfa;
       --b1: rgba(50, 120, 255, .46); --b2: rgba(20, 200, 150, .30); --b3: rgba(160, 90, 255, .36); --b4: rgba(255, 150, 70, .26);
       --pill-mix: rgba(16, 22, 34, .6);
+      --pop-fill: rgba(20, 24, 40, .74);
+      --pill-fill: linear-gradient(180deg, rgba(255, 255, 255, .26), rgba(255, 255, 255, .12) 52%, rgba(255, 255, 255, .18));
+      --pill-fill-thin: linear-gradient(180deg, rgba(255, 255, 255, .30), rgba(255, 255, 255, .12) 52%, rgba(255, 255, 255, .20));
+      --pill-edge: inset 0 1px 0 rgba(255, 255, 255, .36), inset 0 -1px 0 rgba(255, 255, 255, .07), inset 0 0 0 1px rgba(255, 255, 255, .13), inset 0 -9px 12px -9px rgba(0, 0, 0, .55), 0 7px 16px -8px rgba(0, 0, 0, .85);
       --bar-fill: rgba(22, 26, 40, .58);
       --scrim: rgba(0, 0, 0, .5);
     }
@@ -93,6 +102,12 @@
     /* ===== 基础 ===== */
     *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
     html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+    /* 滚动条：桌面浏览器默认的灰色宽滚动条和玻璃风格不搭——收细、半透明，不抢眼（手机上本来就不显示滚动条） */
+    ::-webkit-scrollbar { width: 10px; height: 10px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: rgba(var(--ink), .26); border-radius: 999px; border: 3px solid transparent; background-clip: content-box; }
+    ::-webkit-scrollbar-thumb:hover { background-color: rgba(var(--ink), .46); }
+    @supports (-moz-appearance: none) { html { scrollbar-width: thin; scrollbar-color: rgba(var(--ink), .3) transparent; } }
     html:has(body.sheet-open) { overflow: hidden; }
     body {
       min-height: 100dvh; font-family: var(--font); font-size: 15px; line-height: 1.45; color: var(--t1); background: var(--bg);
@@ -208,13 +223,7 @@
     .side__item:hover { color: var(--t1); }
     .side__item:active { transform: scale(.96); }
     .side__item.active { color: var(--t1); }
-    .side__pill {
-      position: absolute; left: 0; top: 0; height: 48px; width: 100%; border-radius: 16px; pointer-events: none;
-      background: rgba(255, 255, 255, .58);
-      box-shadow: inset 0 1px 0 var(--g-hi), inset 0 0 0 1px var(--g-lo), 0 8px 18px -8px rgba(30, 44, 84, .35);
-      will-change: transform;
-    }
-    [data-theme="dark"] .side__pill { background: rgba(255, 255, 255, .15); }
+    .side__pill { position: absolute; left: 0; top: 0; height: 48px; width: 100%; border-radius: 16px; pointer-events: none; will-change: transform; }
 
     /* 顶栏：透明的大标题，滚动时跟手收成一条磨砂玻璃（进度由脚本写进 --p），小标题显示当前所在的板块 */
     .topbar {
@@ -275,12 +284,7 @@
     .tab:active { transform: scale(.92); }
     .tab.active, .tab.is-over { color: var(--t1); }
     .tabbar__list.is-dragging .tab:active { transform: none; }
-    .tab__pill {
-      position: absolute; left: 0; top: 0; height: 100%; width: 33.33%; border-radius: 999px; pointer-events: none; will-change: transform;
-      background: rgba(255, 255, 255, .5);
-      box-shadow: inset 0 1px 0 rgba(255, 255, 255, .95), inset 0 0 0 1px rgba(255, 255, 255, .5), 0 6px 14px -6px rgba(30, 44, 84, .4);
-    }
-    [data-theme="dark"] .tab__pill { background: rgba(255, 255, 255, .18); }
+    .tab__pill { position: absolute; left: 0; top: 0; height: 100%; width: 33.33%; border-radius: 999px; pointer-events: none; will-change: transform; }
 
     /* ===== 页面与入场动效 ===== */
     .pages { display: grid; gap: var(--gap); }
@@ -314,7 +318,9 @@
     .card__head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
     .card__title { font-size: 15px; }
     .card__sub { margin-top: 2px; font-size: 12px; color: var(--t2); line-height: 1.4; }
-    .link { display: inline-flex; align-items: center; gap: 2px; color: var(--c-life); font-size: 13.5px; font-weight: 700; transition: opacity .2s; white-space: nowrap; }
+    .link { position: relative; display: inline-flex; align-items: center; gap: 2px; color: var(--c-life); font-size: 13.5px; font-weight: 700; transition: opacity .2s; white-space: nowrap; }
+    /* 文字链接本身只有一行高，把可点区域向四周撑开到手指好点的大小（不占布局） */
+    .link::after { content: ""; position: absolute; inset: -7px -8px; }
     .link:active { opacity: .6; }
 
     /* 总览第一行：手机 2 列 → 平板 4 列 → 宽屏 6 列，按内容区实际宽度自动变化 */
@@ -331,11 +337,17 @@
       --tint: var(--c-life); padding: 14px 16px; text-align: left; display: flex; flex-direction: column; gap: 6px; min-height: 118px; justify-content: center;
       background: var(--g-fill);
       background: linear-gradient(150deg, color-mix(in srgb, var(--tint) 22%, transparent), transparent 62%), var(--g-fill);
+      container: acct / inline-size;
     }
     .acct__head { display: flex; align-items: center; gap: 7px; font-size: 13px; font-weight: 650; color: var(--t2); }
     .acct__head em { margin-left: auto; font-style: normal; font-size: 11.5px; color: var(--t3); }
     .acct__num { font-size: clamp(19px, .5vw + 16px, 24px); font-weight: 800; line-height: 1.1; white-space: nowrap; }
-    .acct__sub { font-size: 12px; color: var(--t3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    /* 入 / 支两段：放不下时"支"整段换到下一行（小屏手机上两列并排时），不从数字中间截断 */
+    .acct__sub { font-size: 12px; color: var(--t3); white-space: nowrap; overflow: hidden; display: flex; flex-wrap: wrap; column-gap: 8px; }
+    .acct__sub .in { color: color-mix(in srgb, var(--c-income) 72%, var(--t3)); }
+    .acct__sub .out { color: color-mix(in srgb, var(--c-expense) 72%, var(--t3)); }
+    /* 卡片很窄（小屏手机两列并排）时字号收小一号，"入 / 支"仍排在同一行——同一行的几张卡片文字才对得齐 */
+    @container acct (max-width: 152px) { .acct__sub { font-size: 11px; column-gap: 6px; } }
 
     /* 总览下方：窄屏单列。内容区 ≥760px 时排成整齐的两栏——左栏上下叠"本月小结 / 分类构成"，
        右栏是和它们上下对齐的"收支趋势"，最下面"最近流水"通栏。每一条横线都能对齐，不会在矮卡片下面留半截空白 */
@@ -370,34 +382,38 @@
     /* 分段控件：滑动的玻璃胶囊 */
     .seg { position: relative; display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; background: rgba(120, 132, 160, .15); border-radius: 999px; padding: 4px; box-shadow: inset 0 1px 2px rgba(20, 30, 60, .08); touch-action: pan-y pinch-zoom; user-select: none; -webkit-user-select: none; }
     .seg--sm { grid-auto-columns: max-content; }
+    /* 滑块（分段控件 / 标签栏 / 侧栏 / 浮层 / 时间滚轮的高亮）共用的玻璃质感：
+       底色只是淡淡的，透出来的才像玻璃；靠顶边一道高光、底边一线透光、下半部一点暗面、下面一层投影做出"有厚度" */
+    .side__pill, .tab__pill, .seg__pill, .pop__pill, .time__band { background: var(--pill-fill); box-shadow: var(--pill-edge); }
+    /* 页面上的分段控件滑块是更"薄"的一层玻璃：背后的颜色透进来（模糊 + 提饱和，滑块会跟着背后的色斑变色）；
+       Chromium 下脚本再给它挂上和标签栏一样的真实边缘折射 */
     .seg__pill {
       position: absolute; left: 0; top: 0; height: 100%; width: 0; border-radius: 999px; pointer-events: none; will-change: transform;
-      background: rgba(255, 255, 255, .72);
-      box-shadow: inset 0 1px 0 #fff, inset 0 0 0 1px rgba(255, 255, 255, .6), 0 6px 14px -6px rgba(30, 44, 84, .45);
+      background: var(--pill-fill-thin); -webkit-backdrop-filter: blur(10px) saturate(1.8); backdrop-filter: blur(10px) saturate(1.8);
     }
-    [data-theme="dark"] .seg__pill { background: rgba(255, 255, 255, .2); }
+    /* 弹层里的滑块取样不到外面的内容：用更实一点的底色，不做背景模糊 */
+    .modal-box .seg__pill { background: var(--pill-fill); -webkit-backdrop-filter: none; backdrop-filter: none; }
     .seg button { position: relative; z-index: 1; height: 40px; padding: 0 14px; border-radius: 999px; font-weight: 700; font-size: 14px; color: var(--t2); transition: color .3s var(--ease); white-space: nowrap; }
     .seg--sm button { height: 32px; font-size: 13px; padding: 0 12px; }
-    .seg button.active { color: var(--t1); }
+    .seg button.active, .seg button.is-over { color: var(--t1); }
     .seg.is-dragging button:active { transform: none; }
 
-    /* 胶囊形控件：月份 / 日期 / 下拉都包在同一个外壳里，各平台看起来一致（弹出的仍是系统选择器） */
+    /* 胶囊形控件：月份 / 日期 / 下拉共用的外壳（按钮本身，点开的是自定义玻璃浮层，见文末） */
     .chipwrap {
-      display: inline-flex; align-items: center; gap: 4px; height: 38px; padding: 0 12px 0 12px; border-radius: 999px; flex: 0 0 auto; cursor: pointer; color: var(--t1);
+      display: inline-flex; align-items: center; gap: 4px; height: 38px; padding: 0 12px 0 12px; border-radius: 999px; flex: 0 0 auto; max-width: 100%; cursor: pointer; color: var(--t1);
       background: var(--g-fill); box-shadow: inset 0 1px 0 var(--g-hi), inset 0 0 0 1px var(--g-lo);
-      transition: transform .55s var(--pop), background .45s var(--ease), box-shadow .45s var(--ease);
+      transition: transform .55s var(--pop), background .45s var(--ease), box-shadow .45s var(--ease), filter .25s var(--ease);
     }
     .chipwrap:active { transform: scale(.97); }
     .chipwrap .icon { color: var(--t3); }
-    .chipctl {
-      display: inline-block; height: 100%; min-width: 0; padding: 0; border: 0; outline: 0; background: transparent; color: inherit; cursor: pointer;
-      font-size: 13.5px; font-weight: 650; font-variant-numeric: tabular-nums; -webkit-appearance: none; appearance: none;
-    }
-    select.chipctl { padding-right: 2px; text-overflow: ellipsis; }
-    select.chipctl option { background: #fff; color: #111; }
-    [data-theme="dark"] select.chipctl option { background: #141826; color: #fff; }
-    input.chipctl::-webkit-calendar-picker-indicator { opacity: 0; width: 0; padding: 0; margin: 0; }
     .chiprow { display: flex; flex-wrap: wrap; gap: 8px; padding: 3px 2px; }
+    /* 有鼠标的设备：悬停时轻微提亮，表明可以点 */
+    @media (hover: hover) {
+      .chipwrap:hover { filter: brightness(1.05) saturate(1.1); }
+      .control.pick:hover { background: color-mix(in srgb, var(--well) 74%, transparent); }
+    }
+    /* 触屏上长按按钮文字不要弹出系统的"拷贝 / 查询"菜单，也不要能选中文字 */
+    .chipwrap, .control.pick, .tabbar__list, .link, .stepper .iconbtn, .cal__title { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 
     /* 图表 */
     .chart__bar { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; }
@@ -410,9 +426,15 @@
     .trend__mini .k { font-size: 11.5px; font-weight: 650; color: var(--t3); white-space: nowrap; }
     .trend__mini b { font-size: 15px; font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .trend__mini small { font-size: 11.5px; font-weight: 650; color: var(--t3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    /* 上一期 / 下一期 + 中间的原生选择器 */
-    .stepper { display: inline-flex; align-items: center; gap: 4px; }
+    /* 上一期 / 下一期 + 中间的日期选择 */
+    .stepper { display: inline-flex; align-items: center; gap: 4px; min-width: 0; }
     .stepper .iconbtn[disabled] { opacity: .35; pointer-events: none; }
+    /* 收支趋势卡：标题行右侧是日期切换，下面一行两组分段控件一个靠左、一个靠右。
+       卡片很窄（小屏手机、或者翻到以前的年份）放不下时：先收起日期胶囊里的图标，再放不下就整组换到下一行靠右 */
+    #pageOverviewCharts { container: trend / inline-size; }
+    #pageOverviewCharts .card__head { align-items: center; flex-wrap: wrap; row-gap: 8px; }
+    #pageOverviewCharts .stepper { margin-left: auto; }
+    @container trend (max-width: 310px) { #pageOverviewCharts .stepper .chipwrap > .icon { display: none; } }
     .detail__more { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; padding: 2px 2px 0; font-size: 12.5px; color: var(--t3); }
     .chart { position: relative; height: 230px; }
     @container (min-width: 560px) { .chart { height: 260px; } }
@@ -438,7 +460,7 @@
     .detail__stat .v { display: block; color: var(--t1); font-size: 13.5px; font-weight: 800; font-variant-numeric: tabular-nums; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .detail__stat .v.is-long { font-size: 11.5px; letter-spacing: -0.01em; }
     .detail__stat .v.expense { color: var(--c-expense); }
-    .detail__list { display: flex; flex-direction: column; gap: 6px; max-height: 190px; overflow-y: auto; -webkit-overflow-scrolling: touch; margin-bottom: 10px; }
+    .detail__list { display: flex; flex-direction: column; gap: 6px; max-height: 190px; overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; margin-bottom: 10px; }
     .detail__item { display: flex; justify-content: space-between; gap: 10px; align-items: center; padding: 8px 10px; border-radius: var(--r-sm); background: var(--g-fill); font-size: 12.5px; }
     .detail__item .left { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--t2); }
     .detail__item .amount { font-weight: 800; white-space: nowrap; }
@@ -453,6 +475,7 @@
     .donut__center { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; gap: 2px; pointer-events: none; }
     .donut__center span { font-size: 12px; font-weight: 650; color: var(--t2); }
     .donut__center b { font-size: 14px; font-weight: 800; }
+    .donut.is-empty .donut__center { display: none; }
     .donut__empty { position: absolute; inset: 14%; border-radius: 50%; display: flex; align-items: center; justify-content: center; text-align: center; padding: 16px; font-size: 12px; line-height: 1.4; color: var(--t3); background: var(--well); }
     .legend { display: grid; gap: 8px; min-width: 0; }
     .legend li { display: grid; grid-template-columns: 8px minmax(0, 1fr) auto; align-items: center; gap: 8px; font-size: 12.5px; cursor: pointer; }
@@ -494,7 +517,8 @@
     .form { display: grid; gap: 12px; margin: 16px 0; }
     .form[hidden] { display: none; }
     .row2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
-    .field { display: grid; gap: 6px; min-width: 0; }
+    /* 列宽写死成 minmax(0, 1fr)：格子不会为了迁就里面的内容（比如一整行不许折行的日期）被撑宽、顶出卡片 */
+    .field { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; min-width: 0; }
     .field label { font-size: 12.5px; font-weight: 650; color: var(--t2); padding-left: 4px; }
     .control {
       width: 100%; height: 48px; padding: 0 14px; border-radius: 16px; border: 0; outline: 0; color: var(--t1); background: var(--well);
@@ -507,15 +531,6 @@
     .control[type="number"]::-webkit-inner-spin-button, .control[type="number"]::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
     .control[type="number"] { -moz-appearance: textfield; appearance: textfield; }
     .control:focus { background: color-mix(in srgb, var(--well) 55%, transparent); box-shadow: inset 0 1px 2px rgba(20, 30, 60, .05), 0 0 0 4px color-mix(in srgb, var(--c-life) 26%, transparent); }
-    input[type="date"].control, input[type="month"].control, input[type="time"].control { -webkit-appearance: none; appearance: none; text-align: left; }
-    input[type="date"].control::-webkit-date-and-time-value, input[type="month"].control::-webkit-date-and-time-value { text-align: left; }
-    select.control {
-      -webkit-appearance: none; appearance: none; padding-right: 38px; cursor: pointer;
-      background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23888ea3' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'><path d='M7 10l5 5 5-5'/></svg>");
-      background-repeat: no-repeat; background-position: right 13px center; background-size: 18px;
-    }
-    select.control option { background: #fff; color: #111; }
-    [data-theme="dark"] select.control option { background: #141826; color: #fff; }
     .control--amount { height: 58px; font-size: 23px; font-weight: 800; font-variant-numeric: tabular-nums; letter-spacing: -.02em; }
     /* 手机上输入框字号不小于 16px，iOS 聚焦时才不会自动放大页面 */
     @media (max-width: 899px) { .control { font-size: 16px; } }
@@ -555,7 +570,11 @@
     }
     .search { position: relative; display: block; }
     .search .icon { position: absolute; left: 14px; top: 50%; translate: 0 -50%; width: 18px; height: 18px; color: var(--t3); pointer-events: none; }
-    .search .control { padding-left: 42px; height: 46px; }
+    .search .control { padding-left: 42px; padding-right: 42px; height: 46px; }
+    .search__clear { position: absolute; right: 7px; top: 50%; translate: 0 -50%; width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; color: var(--t3); transition: color .2s var(--ease), transform .5s var(--pop); }
+    .search__clear:hover { color: var(--t1); }
+    .search__clear:active { transform: scale(.9); }
+    .search__clear .icon { position: static; translate: none; width: 16px; height: 16px; pointer-events: auto; }
     .pager { margin-top: 4px; align-items: center; justify-content: center; gap: 12px; }
     .pager__btn { width: 42px; height: 40px; border-radius: 999px; display: grid; place-items: center; color: var(--t1); transition: transform .55s var(--pop), opacity .2s var(--ease); }
     .pager__btn:active:not(:disabled) { transform: scale(.92); }
@@ -657,7 +676,8 @@
     /* ===== 零散补充 ===== */
     .seg--fill { grid-auto-columns: 1fr; }
     .seg--fill button { height: 36px; font-size: 13px; padding: 0 6px; }
-    .legend__empty { color: var(--t3); font-size: 12.5px; line-height: 1.5; }
+    /* 选择器带上 li：优先级要高过 .legend li 的三列网格，否则文字被挤进第一列的 8px 里，一个字一行 */
+    .legend li.legend__empty { display: block; color: var(--t3); font-size: 12.5px; line-height: 1.5; }
     .field__extra { display: flex; justify-content: flex-end; }
     .pager { display: flex; }
     .mt { margin-top: 14px; }
@@ -681,6 +701,106 @@
     }
     .btn--ghost.btn--danger { color: var(--c-expense); }
     .list-row .dot { width: 7px; height: 7px; }
+
+    /* ===== 自定义下拉 / 日期 / 时间（脚本见"自定义下拉 / 日期 / 时间"一节） =====
+       触发按钮 .pick 看起来还是原来的胶囊 / 输入框；原生控件还在页面里负责存值，只是看不见了 */
+    .pick-native {
+      position: absolute !important; width: 1px; height: 1px; min-width: 0; margin: 0; padding: 0; border: 0;
+      opacity: 0; pointer-events: none; overflow: hidden; clip-path: inset(50%);
+    }
+    .pick__value { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    /* 日期里的年份、账户名后面的"(40%)"：窄屏下隐藏，给并排的两个输入框省出宽度（宽屏空间够，完整显示） */
+    #pageEntry .card { container: entry / inline-size; }
+    @container entry (max-width: 380px) { .pick__year, .pick__extra { display: none; } }
+    @container trend (max-width: 380px) { #pageOverviewCharts .pick__year { display: none; } }
+    .chipwrap.pick { gap: 6px; }
+    .chipwrap.pick .pick__value { font-size: 13.5px; font-weight: 650; font-variant-numeric: tabular-nums; }
+    .pick .icon { color: var(--t3); transition: transform .5s var(--pop), color .25s var(--ease); }
+    .pick.is-open .icon { color: var(--c-life); }
+    .pick.is-open .pick__chev { transform: rotate(180deg); }
+    .control.pick { display: flex; align-items: center; justify-content: space-between; gap: 10px; text-align: left; cursor: pointer; }
+    .control.pick .pick__value { flex: 1 1 auto; font-weight: 650; }
+    /* 鼠标点按钮时浏览器也会给焦点：焦点环只在浮层打开着、或确实是键盘操作时才显示 */
+    .control.pick:focus { background: var(--well); box-shadow: inset 0 1px 2px rgba(20, 30, 60, .07), inset 0 0 0 1px rgba(255, 255, 255, .35); }
+    .control.pick.is-open, .control.pick:focus-visible { background: color-mix(in srgb, var(--well) 55%, transparent); box-shadow: inset 0 1px 2px rgba(20, 30, 60, .05), 0 0 0 4px color-mix(in srgb, var(--c-life) 26%, transparent); }
+
+    /* 玻璃浮层：贴着触发按钮，从按钮那一角展开。
+       底色比标签栏、弹层更"实"一些：菜单里全是小字，盖在彩色按钮上时也要读得清 */
+    .pop-layer { position: fixed; inset: 0; z-index: 1500; pointer-events: none; }
+    .pop {
+      position: absolute; left: 0; top: 0; pointer-events: auto; outline: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin;
+      width: max-content; min-width: 168px; max-width: min(320px, calc(100vw - 20px)); padding: 6px; border-radius: 24px; color: var(--t1); background: var(--pop-fill);
+      box-shadow: inset 0 1px 0 var(--g-hi), inset 0 0 0 1px var(--g-lo), 0 24px 60px -18px rgba(10, 16, 30, .5);
+      transform-origin: var(--ox, 50%) var(--oy, 0);
+      opacity: 0; transform: scale(.9) translateY(var(--dy, -10px));
+      transition: transform .5s var(--pop), opacity .22s var(--ease), top .32s var(--ease), left .32s var(--ease);   /* top / left：日历切换层级、高度变化时仍贴着按钮 */
+      will-change: transform, opacity;
+    }
+    .pop.is-in { opacity: 1; transform: none; }
+    /* 跟着指针滑动的高亮：位置由脚本用弹簧驱动，宽高和圆角在这里过渡 */
+    .pop__pill {
+      position: absolute; left: 0; top: 0; z-index: 0; pointer-events: none; opacity: 0; border-radius: 16px;
+      transition: width .3s var(--ease), height .3s var(--ease), border-radius .3s var(--ease), opacity .2s var(--ease);
+      will-change: transform;
+    }
+
+    /* 下拉列表 */
+    .pop__list { position: relative; display: grid; gap: 2px; }
+    .pop__opt {
+      position: relative; z-index: 1; display: flex; align-items: center; justify-content: space-between; gap: 18px; height: 42px; padding: 0 12px 0 16px; border-radius: 16px;
+      font-size: 14.5px; font-weight: 600; color: var(--t2); text-align: left; white-space: nowrap; transition: color .2s var(--ease); touch-action: manipulation;
+    }
+    .pop__opt.is-over, .pop__opt.is-sel { color: var(--t1); }
+    .pop__opt.is-disabled { opacity: .4; pointer-events: none; }
+    .pop__opt-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+    .pop__check { color: var(--c-life); opacity: 0; transition: opacity .2s var(--ease); }
+    .pop__opt.is-sel .pop__check { opacity: 1; }
+
+    /* 日历（选日期）/ 年月网格（选月份） */
+    .pop--cal { width: 316px; max-width: calc(100vw - 20px); padding: 8px 10px 10px; }
+    .cal__head { display: flex; align-items: center; margin-bottom: 2px; }
+    .cal__nav[disabled] { opacity: .35; pointer-events: none; }
+    .cal__flip { transform: rotate(180deg); }
+    .cal__title {
+      flex: 1 1 auto; display: inline-flex; align-items: center; justify-content: center; gap: 2px; height: 40px; border-radius: 14px;
+      font-size: 16.5px; font-weight: 800; letter-spacing: -.01em; color: var(--t1); transition: background .25s var(--ease), transform .5s var(--pop);
+    }
+    .cal__title:active { transform: scale(.96); background: rgba(120, 132, 160, .18); }
+    .cal__caret { color: var(--t3); transform: rotate(90deg); }
+    .cal__week, .cal__grid { display: grid; grid-template-columns: repeat(7, 1fr); }
+    .cal__week { height: 28px; place-items: center; font-size: 11.5px; font-weight: 650; color: var(--t3); }
+    .cal__grid { position: relative; touch-action: manipulation; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+    .cal__grid--months { grid-template-columns: repeat(3, 1fr); gap: 6px; padding: 6px 0; }
+    .cal__grid--years { grid-template-columns: repeat(5, 1fr); }
+    .cal__day, .cal__cell { position: relative; z-index: 1; color: var(--t1); transition: color .2s var(--ease); }
+    /* 始终是正圆：浮层再窄，格子也不会被压成椭圆 */
+    .cal__day { aspect-ratio: 1 / 1; min-height: 38px; border-radius: 50%; font-size: 14.5px; font-weight: 650; }
+    .cal__day.is-out { pointer-events: none; }
+    .cal__cell { height: 46px; border-radius: 15px; font-size: 14.5px; font-weight: 650; color: var(--t2); }
+    .cal__cell.is-over, .cal__cell.is-sel { color: var(--t1); }
+    .cal__cell.is-sel { font-weight: 800; }
+    .cal__day.is-today, .cal__cell.is-today { color: var(--c-life); font-weight: 800; }
+    .cal__day.is-today::after { content: ""; position: absolute; left: 50%; bottom: 5px; width: 4px; height: 4px; margin-left: -2px; border-radius: 50%; background: currentColor; }
+    .cal__day.is-disabled, .cal__cell.is-disabled { opacity: .35; pointer-events: none; }
+    .cal__foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 8px; padding: 0 2px; }
+    .cal__today {
+      height: 36px; padding: 0 14px; border-radius: 999px; font-size: 13.5px; font-weight: 750; color: var(--c-life);
+      background: color-mix(in srgb, var(--c-life) 16%, transparent); transition: transform .5s var(--pop);
+    }
+    .cal__today:active { transform: scale(.94); }
+    .cal__today:disabled { opacity: .4; pointer-events: none; }
+    .cal__preview { min-width: 0; font-size: 13.5px; font-weight: 700; color: var(--t2); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+    /* 时间：时 / 分两列滚轮，停在中间的那一格就是选中的值 */
+    .pop--time { width: 236px; padding: 12px 12px 10px; }
+    .time__wrap { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; height: 184px; border-radius: 18px; overflow: hidden; background: var(--well); box-shadow: inset 0 0 0 1px var(--g-lo); }
+    .time__band { position: absolute; left: 8px; right: 8px; top: 50%; height: 36px; margin-top: -18px; border-radius: 12px; pointer-events: none; }
+    .time__col { position: relative; height: 100%; padding: 74px 0; overflow-y: auto; overscroll-behavior: contain; scroll-snap-type: y mandatory; scrollbar-width: none; }
+    .time__col::-webkit-scrollbar { display: none; }
+    .time__opt { display: block; width: 100%; height: 36px; scroll-snap-align: center; font-size: 17px; font-weight: 650; color: var(--t3); font-variant-numeric: tabular-nums; transition: color .2s var(--ease); }
+    .time__opt.is-on { color: var(--t1); font-weight: 800; }
+    .time__sep { position: relative; z-index: 1; padding: 0 2px; font-size: 17px; font-weight: 800; color: var(--t1); pointer-events: none; }
+    .pop--time .btn { min-height: 40px; margin-top: 10px; font-size: 14px; }
 
     @media (prefers-reduced-motion: reduce) {
       *, *::before, *::after { animation-duration: .001ms !important; animation-delay: 0ms !important; transition-duration: .001ms !important; transition-delay: 0ms !important; }
@@ -767,7 +887,8 @@
             <article class="card glass" data-title="本月小结">
               <div class="card__head">
                 <div><h3 class="card__title">本月小结</h3><p class="card__sub">与上月对比</p></div>
-                <label class="chipwrap"><i data-icon="calendar" class="icon icon--sm"></i><input type="month" id="monthSummaryPicker" class="chipctl" onchange="renderMonthSummary()" aria-label="选择要查看的月份"></label>
+                <button type="button" class="chipwrap pick" id="monthSummaryPickerBtn" data-pick="monthSummaryPicker" aria-haspopup="dialog" aria-label="选择要查看的月份"><i data-icon="calendar" class="icon icon--sm"></i><span class="pick__value"></span></button>
+                <input type="month" id="monthSummaryPicker" class="pick-native" onchange="renderMonthSummary()" aria-label="选择要查看的月份" tabindex="-1" aria-hidden="true">
               </div>
               <div class="stats">
                 <div class="stat"><span class="label">收入</span><b class="num in" id="monthSummaryIn">¥0.00</b><small id="monthInCompare"></small></div>
@@ -789,9 +910,19 @@
 
             <!-- 收支趋势 -->
             <article class="card glass" id="pageOverviewCharts" data-title="收支趋势">
+              <!-- 标题行放"上一期 / 下一期"的日期切换（和本月小结一致）；两组分段控件（年月周、支出收入）并排在下面一行，窄屏也放得下 -->
               <div class="card__head">
                 <h3 class="card__title">收支趋势</h3>
-                <div class="seg seg--sm"><span class="seg__pill js-pill"></span><button id="breakdownExpenseBtn" class="active" onclick="setBreakdownMode('expense')">支出</button><button id="breakdownIncomeBtn" onclick="setBreakdownMode('income')">收入</button></div>
+                <div class="stepper">
+                  <button type="button" class="iconbtn iconbtn--sm glass press" id="trendPrevBtn" onclick="stepTrendPeriod(-1)" aria-label="上一期"><i data-icon="chevron" class="icon icon--sm" style="transform:rotate(180deg)"></i></button>
+                  <button type="button" class="chipwrap pick" id="trendYearWrap" data-pick="trendYearPicker" aria-haspopup="listbox" aria-label="选择年份"><span class="pick__value"></span><i data-icon="chevron" class="icon icon--xs pick__chev"></i></button>
+                  <select id="trendYearPicker" class="pick-native" onchange="onTrendPickerChange(event)" aria-label="选择年份" tabindex="-1" aria-hidden="true"></select>
+                  <button type="button" class="chipwrap pick" id="trendMonthWrap" data-pick="trendMonthPicker" aria-haspopup="dialog" aria-label="选择月份" hidden><i data-icon="calendar" class="icon icon--sm"></i><span class="pick__value"></span></button>
+                  <input type="month" id="trendMonthPicker" class="pick-native" onchange="onTrendPickerChange(event)" aria-label="选择月份" tabindex="-1" aria-hidden="true">
+                  <button type="button" class="chipwrap pick" id="trendDateWrap" data-pick="trendDatePicker" aria-haspopup="dialog" aria-label="选择日期" hidden><i data-icon="calendar" class="icon icon--sm"></i><span class="pick__value"></span></button>
+                  <input type="date" id="trendDatePicker" class="pick-native" onchange="onTrendPickerChange(event)" aria-label="选择日期" tabindex="-1" aria-hidden="true">
+                  <button type="button" class="iconbtn iconbtn--sm glass press" id="trendNextBtn" onclick="stepTrendPeriod(1)" aria-label="下一期"><i data-icon="chevron" class="icon icon--sm"></i></button>
+                </div>
               </div>
               <div class="trend__stats">
                 <div class="trend__total"><b class="num out" id="trendStatTotal">¥0</b><span id="trendStatCaption">本月支出合计</span></div>
@@ -800,13 +931,7 @@
               </div>
               <div class="chart__bar">
                 <div class="seg seg--sm"><span class="seg__pill js-pill"></span><button id="trendModeYear" onclick="setTrendView('year')">年</button><button id="trendModeMonth" class="active" onclick="setTrendView('month')">月</button><button id="trendModeWeek" onclick="setTrendView('week')">周</button></div>
-                <div class="stepper">
-                  <button type="button" class="iconbtn iconbtn--sm glass press" id="trendPrevBtn" onclick="stepTrendPeriod(-1)" aria-label="上一期"><i data-icon="chevron" class="icon icon--sm" style="transform:rotate(180deg)"></i></button>
-                  <label class="chipwrap" id="trendYearWrap"><select id="trendYearPicker" class="chipctl" onchange="onTrendPickerChange(event)" aria-label="选择年份"></select><i data-icon="chevron" class="icon icon--xs"></i></label>
-                  <label class="chipwrap" id="trendMonthWrap" hidden><i data-icon="calendar" class="icon icon--sm"></i><input type="month" id="trendMonthPicker" class="chipctl" onchange="onTrendPickerChange(event)" aria-label="选择月份"></label>
-                  <label class="chipwrap" id="trendDateWrap" hidden><i data-icon="calendar" class="icon icon--sm"></i><input type="date" id="trendDatePicker" class="chipctl" onchange="onTrendPickerChange(event)" aria-label="选择日期"></label>
-                  <button type="button" class="iconbtn iconbtn--sm glass press" id="trendNextBtn" onclick="stepTrendPeriod(1)" aria-label="下一期"><i data-icon="chevron" class="icon icon--sm"></i></button>
-                </div>
+                <div class="seg seg--sm"><span class="seg__pill js-pill"></span><button id="breakdownExpenseBtn" class="active" onclick="setBreakdownMode('expense')">支出</button><button id="breakdownIncomeBtn" onclick="setBreakdownMode('income')">收入</button></div>
               </div>
               <div class="legendbar">
                 <span class="legend-item" id="legendType"><span class="legend-line" id="legendTypeLine"></span><span id="legendTypeText">支出</span></span>
@@ -858,7 +983,7 @@
               <div id="salaryForm" class="form">
                 <div class="row2">
                   <div class="field"><label for="incomeName">收入名称 / 来源</label><input type="text" id="incomeName" class="control" placeholder="如：工资、奖金、兼职" autocomplete="off"></div>
-                  <div class="field"><label for="salaryDate">入账日期</label><input type="date" id="salaryDate" class="control"></div>
+                  <div class="field"><label for="salaryDateBtn">入账日期</label><button type="button" class="control pick" id="salaryDateBtn" data-pick="salaryDate" aria-haspopup="dialog"><span class="pick__value"></span><i data-icon="calendar" class="icon icon--sm"></i></button><input type="date" id="salaryDate" class="pick-native" tabindex="-1" aria-hidden="true"></div>
                 </div>
                 <div class="field" id="salaryAmountField">
                   <label for="salaryAmount">入账金额 (¥)</label>
@@ -883,10 +1008,11 @@
 
               <div id="expenseForm" class="form" hidden>
                 <div class="row2">
-                  <div class="field"><label for="expenseDate">支出日期</label><input type="date" id="expenseDate" class="control"></div>
+                  <div class="field"><label for="expenseDateBtn">支出日期</label><button type="button" class="control pick" id="expenseDateBtn" data-pick="expenseDate" aria-haspopup="dialog"><span class="pick__value"></span><i data-icon="calendar" class="icon icon--sm"></i></button><input type="date" id="expenseDate" class="pick-native" tabindex="-1" aria-hidden="true"></div>
                   <div class="field">
-                    <label for="expenseAccount">支出账户</label>
-                    <select id="expenseAccount" class="control" onchange="updateAccountBalanceHint()">
+                    <label for="expenseAccountBtn">支出账户</label>
+                    <button type="button" class="control pick" id="expenseAccountBtn" data-pick="expenseAccount" aria-haspopup="listbox"><span class="pick__value"></span><i data-icon="chevron" class="icon icon--sm pick__chev"></i></button>
+                    <select id="expenseAccount" class="pick-native" onchange="updateAccountBalanceHint()" tabindex="-1" aria-hidden="true">
                       <option value="life" id="opt-life">日常生活</option>
                       <option value="save" id="opt-save">必须存储</option>
                       <option value="fund" id="opt-fund">备用金</option>
@@ -900,8 +1026,9 @@
                   <div class="hint" id="accountBalanceHint"></div>
                 </div>
                 <div class="field">
-                  <label for="expenseCategory">支出分类</label>
-                  <select id="expenseCategory" class="control" onchange="handleCategoryChange()">
+                  <label for="expenseCategoryBtn">支出分类</label>
+                  <button type="button" class="control pick" id="expenseCategoryBtn" data-pick="expenseCategory" aria-haspopup="listbox"><span class="pick__value"></span><i data-icon="chevron" class="icon icon--sm pick__chev"></i></button>
+                  <select id="expenseCategory" class="pick-native" onchange="handleCategoryChange()" tabindex="-1" aria-hidden="true">
                     <option value="">不分类</option>
                     <option value="餐饮">餐饮</option>
                     <option value="交通">交通</option>
@@ -922,8 +1049,9 @@
               <div id="transferForm" class="form" hidden>
                 <div class="row2">
                   <div class="field">
-                    <label for="transferFrom">转出账户</label>
-                    <select id="transferFrom" class="control" onchange="updateTransferBalanceHint()">
+                    <label for="transferFromBtn">转出账户</label>
+                    <button type="button" class="control pick" id="transferFromBtn" data-pick="transferFrom" aria-haspopup="listbox"><span class="pick__value"></span><i data-icon="chevron" class="icon icon--sm pick__chev"></i></button>
+                    <select id="transferFrom" class="pick-native" onchange="updateTransferBalanceHint()" tabindex="-1" aria-hidden="true">
                       <option value="life">日常生活</option>
                       <option value="save">必须存储</option>
                       <option value="fund">备用金</option>
@@ -932,8 +1060,9 @@
                     <div class="hint" id="transferFromHint"></div>
                   </div>
                   <div class="field">
-                    <label for="transferTo">转入账户</label>
-                    <select id="transferTo" class="control" onchange="validateTransferAccounts()">
+                    <label for="transferToBtn">转入账户</label>
+                    <button type="button" class="control pick" id="transferToBtn" data-pick="transferTo" aria-haspopup="listbox"><span class="pick__value"></span><i data-icon="chevron" class="icon icon--sm pick__chev"></i></button>
+                    <select id="transferTo" class="pick-native" onchange="validateTransferAccounts()" tabindex="-1" aria-hidden="true">
                       <option value="save">必须存储</option>
                       <option value="life">日常生活</option>
                       <option value="fund">备用金</option>
@@ -943,7 +1072,7 @@
                 </div>
                 <div class="row2">
                   <div class="field"><label for="transferAmount">转账金额 (¥)</label><input type="number" id="transferAmount" class="control control--amount" placeholder="0.00" min="0" step="0.01" inputmode="decimal" oninput="updateTransferBalanceHint()"></div>
-                  <div class="field"><label for="transferDate">转账日期</label><input type="date" id="transferDate" class="control"></div>
+                  <div class="field"><label for="transferDateBtn">转账日期</label><button type="button" class="control pick" id="transferDateBtn" data-pick="transferDate" aria-haspopup="dialog"><span class="pick__value"></span><i data-icon="calendar" class="icon icon--sm"></i></button><input type="date" id="transferDate" class="pick-native" tabindex="-1" aria-hidden="true"></div>
                 </div>
                 <div class="field"><label for="transferNote">备注</label><input type="text" id="transferNote" class="control" placeholder="如：发工资后挪一部分去存储" autocomplete="off"></div>
                 <button class="btn" style="--tint:var(--c-transfer)" onclick="addTransfer()">确认转账</button>
@@ -961,12 +1090,12 @@
         <section class="page" id="pageRecords" data-page="records">
           <div class="page-head"><h2>流水记录</h2><p>搜索或按类型、时间、分类筛选历史收支流水。</p></div>
           <div class="toolbar glass">
-            <label class="search"><i data-icon="search" class="icon"></i><input class="control" id="recordSearchInput" type="search" placeholder="搜索备注、名称或分类" autocomplete="off" oninput="resetRecordPageAndRender()" onsearch="resetRecordPageAndRender()"></label>
+            <label class="search"><i data-icon="search" class="icon"></i><input class="control" id="recordSearchInput" type="search" placeholder="搜索备注、名称或分类" autocomplete="off" oninput="resetRecordPageAndRender()" onsearch="resetRecordPageAndRender()"><button type="button" class="search__clear" id="recordSearchClear" onclick="clearRecordSearch()" aria-label="清除搜索" hidden><i data-icon="close" class="icon icon--sm"></i></button></label>
             <div class="chiprow">
-              <label class="chipwrap"><select id="listTypeFilter" class="chipctl" onchange="resetRecordPageAndRender()" aria-label="按类型筛选"><option value="all">全部类型</option><option value="salary">收入</option><option value="expense">支出</option><option value="transfer">转账</option></select><i data-icon="chevron" class="icon icon--xs"></i></label>
-              <label class="chipwrap"><select id="yearFilter" class="chipctl" onchange="resetRecordPageAndRender()" aria-label="按年份筛选"><option value="all">全部年</option></select><i data-icon="chevron" class="icon icon--xs"></i></label>
-              <label class="chipwrap"><select id="monthFilter" class="chipctl" onchange="resetRecordPageAndRender()" aria-label="按月份筛选"><option value="all">全部月</option></select><i data-icon="chevron" class="icon icon--xs"></i></label>
-              <label class="chipwrap"><select id="categoryFilter" class="chipctl" onchange="resetRecordPageAndRender()" aria-label="按分类筛选"><option value="all">全部分类</option></select><i data-icon="chevron" class="icon icon--xs"></i></label>
+              <button type="button" class="chipwrap pick" data-pick="listTypeFilter" aria-haspopup="listbox" aria-label="按类型筛选"><span class="pick__value"></span><i data-icon="chevron" class="icon icon--xs pick__chev"></i></button><select id="listTypeFilter" class="pick-native" onchange="resetRecordPageAndRender()" aria-label="按类型筛选" tabindex="-1" aria-hidden="true"><option value="all">全部类型</option><option value="salary">收入</option><option value="expense">支出</option><option value="transfer">转账</option></select>
+              <button type="button" class="chipwrap pick" data-pick="yearFilter" aria-haspopup="listbox" aria-label="按年份筛选"><span class="pick__value"></span><i data-icon="chevron" class="icon icon--xs pick__chev"></i></button><select id="yearFilter" class="pick-native" onchange="resetRecordPageAndRender()" aria-label="按年份筛选" tabindex="-1" aria-hidden="true"><option value="all">全部年</option></select>
+              <button type="button" class="chipwrap pick" data-pick="monthFilter" aria-haspopup="listbox" aria-label="按月份筛选"><span class="pick__value"></span><i data-icon="chevron" class="icon icon--xs pick__chev"></i></button><select id="monthFilter" class="pick-native" onchange="resetRecordPageAndRender()" aria-label="按月份筛选" tabindex="-1" aria-hidden="true"><option value="all">全部月</option></select>
+              <button type="button" class="chipwrap pick" data-pick="categoryFilter" aria-haspopup="listbox" aria-label="按分类筛选"><span class="pick__value"></span><i data-icon="chevron" class="icon icon--xs pick__chev"></i></button><select id="categoryFilter" class="pick-native" onchange="resetRecordPageAndRender()" aria-label="按分类筛选" tabindex="-1" aria-hidden="true"><option value="all">全部分类</option></select>
             </div>
           </div>
           <div class="rec-list" id="recordList"></div>
@@ -999,7 +1128,7 @@
 
       <div id="remindDailyPanel" class="sheet__body">
         <div class="form">
-          <div class="field"><label for="dailyRemindTime">每天提醒时间</label><input type="time" id="dailyRemindTime" class="control" value="21:30"></div>
+          <div class="field"><label for="dailyRemindTimeBtn">每天提醒时间</label><button type="button" class="control pick" id="dailyRemindTimeBtn" data-pick="dailyRemindTime" aria-haspopup="dialog"><span class="pick__value"></span><i data-icon="clock" class="icon icon--sm"></i></button><input type="time" id="dailyRemindTime" class="pick-native" value="21:30" tabindex="-1" aria-hidden="true"></div>
         </div>
         <button class="btn" style="--tint:var(--c-life)" onclick="exportDailyCalendar()">导入系统日历，每天准时提醒</button>
       </div>
@@ -1008,8 +1137,9 @@
         <div class="form">
           <div class="row2">
             <div class="field">
-              <label for="remindDay">每月发薪日</label>
-              <select id="remindDay" class="control">
+              <label for="remindDayBtn">每月发薪日</label>
+              <button type="button" class="control pick" id="remindDayBtn" data-pick="remindDay" aria-haspopup="listbox"><span class="pick__value"></span><i data-icon="chevron" class="icon icon--sm pick__chev"></i></button>
+              <select id="remindDay" class="pick-native" tabindex="-1" aria-hidden="true">
                 <option value="1">每月 1 号</option>
                 <option value="5">每月 5 号</option>
                 <option value="10" selected>每月 10 号</option>
@@ -1020,8 +1150,9 @@
               </select>
             </div>
             <div class="field">
-              <label for="remindTime">提醒时间</label>
-              <select id="remindTime" class="control">
+              <label for="remindTimeBtn">提醒时间</label>
+              <button type="button" class="control pick" id="remindTimeBtn" data-pick="remindTime" aria-haspopup="listbox"><span class="pick__value"></span><i data-icon="chevron" class="icon icon--sm pick__chev"></i></button>
+              <select id="remindTime" class="pick-native" tabindex="-1" aria-hidden="true">
                 <option value="09:00" selected>上午 09:00</option>
                 <option value="10:00">上午 10:00</option>
                 <option value="12:00">中午 12:00</option>
@@ -1209,6 +1340,15 @@
   function resetRecordPageAndRender() {
     currentRecordPage = 1;
     renderRecords();
+  }
+
+  // 搜索框右侧的清除按钮（浏览器自带的那颗被样式隐藏了）
+  function clearRecordSearch() {
+    const input = document.getElementById('recordSearchInput');
+    if (!input) return;
+    input.value = '';
+    resetRecordPageAndRender();
+    input.focus();
   }
 
   function changeRecordPage(direction) {
@@ -2700,12 +2840,16 @@
     if (centerValue) centerValue.textContent = formatCompactMoney(total);
 
     if (!data.length || total <= 0) {
+      // 空状态只留两句话：环形图里说明"没有什么"，图例位置给个下一步的提示；图中央的"总收入 ¥0"藏起来，不叠在提示上
       canvas.style.display = 'none';
       emptyEl.style.display = 'flex';
-      legendEl.innerHTML = `<li class="legend__empty">当前范围暂无${breakdownMode === 'expense' ? '支出' : '收入'}分类数据</li>`;
+      emptyEl.textContent = `当前范围暂无${breakdownMode === 'expense' ? '支出' : '收入'}记录`;
+      document.querySelector('.donut')?.classList.add('is-empty');
+      legendEl.innerHTML = '<li class="legend__empty">可以切换上面的日期范围，或去「记账」里添加一笔</li>';
       return;
     }
 
+    document.querySelector('.donut')?.classList.remove('is-empty');
     canvas.style.display = 'block';
     emptyEl.style.display = 'none';
 
@@ -3632,7 +3776,8 @@
     orderKeys.forEach(k => {
       const id = k.charAt(0).toUpperCase() + k.slice(1);
       document.getElementById(`bal${id}`).innerText = formatCompactMoney(nets[k]);
-      document.getElementById(`sub${id}`).innerText = `入 ${shortMoney(totalIn[k])} · 支 ${shortMoney(totalOut[k])}`;
+      // "入"和"支"各占一个 span：卡片很窄（小屏手机上两列并排）时整段换行，而不是从中间截断
+      document.getElementById(`sub${id}`).innerHTML = `<span class="in">入 ${shortMoney(totalIn[k])}</span><span class="out">支 ${shortMoney(totalOut[k])}</span>`;
     });
 
     document.getElementById('balanceSummaryTotal').innerText = formatCompactMoney(netTotal);
@@ -3669,6 +3814,8 @@
     const categoryFilter = document.getElementById('categoryFilter').value;
     const searchInput = document.getElementById('recordSearchInput');
     const keyword = (searchInput?.value || '').trim().toLowerCase();
+    const searchClear = document.getElementById('recordSearchClear');    // 有内容时才显示清除按钮
+    if (searchClear) searchClear.hidden = !keyword;
 
     let combined = [];
     if (typeFilter === 'all' || typeFilter === 'salary') {
@@ -3787,6 +3934,8 @@
     transfer: '<path d="M5 9h13M14.6 5.6L18 9l-3.4 3.4"/><path d="M19 15H6M9.4 11.6L6 15l3.4 3.4"/>',
     edit: '<path d="M4.6 19.4h4L19 9a2.1 2.1 0 0 0-3-3L5.6 16.4z"/><path d="M13.6 8.4l3 3"/>',
     trash: '<path d="M5 7h14M9.6 7V5.6A1.6 1.6 0 0 1 11.2 4h1.6a1.6 1.6 0 0 1 1.6 1.6V7M7 7l.8 12a2 2 0 0 0 2 1.9h4.4a2 2 0 0 0 2-1.9L17 7"/><path d="M10 11v6M14 11v6"/>',
+    check: '<path d="M5.5 12.6l4.2 4.2L18.6 7.8"/>',
+    clock: '<circle cx="12" cy="12" r="8.6"/><path d="M12 7.6V12l3.2 2"/>',
   };
   const icon = (name, cls = 'icon') => `<i class="${cls}"><svg viewBox="0 0 24 24" aria-hidden="true">${ICONS[name] || ICONS.dots}</svg></i>`;
 
@@ -3990,11 +4139,12 @@
       ? `translateY(${x}px) scale(${1 - stretch * 0.8}, ${1 + stretch})`
       : `translateX(${x}px) scale(${1 + stretch}, ${1 - stretch * 0.8})`;
   };
-  function movePill(host) {
+  function movePill(host, index) {
     if (!host) return;
     const pill = host.querySelector('.js-pill'); if (!pill) return;
     const items = [...host.children].filter(el => el.tagName === 'BUTTON');
-    const on = items.find(el => el.classList.contains('active')) || items[0]; if (!on) return;
+    // 不传 index 时胶囊去选中项；拖动逻辑会指定去"手指按住的那一项"
+    const on = items[index] || items.find(el => el.classList.contains('active')) || items[0]; if (!on) return;
     // 宿主还藏着时（display:none 的页面、手机上的侧栏）量到的尺寸全是 0，等它显示后再量
     if (!on.offsetWidth) return;
     const vertical = host.dataset.pill === 'y';
@@ -4017,19 +4167,20 @@
   }
   const finishEnter = page => [...page.children].forEach(el => el.getAnimations().forEach(a => a.finish()));
 
-  /* ---------- 可拖动选择：按住后横向拖动，胶囊跟手 ----------
-     分段控件：触屏按下即选中（和系统分段控件一致），拖动时越过中线即时切换
-     底部标签栏：胶囊和高亮跟手，松手后才翻页，来回拖动时页面不会反复闪动 */
+  /* ---------- 可拖动选择：按住后拖动，胶囊和高亮跟手，松手停在哪一项就选中哪一项 ----------
+     拖动过程中不触发任何选项的动作：分段控件不会一路重绘图表，标签栏不会来回翻页，
+     页面只在松手之后切换一次。按在未选中的项上时高亮立刻跟过去（系统分段控件也是这样），生效仍在松手时 */
   let clickShield = null;
   const shieldClick = el => { clickShield = el; setTimeout(() => { if (clickShield === el) clickShield = null; }, 0); };
-  function makeSlidable(host, commit) {
+  function makeSlidable(host) {
     if (!host) return;
     const pill = host.querySelector('.js-pill');
     const items = () => [...host.children].filter(el => el.tagName === 'BUTTON');
     const pos = (list, i) => list[i].offsetLeft - list[0].offsetLeft;
     const stepOf = list => (list.length > 1 ? pos(list, list.length - 1) / (list.length - 1) : list[0].offsetWidth) || 1;
-    // 选中某一项：直接触发它自己的 onclick，各个分段控件的行为仍然只写在一处。
-    // 松手时（标签栏翻页）不能在这里停掉弹簧——那正是胶囊弹向新标签的动画
+    // 高亮第 i 项（文字变实）；传 -1 则全部取消高亮
+    const over = (list, i) => list.forEach((b, k) => b.classList.toggle('is-over', k === i && !b.classList.contains('active')));
+    // 选中某一项：直接触发它自己的 onclick，各个分段控件的行为仍然只写在一处
     const pick = (list, i) => { stopAnim(); if (list[i]) list[i].click(); };
     const stopAnim = () => { const st = pillMotion.get(host); if (st && st.anim) { st.anim.cancel(); st.anim = null; } };
     // 把胶囊画到"小数下标" f 处：两项之间按距离插值，两端给一点橡皮筋
@@ -4046,49 +4197,47 @@
       const btn = e.target.closest('button');
       if (!btn || !host.contains(btn) || btn.disabled || (e.pointerType === 'mouse' && e.button !== 0)) return;
       const list = items(), start = Math.max(0, list.indexOf(btn));
-      const isActive = btn.classList.contains('active');
-      const immediate = commit === 'live' && e.pointerType !== 'mouse';
-      if (immediate && !isActive) pick(list, start);
-      const st = pillMotion.get(host);
-      drag = {
-        id: e.pointerId, x0: e.clientX, start,
-        index: immediate || isActive ? start : -1,                      // 本次手势里已经选中的项；-1 表示还没选
-        f0: isActive && st ? st.x / stepOf(list) : start,                // 按在选中项上：从胶囊当前位置起拖；按在未选中项上：以该项为起点
-        f: start, v: 0, lastX: e.clientX, lastT: e.timeStamp, active: false,
-      };
-      drag.f = drag.f0;
+      // 按在未选中的项上：高亮和胶囊立刻朝它去，但这时什么都不触发
+      if (!btn.classList.contains('active')) { over(list, start); movePill(host, start); }
+      drag = { id: e.pointerId, x0: e.clientX, start, index: start, off: 0, f: start, v: 0, lastX: e.clientX, lastT: e.timeStamp, active: false };
     });
     host.addEventListener('pointermove', e => {
       const d = drag; if (!d || e.pointerId !== d.id) return;
+      const list = items(), step = stepOf(list), dt = Math.max(1, e.timeStamp - d.lastT);
+      const logical = d.start + (e.clientX - d.x0) / step;               // 手指此刻停在"第几项"上
       if (!d.active) {
         if (Math.abs(e.clientX - d.x0) < 8) return;
         d.active = true; host.classList.add('is-dragging'); stopAnim();
         try { host.setPointerCapture(e.pointerId); } catch (err) { /* 指针已经抬起时忽略 */ }
+        // 按下后胶囊可能正朝按下的那一项弹、还没到位：记下差量，在拖动中逐渐追平，不突然跳一下
+        const st = pillMotion.get(host);
+        d.off = st ? st.x / step - logical : 0;
       }
-      const list = items(), dt = Math.max(1, e.timeStamp - d.lastT);
       d.v = d.v * 0.7 + ((e.clientX - d.lastX) / dt * 1000) * 0.3;      // 平滑后的手速（px/s），决定胶囊的拉伸
       d.lastX = e.clientX; d.lastT = e.timeStamp;
-      d.f = d.f0 + (e.clientX - d.x0) / stepOf(list);                   // 起点 + 累计位移：胶囊跟着手指 1:1 移动
-      paintAt(list, d.f, d.v);
-      const idx = clamp(Math.round(d.f), 0, list.length - 1);
-      if (idx !== d.index) {
-        d.index = idx;
-        if (commit === 'live') { pick(list, idx); stopAnim(); }           // 手指还没抬起：选项的 onclick 启动的弹簧让位给拖动
-        else list.forEach((b, k) => b.classList.toggle('is-over', k === idx));
-      }
+      d.off *= Math.exp(-dt / 70);
+      d.f = logical;
+      paintAt(list, logical + d.off, d.v);
+      const idx = clamp(Math.round(logical), 0, list.length - 1);
+      if (idx !== d.index) { d.index = idx; over(list, idx); }
     });
     const finish = e => {
       const d = drag; if (!d || e.pointerId !== d.id) return;
       drag = null;
-      if (!d.active) return;                                            // 没有拖动：普通点击，交给 click
+      if (!d.active) {                                                  // 没有拖动：普通点击，交给 click
+        // 松手后并没有产生点击时（手势被系统打断等），把高亮和胶囊收回选中项；等 click 派发完再判断
+        setTimeout(() => { if (drag) return; over(items(), -1); movePill(host); }, 0);
+        return;
+      }
       host.classList.remove('is-dragging');
-      const list = items(); list.forEach(b => b.classList.remove('is-over'));
-      const x = paintAt(list, d.f, d.v);
+      const list = items();
+      const x = paintAt(list, d.f + d.off, d.v);
       stopAnim(); pillMotion.set(host, { x, v: d.v, anim: null });
+      over(list, -1);
       const selected = Math.max(0, list.findIndex(b => b.classList.contains('active')));
-      // 标签栏：松手时停在哪一项就翻到哪一项；其余情况胶囊弹回选中项
-      if (e.type !== 'pointercancel' && commit !== 'live' && d.index >= 0 && d.index !== selected) pick(list, d.index);
-      else movePill(host);
+      // 松手时停在哪一项就选中哪一项；本来就停在这一项（或手势被系统打断）则胶囊弹回去
+      if (e.type !== 'pointercancel' && d.index !== selected) pick(list, d.index);
+      movePill(host);
       // 放在最后：上面 pick 触发的点击要先放行，这里拦的是浏览器在松手后补发的那一次
       shieldClick(host);
     };
@@ -4375,7 +4524,7 @@
     ctx.putImageData(img, 0, 0);
     return c.toDataURL();
   }
-  const lensTargets = $$('[data-lens]');
+  const lensTargets = [];
   function applyLens() {
     lensTargets.forEach(el => {
       const id = el._lensFilter;
@@ -4383,7 +4532,11 @@
       el.style.backdropFilter = value; el.style.webkitBackdropFilter = value;
     });
   }
-  lensTargets.forEach(el => {
+  // 给一个元素挂上折射透镜：位移图按它自己的尺寸和圆角生成。
+  // settle > 0 时，尺寸连续变化的过程中不每帧重算（拖动中的滑块宽窄一直在变）——位移图先按比例拉伸顶着用，
+  // 等尺寸稳定了再按真实尺寸重算
+  function attachLens(el, settle = 0) {
+    lensTargets.push(el);
     if (!canLens) return;
     const id = 'lens-' + (++lensSeq);
     const filter = document.createElementNS(NS, 'filter');
@@ -4395,18 +4548,30 @@
     [['in', 'SourceGraphic'], ['in2', 'map'], ['scale', el.dataset.lensScale || '44'], ['xChannelSelector', 'R'], ['yChannelSelector', 'G']].forEach(([k, v]) => disp.setAttribute(k, v));
     filter.append(img, disp); document.getElementById('defs').append(filter);
     el._lensFilter = id;
-    let frame = 0;
+    let frame = 0, timer = 0, last = '';
     const update = () => {
       frame = 0;
-      const rect = el.getBoundingClientRect(), w = Math.round(rect.width), h = Math.round(rect.height);
+      const w = el.offsetWidth, h = el.offsetHeight;                    // 布局尺寸：滑块拖动时只改 transform，不算尺寸变化
       if (!w || !h) return;
+      const key = `${w}x${h}`;
+      if (key === last) return;
+      last = key;
       const radius = Math.min(parseFloat(getComputedStyle(el).borderTopLeftRadius) || 0, h / 2, w / 2);
       img.setAttribute('width', w); img.setAttribute('height', h);
       img.setAttribute('href', lensMap(w, h, radius, Number(el.dataset.lensDepth) || 20));
     };
-    new ResizeObserver(() => { if (!frame) frame = requestAnimationFrame(update); }).observe(el);
+    const schedule = () => { if (!frame) frame = requestAnimationFrame(update); };
+    new ResizeObserver(() => {
+      if (!settle) { schedule(); return; }
+      clearTimeout(timer); timer = setTimeout(schedule, settle);
+    }).observe(el);
     update();
-  });
+    applyLens();
+  }
+  $$('[data-lens]').forEach(el => attachLens(el));
+  // 页面上分段控件的滑块：和标签栏、侧栏一样有真实折射。
+  // 弹层里的滑块不挂——外层玻璃已经把背后的内容"截断"了，里面的 backdrop-filter 取样不到页面，只会白耗性能
+  $$('.seg__pill').forEach(el => { if (!el.closest('.modal-box')) attachLens(el, 90); });
   function setLens(on) {
     lensOn = on && canLens; store.set('lens', lensOn ? '1' : '0');
     $$('.js-lens').forEach(b => { b.setAttribute('aria-checked', String(lensOn)); b.disabled = !canLens; });
@@ -4437,6 +4602,426 @@
     });
   }
 
+  /* ---------- 自定义下拉 / 日期 / 时间：玻璃浮层，替代系统原生控件 ----------
+     原生控件（<select>、<input type=date|month|time>）仍然留在页面里负责存值：其它代码照旧读写它的 .value、
+     靠 change 事件响应，一行都不用改。每个原生控件配一个触发按钮 .pick[data-pick="原生控件 id"]，点开浮层来选。
+     浮层里按住拖动时只移动高亮，松手才写回并触发 change */
+  const pickTrigger = new WeakMap();                  // 原生控件 → 触发按钮
+  const pickLayer = document.createElement('div');
+  pickLayer.className = 'pop-layer';
+  document.body.appendChild(pickLayer);
+  let pickOpen = null;                                // 当前打开的浮层：{ native, trigger, pop, type, keys, afterPlace }
+
+  const parseDate = v => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(v || ''); return m ? new Date(+m[1], +m[2] - 1, +m[3]) : null; };
+  const parseMonth = v => { const m = /^(\d{4})-(\d{2})$/.exec(v || ''); return m ? new Date(+m[1], +m[2] - 1, 1) : null; };
+  const dateKey = d => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+  const monthKey = d => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}`;
+  const CAL_WEEK = ['一', '二', '三', '四', '五', '六', '日'];
+
+  // 按钮上的文字。年份和账户名后面的"(40%)"各自包在一个 span 里：窄屏下由样式隐藏（省出宽度），宽屏完整显示
+  function pickText(native) {
+    if (native.tagName === 'SELECT') {
+      const opt = native.selectedOptions[0], text = opt ? opt.label : '';
+      const m = /^(.*?)\s*(\(\d+%\))$/.exec(text);                     // "日常生活 (40%)" → 名称 + 比例
+      return m ? `${escapeHTML(m[1])}<span class="pick__extra">${m[2]}</span>` : escapeHTML(text);
+    }
+    if (native.type === 'date') { const d = parseDate(native.value); return d ? `<span class="pick__year">${d.getFullYear()}年</span>${d.getMonth() + 1}月${d.getDate()}日` : '选择日期'; }
+    if (native.type === 'month') { const d = parseMonth(native.value); return d ? `<span class="pick__year">${d.getFullYear()}年</span>${d.getMonth() + 1}月` : '选择月份'; }
+    return escapeHTML(native.value || '选择时间');
+  }
+  const syncPick = native => {
+    const trigger = pickTrigger.get(native), label = trigger && trigger.querySelector('.pick__value');
+    if (label) label.innerHTML = pickText(native);
+  };
+
+  function closePick(restoreFocus) {
+    const p = pickOpen; if (!p) return;
+    pickOpen = null;
+    p.trigger.setAttribute('aria-expanded', 'false'); p.trigger.classList.remove('is-open');
+    const pop = p.pop;
+    let done = false;
+    const finish = () => { if (!done) { done = true; pop.remove(); } };
+    pop.classList.remove('is-in');
+    pop.addEventListener('transitionend', ev => { if (ev.target === pop && ev.propertyName === 'opacity') finish(); }, { once: true });
+    setTimeout(finish, 340);                           // 兜底：过渡被打断时也要移除
+    if (restoreFocus) p.trigger.focus({ preventScroll: true });
+  }
+  // 选定了：写回原生控件并触发 change，页面里原有的 onchange 照常执行
+  function commitPick(native, value) {
+    closePick(false);
+    if (value === native.value) return;
+    native.value = value;                              // 经过下面定义的 setter：顺带刷新按钮上的文字
+    native.dispatchEvent(new Event('change', { bubbles: true }));
+  }
+
+  // 浮层贴着触发按钮展开：下面放不下就翻到上方，左右不出屏幕；手机上底部给标签栏让位。
+  // 打开之后内容高度变了（日历切换层级）会再调用一次：保持原来朝上 / 朝下的方向，底边或顶边仍贴着按钮
+  function placePick(ctx) {
+    const { trigger, pop } = ctx;
+    const r = trigger.getBoundingClientRect(), vw = innerWidth, vh = innerHeight, edge = 10;
+    const bottom = document.body.classList.contains('sheet-open') || wideScreen.matches ? edge : 96;
+    pop.style.maxHeight = '';
+    // 浮层至少和触发按钮一样宽（左右沿对齐）——列表类适用；
+    // 时间滚轮和日历有自己的合适宽度，宽屏上不跟着输入框撑太宽（日历被撑宽后格子会变成椭圆）
+    const minW = ctx.type === 'time' ? 280 : ctx.type === 'list' ? r.width : Math.min(r.width, 316);
+    pop.style.minWidth = `${Math.min(minW, vw - edge * 2)}px`;
+    const w = Math.min(pop.offsetWidth, vw - edge * 2);
+    pop.style.width = `${w}px`;
+    const roomBelow = vh - bottom - r.bottom - 8, roomAbove = r.top - edge - 8;
+    // 优先朝下（读起来的自然顺序）；哪一边能完整放下就朝哪边，都放不下就选空的大的一边（列表内部滚动）
+    const below = ctx.placed ? ctx.below : roomBelow >= pop.scrollHeight ? true : roomAbove >= pop.scrollHeight ? false : roomBelow >= roomAbove;
+    ctx.placed = true; ctx.below = below;
+    const maxH = Math.max(120, below ? roomBelow : roomAbove);
+    pop.style.maxHeight = `${maxH}px`;
+    const h = Math.min(pop.offsetHeight, maxH);
+    const left = clamp(r.left + r.width / 2 > vw / 2 ? r.right - w : r.left, edge, vw - edge - w);
+    const top = below ? r.bottom + 8 : Math.max(edge, r.top - 8 - h);
+    Object.assign(pop.style, { left: `${Math.round(left)}px`, top: `${Math.round(top)}px` });
+    pop.style.setProperty('--ox', `${clamp(r.left + r.width / 2 - left, 24, w - 24)}px`);
+    pop.style.setProperty('--oy', below ? '0px' : `${h}px`);
+    pop.style.setProperty('--dy', below ? '-10px' : '10px');
+  }
+
+  function openPick(trigger) {
+    const native = document.getElementById(trigger.dataset.pick);
+    if (!native || native.disabled) return;
+    if (pickOpen) closePick(false);                   // 同一时刻只开一个（点别的按钮、或在别的按钮上按方向键）
+    const type = native.tagName === 'SELECT' ? 'list' : native.type;
+    const pop = document.createElement('div');
+    pop.className = 'pop glass glass--live'; pop.tabIndex = -1;
+    pop.setAttribute('role', type === 'list' ? 'listbox' : 'dialog');
+    const ctx = { native, trigger, pop, type, keys: null, afterPlace: null, size: [innerWidth, innerHeight] };
+    (PICK_BUILDERS[type] || buildList)(ctx);
+    pickLayer.appendChild(pop);
+    // 第一次定位不能带过渡（否则会从左上角飞过来）
+    pop.style.transition = 'none';
+    placePick(ctx);
+    void pop.offsetWidth; pop.style.transition = '';
+    trigger.setAttribute('aria-expanded', 'true'); trigger.classList.add('is-open');
+    pickOpen = ctx;
+    if (ctx.afterPlace) ctx.afterPlace();
+    pop.focus({ preventScroll: true });
+    // 下一帧再展开：保证是从"贴着按钮"的初始状态过渡过来的
+    requestAnimationFrame(() => pop.classList.add('is-in'));
+  }
+
+  // 浮层里跟着指针滑动的高亮：位置用弹簧，宽高、圆角、透明度用过渡（日 → 月 → 年切换时形状跟着变）
+  function makeGlider(pill) {
+    const st = { x: 0, y: 0, anim: null };
+    let shown = false;
+    const paint = (x, y) => { st.x = x; st.y = y; pill.style.transform = `translate3d(${x}px, ${y}px, 0)`; };
+    return (rect, instant) => {
+      if (st.anim) { st.anim.cancel(); st.anim = null; }
+      if (!rect) { shown = false; pill.style.opacity = '0'; return; }
+      const first = !shown; shown = true; pill.style.opacity = '1';
+      Object.assign(pill.style, { width: `${rect.w}px`, height: `${rect.h}px`, borderRadius: rect.r });
+      const dist = Math.hypot(rect.x - st.x, rect.y - st.y);
+      if (instant || reducedMotion() || first || dist < 1) { paint(rect.x, rect.y); return; }
+      const from = { x: st.x, y: st.y };
+      st.anim = spring(0, 0, dist, pos => paint(from.x + (rect.x - from.x) * (pos / dist), from.y + (rect.y - from.y) * (pos / dist)));
+    };
+  }
+
+  // 浮层里的"按住拖动选择"：按下即高亮，拖动时高亮跟着指针走，松手停在哪一项就选哪一项，松手在选项之外就关闭。
+  // 鼠标和触控笔全程接管；触屏只用点按——手指要留给滚动，也不会一碰就误选
+  function dragSelect(area, selector, { over, pick, close }) {
+    let press = null;
+    const hit = (x, y) => {
+      const el = document.elementFromPoint(x, y);
+      const item = el && area.contains(el) ? el.closest(selector) : null;
+      return item && !item.classList.contains('is-disabled') ? item : null;
+    };
+    const end = e => {
+      const p = press; if (!p || e.pointerId !== p.id) return;
+      press = null;
+      if (e.type === 'pointercancel') { over(null); return; }
+      const item = hit(e.clientX, e.clientY);
+      if (item) pick(item); else close();
+    };
+    area.addEventListener('pointerdown', e => {
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
+      const item = e.target.closest(selector);
+      if (!item || !area.contains(item) || item.classList.contains('is-disabled')) return;
+      over(item);
+      press = { id: e.pointerId, held: e.pointerType !== 'touch' };
+      if (!press.held) return;
+      try { area.setPointerCapture(e.pointerId); } catch (err) { /* 指针已经抬起时忽略 */ }
+    });
+    area.addEventListener('pointermove', e => {
+      if (press) {
+        if (e.pointerId === press.id && press.held) { const item = hit(e.clientX, e.clientY); if (item) over(item); }
+        return;
+      }
+      // 鼠标悬停：高亮跟过去
+      if (e.pointerType === 'mouse' && !e.buttons) { const item = e.target.closest(selector); if (item && !item.classList.contains('is-disabled')) over(item); }
+    });
+    area.addEventListener('pointerleave', () => { if (!press) over(null); });
+    area.addEventListener('pointerup', end);
+    area.addEventListener('pointercancel', end);
+    // 兜底：不经由指针事件的 click（辅助技术、脚本触发的）同样可以选中。
+    // 真实点按在 pointerup 时已经选过；之后补发的 click 落在已被移除的格子上（比如刚从月份切到了日历），不再处理
+    area.addEventListener('click', e => {
+      const item = e.target.closest(selector);
+      if (item && !press && item.isConnected && area.contains(item) && !item.classList.contains('is-disabled')) pick(item);
+    });
+  }
+
+  /* 下拉列表 */
+  function buildList(ctx) {
+    const { native, pop } = ctx;
+    const list = document.createElement('div');
+    list.className = 'pop__list';
+    const pill = document.createElement('span');
+    pill.className = 'pop__pill';
+    list.appendChild(pill);
+    const glide = makeGlider(pill);
+    const rows = [...native.options].map(opt => {
+      const b = document.createElement('button');
+      b.type = 'button'; b.tabIndex = -1;
+      b.className = `pop__opt${opt.selected ? ' is-sel' : ''}${opt.disabled ? ' is-disabled' : ''}`;
+      b.setAttribute('role', 'option'); b.setAttribute('aria-selected', String(opt.selected));
+      b.innerHTML = `<span class="pop__opt-text"></span>${icon('check', 'icon icon--sm pop__check')}`;
+      b.firstChild.textContent = opt.label;
+      list.appendChild(b);
+      return b;
+    });
+    pop.appendChild(list);
+    let current = -1;
+    const over = (el, instant) => {
+      current = el ? rows.indexOf(el) : rows.findIndex(r => r.classList.contains('is-sel'));
+      rows.forEach((r, k) => r.classList.toggle('is-over', k === current));
+      const r = rows[current];
+      glide(r ? { x: r.offsetLeft, y: r.offsetTop, w: r.offsetWidth, h: r.offsetHeight, r: '16px' } : null, instant);
+    };
+    over(null, true);
+    // 浮层挂到页面上之后才量得到行尺寸：这时再放高亮，并让已选中的那一项出现在列表中间
+    ctx.afterPlace = () => { over(null, true); const r = rows[current]; if (r) pop.scrollTop = Math.max(0, r.offsetTop - (pop.clientHeight - r.offsetHeight) / 2); };
+    dragSelect(list, '.pop__opt', { over, pick: el => commitPick(native, native.options[rows.indexOf(el)].value), close: () => closePick(false) });
+    ctx.keys = key => {
+      const n = rows.length; if (!n) return false;
+      let i = current;
+      if (key === 'Enter' || key === ' ') { if (rows[i]) commitPick(native, native.options[i].value); return true; }
+      if (key === 'ArrowDown') i = (i + 1) % n;
+      else if (key === 'ArrowUp') i = (i - 1 + n) % n;
+      else if (key === 'Home') i = 0;
+      else if (key === 'End') i = n - 1;
+      else return false;
+      over(rows[i]); rows[i].scrollIntoView({ block: 'nearest' });
+      return true;
+    };
+  }
+
+  /* 日历（选日期）/ 年月网格（选月份）。标题可以逐级点上去：月 → 年 */
+  function buildCalendar(ctx) {
+    const { native, pop } = ctx;
+    const isMonth = ctx.type === 'month';
+    const today = nowDate();
+    const min = native.min || '', max = native.max || '';              // 原生属性里的范围限制（有就遵守）：同格式的日期字符串可以直接比大小
+    const inRange = (lo, hi = lo) => (!min || hi >= min) && (!max || lo <= max);
+    let level = isMonth ? 'month' : 'day';                            // day：某月的日历；month：某一年的 12 个月；year：某十年的 10 个年份
+    let view = parseDate(native.value) || parseMonth(native.value) || new Date(today.getFullYear(), today.getMonth(), 1);
+    let hover = native.value || '';                                   // 高亮所在的日期 / 月份；取消高亮时回到选中的值
+    let hoverEl = null;                                               // 高亮所在的格子（浮层挂到页面上之后才量得到尺寸）
+
+    pop.classList.add('pop--cal');
+    pop.innerHTML = `
+      <div class="cal__head">
+        <button type="button" class="iconbtn iconbtn--sm glass press cal__nav" data-step="-1" aria-label="上一个">${icon('chevron', 'icon icon--sm cal__flip')}</button>
+        <button type="button" class="cal__title"><span class="cal__title-text"></span>${icon('chevron', 'icon icon--xs cal__caret')}</button>
+        <button type="button" class="iconbtn iconbtn--sm glass press cal__nav" data-step="1" aria-label="下一个">${icon('chevron', 'icon icon--sm')}</button>
+      </div>
+      <div class="cal__week" aria-hidden="true">${CAL_WEEK.map(w => `<span>${w}</span>`).join('')}</div>
+      <div class="cal__grid"></div>
+      <div class="cal__foot"><button type="button" class="cal__today"></button><span class="cal__preview"></span></div>`;
+    const grid = $('.cal__grid', pop), week = $('.cal__week', pop), titleText = $('.cal__title-text', pop), preview = $('.cal__preview', pop), todayBtn = $('.cal__today', pop);
+    const pill = document.createElement('span');
+    pill.className = 'pop__pill cal__pill';
+    const glide = makeGlider(pill);
+    const sel = () => native.value;
+    const paintPreview = () => {
+      // 月份 / 年份网格里高亮的是一个月或一年：预览仍显示选中的那个日期
+      const d = isMonth ? parseMonth(hover || sel()) : parseDate(hover) || parseDate(sel());
+      preview.textContent = d ? `${d.getFullYear()}年${d.getMonth() + 1}月${isMonth ? '' : `${d.getDate()}日 ${WEEKDAYS[d.getDay()]}`}` : '';
+    };
+    const highlight = (el, instant) => {
+      hoverEl = el || null;
+      $$('[data-value]', grid).forEach(c => c.classList.toggle('is-over', c === el));
+      hover = el ? el.dataset.value : '';
+      glide(el ? { x: el.offsetLeft, y: el.offsetTop, w: el.offsetWidth, h: el.offsetHeight, r: level === 'day' ? '50%' : '15px' } : null, instant);
+      paintPreview();
+    };
+    // 某一屏覆盖的日期范围：用来判断还能不能往前 / 往后翻
+    const span = t => {
+      const y = t.getFullYear(), d = isMonth ? ['', ''] : ['-01', '-31'];
+      if (level === 'day') return [dateKey(new Date(y, t.getMonth(), 1)), dateKey(new Date(y, t.getMonth() + 1, 0))];
+      if (level === 'month') return [`${y}-01${d[0]}`, `${y}-12${d[1]}`];
+      const s = y - y % 10;
+      return [`${s}-01${d[0]}`, `${s + 9}-12${d[1]}`];
+    };
+
+    function render(instant) {
+      const y = view.getFullYear(), m = view.getMonth(), day = isMonth ? '' : '-01', end = isMonth ? '' : '-31';
+      grid.innerHTML = ''; grid.appendChild(pill);
+      const add = (cls, text, value, range) => {
+        const b = document.createElement('button');
+        b.type = 'button'; b.className = cls; b.tabIndex = -1; b.textContent = text; b.dataset.value = value;
+        if (sel().startsWith(value)) b.classList.add('is-sel');
+        if ((isMonth ? monthKey(today) : dateKey(today)).startsWith(value)) b.classList.add('is-today');
+        if (!range) b.classList.add('is-disabled');
+        grid.appendChild(b);
+      };
+      if (level === 'day') {
+        titleText.textContent = `${y}年${m + 1}月`; week.hidden = false; grid.className = 'cal__grid';
+        const lead = (new Date(y, m, 1).getDay() + 6) % 7, days = new Date(y, m + 1, 0).getDate();
+        for (let i = 0; i < lead; i++) { const s = document.createElement('span'); s.className = 'cal__day is-out'; grid.appendChild(s); }   // 周一开头，前面的空位
+        for (let d = 1; d <= days; d++) { const k = dateKey(new Date(y, m, d)); add('cal__day', d, k, inRange(k)); }
+      } else {
+        week.hidden = true;
+        if (level === 'month') {
+          grid.className = 'cal__grid cal__grid--months';
+          titleText.textContent = `${y}年`;
+          for (let i = 0; i < 12; i++) { const k = `${y}-${pad2(i + 1)}`; add('cal__cell', `${i + 1}月`, k, inRange(`${k}${day}`, `${k}${end}`)); }
+        } else {
+          const s = y - y % 10;
+          grid.className = 'cal__grid cal__grid--months cal__grid--years';
+          titleText.textContent = `${s} – ${s + 9}`;
+          for (let yr = s; yr < s + 10; yr++) add('cal__cell', `${yr}年`, String(yr), inRange(`${yr}-01${day}`, `${yr}-12${end}`));
+        }
+      }
+      $$('.cal__nav', pop).forEach(b => {
+        const t = new Date(y, m + Number(b.dataset.step) * (level === 'day' ? 1 : level === 'month' ? 12 : 120), 1);
+        b.disabled = !inRange(...span(t));
+      });
+      // 当前这一级该高亮哪一格：选中的值（或刚才高亮的值）落在哪一格——日期 → 所在的月 → 所在的年
+      let key = level === 'day' ? hover : level === 'month' ? hover.slice(0, 7) : hover.slice(0, 4);
+      if (level === 'day' && key.length === 7) key = sel().startsWith(key) ? sel() : '';     // 刚从月份网格点进来：高亮这个月里已选中的那一天
+      hoverEl = $$('[data-value]', grid).find(c => c.dataset.value === key) || null;
+      if (pop.isConnected) highlight(hoverEl, true);
+      // 已经打开着时（切换层级）：高度变了，重新贴一次触发按钮
+      if (pop.isConnected && pickOpen === ctx) placePick(ctx);
+    }
+    const ease = 'cubic-bezier(.32,.72,0,1)';
+    const slide = (from, to) => { if (!reducedMotion() && grid.animate) grid.animate([{ opacity: 0, transform: from }, { opacity: 1, transform: to }], { duration: 260, easing: ease }); };
+    const choose = el => {
+      const v = el.dataset.value;
+      if (level === 'day' || isMonth) return commitPick(native, v);
+      if (level === 'month') { view = parseMonth(v); level = 'day'; }               // 选日期时：先选月，再选日
+      else { view = new Date(Number(v), view.getMonth(), 1); level = 'month'; }
+      render(); slide('scale(.94)', 'none');
+    };
+    $('.cal__title', pop).addEventListener('click', () => {
+      if (level === 'year') return;
+      level = level === 'day' ? 'month' : 'year';
+      render(); slide('scale(.94)', 'none');
+    });
+    $$('.cal__nav', pop).forEach(b => b.addEventListener('click', () => {
+      if (b.disabled) return;
+      const step = Number(b.dataset.step);
+      view = new Date(view.getFullYear(), view.getMonth() + step * (level === 'day' ? 1 : level === 'month' ? 12 : 120), 1);
+      render(); slide(`translateX(${-step * 18}px)`, 'none');
+    }));
+    const todayValue = isMonth ? monthKey(today) : dateKey(today);
+    todayBtn.textContent = isMonth ? '本月' : '今天';
+    todayBtn.disabled = !inRange(todayValue);
+    todayBtn.addEventListener('click', () => commitPick(native, todayValue));
+    dragSelect(grid, '[data-value]', { over: highlight, pick: choose, close: () => closePick(false) });
+    // 第一次渲染时浮层还没挂到页面上，格子尺寸是 0；挂好、定位好之后再放高亮
+    ctx.afterPlace = () => highlight(hoverEl, true);
+
+    // 键盘：方向键移动高亮（日历按天，网格按格），Enter 选中，Home 回到今天
+    const DAY_STEP = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 }, CELL_STEP = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -3, ArrowDown: 3 };
+    ctx.keys = key => {
+      if (key === 'Enter' || key === ' ') {
+        const el = $('[data-value].is-over', grid);
+        if (el && !el.classList.contains('is-disabled')) choose(el);
+        return true;
+      }
+      if (key === 'Home') {
+        if (!inRange(todayValue)) return true;
+        hover = todayValue; view = new Date(today.getFullYear(), today.getMonth(), 1); render();
+        return true;
+      }
+      if (level === 'day') {
+        if (!(key in DAY_STEP)) return false;
+        const cur = parseDate(hover), d = cur ? new Date(cur.getFullYear(), cur.getMonth(), cur.getDate() + DAY_STEP[key]) : new Date(view.getFullYear(), view.getMonth(), 1);
+        hover = dateKey(d);
+        if (d.getMonth() !== view.getMonth() || d.getFullYear() !== view.getFullYear()) { view = new Date(d.getFullYear(), d.getMonth(), 1); render(); }
+        else highlight($(`[data-value="${hover}"]`, grid));
+      } else {
+        if (!(key in CELL_STEP)) return false;
+        const cells = $$('[data-value]', grid);
+        let i = cells.findIndex(c => c.classList.contains('is-over')); if (i < 0) i = cells.findIndex(c => c.classList.contains('is-sel'));
+        highlight(cells[clamp(i + CELL_STEP[key], 0, cells.length - 1)]);
+      }
+      return true;
+    };
+    render(true);
+  }
+
+  /* 时间：时 / 分两列滚轮，滚动停下时停在中间的那一项就是选中的值 */
+  function buildTime(ctx) {
+    const { native, pop } = ctx;
+    const ROW = 36;
+    const parts = (native.value || '21:30').split(':').map(Number);
+    pop.classList.add('pop--time');
+    pop.innerHTML = '<div class="time__wrap"><span class="time__band"></span><div class="time__col"></div><span class="time__sep">:</span><div class="time__col"></div></div><button type="button" class="btn btn--ghost time__done">完成</button>';
+    const cols = $$('.time__col', pop);
+    cols.forEach((col, i) => {
+      const n = i ? 60 : 24;
+      col.innerHTML = Array.from({ length: n }, (_, k) => `<button type="button" class="time__opt${k === parts[i] ? ' is-on' : ''}" tabindex="-1">${pad2(k)}</button>`).join('');
+      let settle = 0;
+      const read = () => {
+        settle = 0;
+        const k = clamp(Math.round(col.scrollTop / ROW), 0, n - 1);
+        if (k === parts[i]) return;
+        parts[i] = k;
+        [...col.children].forEach((el, j) => el.classList.toggle('is-on', j === k));
+        native.value = `${pad2(parts[0])}:${pad2(parts[1])}`;
+        native.dispatchEvent(new Event('change', { bubbles: true }));
+      };
+      col.addEventListener('scroll', () => { clearTimeout(settle); settle = setTimeout(read, 140); }, { passive: true });
+      col.addEventListener('click', e => { const b = e.target.closest('.time__opt'); if (b) col.scrollTo({ top: [...col.children].indexOf(b) * ROW, behavior: 'smooth' }); });
+    });
+    ctx.afterPlace = () => cols.forEach(col => { col.scrollTop = [...col.children].findIndex(el => el.classList.contains('is-on')) * ROW; });
+    $('.time__done', pop).addEventListener('click', () => closePick(true));
+  }
+
+  const PICK_BUILDERS = { list: buildList, date: buildCalendar, month: buildCalendar, time: buildTime };
+
+  function initPicks() {
+    $$('[data-pick]').forEach(trigger => {
+      const native = document.getElementById(trigger.dataset.pick);
+      if (!native) return;
+      pickTrigger.set(native, trigger);
+      // 脚本直接改 .value 时（编辑记录、重置筛选、跨天刷新默认日期）按钮上的文字跟着变
+      const desc = Object.getOwnPropertyDescriptor(native.tagName === 'SELECT' ? HTMLSelectElement.prototype : HTMLInputElement.prototype, 'value');
+      Object.defineProperty(native, 'value', {
+        configurable: true, enumerable: true,
+        get() { return desc.get.call(this); },
+        set(v) { desc.set.call(this, v); syncPick(this); },
+      });
+      // 选项列表被重建（筛选条件、自定义分类）后也同步
+      if (native.tagName === 'SELECT') new MutationObserver(() => syncPick(native)).observe(native, { childList: true, subtree: true, attributes: true, attributeFilter: ['selected', 'disabled', 'label'] });
+      trigger.setAttribute('aria-expanded', 'false');
+      trigger.addEventListener('click', () => { if (pickOpen && pickOpen.trigger === trigger) closePick(true); else openPick(trigger); });
+      trigger.addEventListener('keydown', e => { if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); openPick(trigger); } });
+      syncPick(native);
+    });
+    // 点浮层外面、页面滚动、窗口尺寸变化：关闭
+    document.addEventListener('pointerdown', e => {
+      if (pickOpen && !(e.target.closest && e.target.closest('.pop, .pick'))) closePick(false);
+    }, true);
+    window.addEventListener('scroll', e => { if (pickOpen && !pickOpen.pop.contains(e.target)) closePick(false); }, true);
+    // 窗口尺寸真的变了（转屏、桌面拖窗口）才关；有些环境会补发尺寸没变的 resize，不能因此把浮层关掉
+    window.addEventListener('resize', () => { if (pickOpen && (innerWidth !== pickOpen.size[0] || innerHeight !== pickOpen.size[1])) closePick(false); });
+    document.addEventListener('keydown', e => {
+      if (!pickOpen) return;
+      if (e.key === 'Escape') { e.stopPropagation(); closePick(true); }        // 只关浮层，不连带关掉后面的弹层
+      else if (e.key === 'Tab') closePick(false);
+      else if (pickOpen.keys && pickOpen.keys(e.key)) e.preventDefault();
+    }, true);
+  }
+
   /* ---------- 界面初始化 ---------- */
   function initUI() {
     $$('[data-icon]').forEach(el => { el.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${ICONS[el.dataset.icon] || ''}</svg>`; });
@@ -4451,21 +5036,24 @@
     const versionEl = document.getElementById('appVersion');
     if (versionEl) versionEl.textContent = document.querySelector('meta[name="salary-app-version"]')?.content || '';
 
-    $$('.seg').forEach(host => makeSlidable(host, 'live'));
-    makeSlidable(tabHost, 'release');
+    $$('.seg').forEach(host => makeSlidable(host));
+    makeSlidable(tabHost);
     // 选项的 active 类一变，胶囊就跟着过去——不管是从哪段代码改的（点击、拖动、脚本切换）。
     // 以前靠各处手动调 syncPills，漏掉的地方（年 / 月 / 周、支出 / 收入）点了只有文字变色、胶囊停在原地
     const pillWatcher = new MutationObserver(records => {
       const hosts = new Set();
       records.forEach(record => {
         if (record.target.tagName !== 'BUTTON') return;
+        // 只认 active 的变化；拖动时的 is-over 高亮由拖动逻辑自己管，不能把胶囊拉回选中项
+        if ((` ${record.oldValue} `).includes(' active ') === record.target.classList.contains('active')) return;
         const host = record.target.parentElement;
         if (host && host.querySelector(':scope > .js-pill')) hosts.add(host);
       });
       // 正在按住拖动时，胶囊由拖动逻辑接管
       hosts.forEach(host => { if (!host.classList.contains('is-dragging')) movePill(host); });
     });
-    $$('.js-pill').forEach(pill => pillWatcher.observe(pill.parentElement, { subtree: true, attributes: true, attributeFilter: ['class'] }));
+    $$('.js-pill').forEach(pill => pillWatcher.observe(pill.parentElement, { subtree: true, attributes: true, attributeOldValue: true, attributeFilter: ['class'] }));
+    initPicks();
     // 记账页里任何输入变化都刷新右侧的余额预览
     document.addEventListener('input', e => { if (e.target.closest && e.target.closest('#pageEntry')) renderAllocPreview(); });
     document.addEventListener('change', e => { if (e.target.closest && e.target.closest('#pageEntry')) renderAllocPreview(); });
