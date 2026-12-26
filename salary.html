@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <meta name="description" content="工资分配与收支记账：四账户比例分配、趋势图表、分类构成、月度预算">
   <!-- 版本标记：发布后用来确认线上已是新版 -->
-  <meta name="salary-app-version" content="2026.12.27-glass.5">
+  <meta name="salary-app-version" content="2026.12.27-glass.6">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="apple-mobile-web-app-title" content="资产分配">
@@ -711,10 +711,11 @@
       opacity: 0; pointer-events: none; overflow: hidden; clip-path: inset(50%);
     }
     .pick__value { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    /* 日期里的年份、账户名后面的"(40%)"：窄屏下隐藏，给并排的两个输入框省出宽度（宽屏空间够，完整显示） */
+    /* 账户名后面的"(40%)"：窄屏下隐藏，给并排的两个输入框省出宽度（宽屏空间够，完整显示）。
+       日期里的年份只在"选的就是今年"时省略（.pick.is-this-year）：选了别的年份一定显示出来，否则选完看不出变化 */
     #pageEntry .card { container: entry / inline-size; }
-    @container entry (max-width: 380px) { .pick__year, .pick__extra { display: none; } }
-    @container trend (max-width: 380px) { #pageOverviewCharts .pick__year { display: none; } }
+    @container entry (max-width: 380px) { .pick__extra { display: none; } .pick.is-this-year .pick__year { display: none; } }
+    @container trend (max-width: 380px) { #pageOverviewCharts .pick.is-this-year .pick__year { display: none; } }
     .chipwrap.pick { gap: 6px; }
     .chipwrap.pick .pick__value { font-size: 13.5px; font-weight: 650; font-variant-numeric: tabular-nums; }
     .pick .icon { color: var(--t3); transition: transform .5s var(--pop), color .25s var(--ease); }
@@ -923,7 +924,7 @@
             <!-- 本月小结 + 月度预算 -->
             <article class="card glass" data-title="本月小结">
               <div class="card__head">
-                <div><h3 class="card__title">本月小结</h3><p class="card__sub">与上月对比</p></div>
+                <div><h3 class="card__title" id="monthSummaryTitle">本月小结</h3><p class="card__sub">与上月对比</p></div>
                 <button type="button" class="chipwrap pick" id="monthSummaryPickerBtn" data-pick="monthSummaryPicker" aria-haspopup="dialog" aria-label="选择要查看的月份"><i data-icon="calendar" class="icon icon--sm"></i><span class="pick__value"></span></button>
                 <input type="month" id="monthSummaryPicker" class="pick-native" onchange="renderMonthSummary()" aria-label="选择要查看的月份" tabindex="-1" aria-hidden="true">
               </div>
@@ -2428,6 +2429,9 @@
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }
 
+  // 一笔收入的"来源"：记账时填的收入名称。老数据没有这个字段时按默认的"收入"算，和流水里显示的一致
+  const incomeSource = r => (r.incomeName || '').trim() || '收入';
+
   function populateFilters() {
     const yearSelect = document.getElementById('yearFilter');
     const monthSelect = document.getElementById('monthFilter');
@@ -2463,13 +2467,30 @@
     }
 
     if (categorySelect) {
-      const categories = Array.from(new Set(expenseRecords.map(r => r.category).filter(Boolean))).sort();
-      let categoryOptions = '<option value="all">全部分类</option>';
-      categories.forEach(c => {
-        categoryOptions += `<option value="${escapeHTML(c)}">${escapeHTML(c)}</option>`;
+      // 第四个筛选项跟着"类型"走：全部类型 / 支出按支出分类筛，收入按来源（收入名称）筛，转账按涉及的账户筛。
+      // 以前不管选的是什么类型都列支出分类：选了"收入"还能看到支出的分类，一选列表就空了
+      const type = document.getElementById('listTypeFilter').value;
+      let allLabel = '全部分类', values, labelOf = v => v;
+      if (type === 'salary') {
+        allLabel = '全部来源';
+        values = Array.from(new Set(salaryRecords.map(incomeSource))).sort();
+      } else if (type === 'transfer') {
+        allLabel = '全部账户';
+        const used = new Set();
+        transferRecords.forEach(t => { used.add(t.from); used.add(t.to); });
+        values = orderKeys.filter(k => used.has(k));
+        labelOf = k => accountNames[k] || k;
+      } else {
+        values = Array.from(new Set(expenseRecords.map(r => r.category).filter(Boolean))).sort();
+      }
+      let categoryOptions = `<option value="all">${allLabel}</option>`;
+      values.forEach(c => {
+        categoryOptions += `<option value="${escapeHTML(c)}">${escapeHTML(labelOf(c))}</option>`;
       });
       categorySelect.innerHTML = categoryOptions;
-      categorySelect.value = (selectedCategory === 'all' || categories.includes(selectedCategory)) ? selectedCategory : 'all';
+      categorySelect.value = (selectedCategory === 'all' || values.includes(selectedCategory)) ? selectedCategory : 'all';
+      const trigger = document.querySelector('[data-pick="categoryFilter"]');
+      if (trigger) trigger.setAttribute('aria-label', type === 'salary' ? '按来源筛选' : type === 'transfer' ? '按账户筛选' : '按分类筛选');
     }
   }
 
@@ -3712,6 +3733,9 @@
     const picker = document.getElementById('monthSummaryPicker');
     const month = (picker && picker.value) || thisMonthStr();
     if (picker && !picker.value) picker.value = thisMonthStr();
+    // 看的不是当月时，标题别再写"本月"：选了别的年月之后，卡片上第一眼就能看出现在显示的是哪个月
+    const titleEl = document.getElementById('monthSummaryTitle');
+    if (titleEl) titleEl.textContent = month === thisMonthStr() ? '本月小结' : '月度小结';
 
     const monthIn = salaryRecords
       .filter(r => (r.month || '') === month)
@@ -3865,9 +3889,11 @@
       combined = combined.concat(transferRecords);
     }
 
-    // 选中具体分类时，只保留该分类的支出记录
+    // 第四个筛选项按类型解释：全部类型 / 支出 → 支出分类；收入 → 来源；转账 → 涉及的账户（转出或转入）
     if (categoryFilter !== 'all') {
-      combined = combined.filter(r => r.type === 'expense' && r.category === categoryFilter);
+      if (typeFilter === 'salary') combined = combined.filter(r => r.type === 'salary' && incomeSource(r) === categoryFilter);
+      else if (typeFilter === 'transfer') combined = combined.filter(r => r.type === 'transfer' && (r.from === categoryFilter || r.to === categoryFilter));
+      else combined = combined.filter(r => r.type === 'expense' && r.category === categoryFilter);
     }
 
     // 关键字搜索：匹配收入名称 / 支出备注 / 分类 / 转账备注
@@ -4895,7 +4921,11 @@
   }
   const syncPick = native => {
     const trigger = pickTrigger.get(native), label = trigger && trigger.querySelector('.pick__value');
+    if (!trigger) return;
     if (label) label.innerHTML = pickText(native);
+    // 窄屏上日期里的年份只在"选的就是今年"时省略：选了别的年份必须显示出来（样式里按 .is-this-year 控制）
+    const d = native.type === 'date' ? parseDate(native.value) : native.type === 'month' ? parseMonth(native.value) : null;
+    trigger.classList.toggle('is-this-year', !d || d.getFullYear() === nowDate().getFullYear());
   };
 
   function closePick(restoreFocus) {
@@ -4915,6 +4945,12 @@
     closePick(false);
     if (value === native.value) return;
     native.value = value;                              // 经过下面定义的 setter：顺带刷新按钮上的文字
+    native.dispatchEvent(new Event('change', { bubbles: true }));
+  }
+  // 不关浮层地应用一个值（选月份的浮层里点了年份时用：页面先跟着变，浮层留着继续挑月份）
+  function applyPick(native, value) {
+    if (value === native.value) return;
+    native.value = value;
     native.dispatchEvent(new Event('change', { bubbles: true }));
   }
 
@@ -5203,7 +5239,15 @@
       // 两者都不在刚点的这一年 / 这一个月里时（比如选中日期在 2026 年、却点了 2025 年），落到这一组的第一个
       const carry = (prefix, fallback) => { const keep = sel().startsWith(prefix) ? sel() : hover; return keep.startsWith(prefix) ? keep : fallback; };
       if (level === 'month') { view = parseMonth(v); level = 'day'; hover = carry(v, `${v}-01`); }
-      else { view = new Date(Number(v), view.getMonth(), 1); level = 'month'; hover = carry(v, `${v}-01`).slice(0, 7); }
+      else {
+        // 换到点中的这一年：选中值本来就在这一年 → 原样；高亮已经是这一年里完整的年月 → 用它；
+        // 否则沿用当前选中值的月份（看着 2026-12 点了 2025 → 2025-12）
+        const keep = sel().startsWith(v) ? sel() : hover.length >= 7 && hover.startsWith(v) ? hover : `${v}-${sel().slice(5, 7) || pad2(today.getMonth() + 1)}`;
+        view = new Date(Number(v), 0, 1); level = 'month'; hover = keep.slice(0, 7);
+        // 选月份的浮层：点了一个年份就先切到那一年的这个月，页面立刻跟着变，浮层留着可以继续挑月份。
+        // 以前要点了月份才算数——只点年份就把浮层关掉的话，页面还是原来那个月，看起来像"选了别的年没反应"
+        if (isMonth) applyPick(native, hover);
+      }
       render(); slide('scale(.94)', 'none');
     };
     $('.cal__title', pop).addEventListener('click', () => {
