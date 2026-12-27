@@ -40,12 +40,15 @@ jobs:
         with:
           gradle-version: "8.10.2"
 
-      # 构建失败时把报错原文写进一条错误注解：仓库是公开的，这样不看构建日志也能看到编译错误出在哪
+      # 构建失败时把报错原文写进一条错误注解：仓库是公开的，这样不看构建日志也能看到编译错误出在哪。
+      # 必须开 pipefail：否则"gradle | tee"的退出码是 tee 的 0，构建失败也发现不了
       - name: 构建 debug 安装包
         working-directory: android
+        shell: bash
         run: |
+          set -o pipefail
           if ! gradle assembleDebug --no-daemon --console=plain 2>&1 | tee build.log; then
-            detail="$(grep -v '^[[:space:]]*$' build.log | grep -E -A10 'error:|^e: |What went wrong|FAILURE:|Could not|Unresolved|failed' | head -140 | tr '\n' ' ' | sed 's/%/%25/g; s/\r//g; s/,/%2C/g' | cut -c1-3800)"
+            detail="$(grep -v '^[[:space:]]*$' build.log | grep -E -A10 'error:|^e: |What went wrong|FAILURE:|Could not|Unresolved|failed' | head -140 | tr '\n' ' ' | sed 's/%/%25/g; s/\r//g; s/,/%2C/g' | cut -c1-3800 || true)"
             echo "::error title=安卓工程构建失败::${detail}"
             exit 1
           fi

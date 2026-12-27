@@ -63,19 +63,22 @@ jobs:
           echo "${KEYSTORE_BASE64}" | base64 -d > "${RUNNER_TEMP}/salary-release.p12"
           ls -la "${RUNNER_TEMP}/salary-release.p12"
 
-      # 构建失败时把报错原文写进一条错误注解（和 CI 工作流一样，不用翻构建日志）
+      # 构建失败时把报错原文写进一条错误注解（和 CI 工作流一样，不用翻构建日志）。
+      # 必须开 pipefail：否则"gradle | tee"的退出码是 tee 的 0，构建失败也发现不了
       - name: 构建并签名
         working-directory: android
+        shell: bash
         env:
           SALARY_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           SALARY_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           SALARY_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
+          set -o pipefail
           if ! gradle assembleRelease --no-daemon --console=plain \
               -Psalary.versionName="${{ steps.version.outputs.name }}" \
               -Psalary.versionCode="${{ steps.version.outputs.code }}" \
               -Psalary.keystoreFile="${RUNNER_TEMP}/salary-release.p12" 2>&1 | tee build.log; then
-            detail="$(grep -v '^[[:space:]]*$' build.log | grep -E -A10 'error:|^e: |What went wrong|FAILURE:|Could not|Unresolved|failed|keystore' | head -140 | tr '\n' ' ' | sed 's/%/%25/g; s/\r//g; s/,/%2C/g' | cut -c1-3800)"
+            detail="$(grep -v '^[[:space:]]*$' build.log | grep -E -A10 'error:|^e: |What went wrong|FAILURE:|Could not|Unresolved|failed|keystore' | head -140 | tr '\n' ' ' | sed 's/%/%25/g; s/\r//g; s/,/%2C/g' | cut -c1-3800 || true)"
             echo "::error title=安装包构建失败::${detail}"
             exit 1
           fi
