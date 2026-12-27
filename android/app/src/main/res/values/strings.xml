@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">资产分配</string>
+
+    <string name="save_failed">保存失败，请重试</string>
+
+    <string name="update_notification_title">资产分配 更新</string>
+    <string name="update_notification_text">正在下载新版本…</string>
+    <string name="update_download_started">正在下载新版本，完成后会提示安装</string>
+    <string name="update_download_failed">下载失败，请稍后重试</string>
+    <string name="update_allow_install">请先允许“安装未知应用”，返回后会继续安装</string>
+</resources>

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 可以交给其他应用（系统安装器）读取的本应用目录 -->
+<paths>
+    <external-files-path
+        name="downloads"
+        path="Download" />
+</paths>

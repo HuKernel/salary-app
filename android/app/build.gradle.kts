@@ -1,0 +1,92 @@
+plugins {
+    id("com.android.application")
+}
+
+// 签名信息只从构建参数和环境变量里读（GitHub Actions 上来自仓库的 Secrets），不写进任何文件。
+// 没有配置签名时也能构建，只是产出的是不签名的包（装不上）。
+val keystoreFile = project.findProperty("salary.keystoreFile") as String?
+val keystorePassword = System.getenv("SALARY_KEYSTORE_PASSWORD")
+val keyAliasName = System.getenv("SALARY_KEY_ALIAS")
+val keyPassword = System.getenv("SALARY_KEY_PASSWORD")
+val hasSigning = !keystoreFile.isNullOrBlank() && !keystorePassword.isNullOrBlank() &&
+    !keyAliasName.isNullOrBlank() && !keyPassword.isNullOrBlank()
+
+android {
+    namespace = "com.hukernel.salary"
+    compileSdk = 35
+
+    defaultConfig {
+        applicationId = "com.hukernel.salary"
+        minSdk = 24
+        targetSdk = 35
+        // 版本号由工作流从 salary.html 的 <meta name="salary-app-version"> 里读出来传进来
+        versionCode = (project.findProperty("salary.versionCode") as String? ?: "1").toInt()
+        versionName = project.findProperty("salary.versionName") as String? ?: "0"
+    }
+
+    signingConfigs {
+        if (hasSigning) {
+            create("salary") {
+                storeFile = file(keystoreFile)
+                storePassword = keystorePassword
+                keyAlias = keyAliasName
+                keyPassword = keyPassword
+                storeType = "pkcs12"
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            isMinifyEnabled = false
+            signingConfig = signingConfigs.findByName("salary")
+        }
+    }
+
+    buildFeatures {
+        buildConfig = true
+    }
+
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+
+    lint {
+        // 发布包只做编译签名，不让 lint 的告警挡住构建
+        checkReleaseBuilds = false
+    }
+}
+
+// 网页文件和启动图标都在仓库根目录：构建时拷进安装包，仓库里不留副本，网页改了重新构建就是新的
+val webDir = layout.buildDirectory.dir("generated/salaryWeb")
+val iconResDir = layout.buildDirectory.dir("generated/salaryIcons")
+
+val syncWeb by tasks.registering(Copy::class) {
+    from(rootProject.file(".")) {
+        include("salary.html", "manifest.json", "icon-192.png", "icon-512.png", "icon-512-maskable.png")
+    }
+    into(webDir)
+}
+
+val syncIcons by tasks.registering(Copy::class) {
+    from(rootProject.file("icon-512.png")) { rename { "ic_launcher.png" } }
+    from(rootProject.file("icon-512.png")) { rename { "ic_launcher_round.png" } }
+    from(rootProject.file("icon-512-maskable.png")) { rename { "ic_launcher_foreground.png" } }
+    into(iconResDir.map { it.dir("mipmap-xxxhdpi") })
+}
+
+android.sourceSets.getByName("main") {
+    assets.srcDir(webDir)
+    res.srcDir(iconResDir)
+}
+
+tasks.named("preBuild") {
+    dependsOn(syncWeb, syncIcons)
+}
+
+dependencies {
+    implementation("androidx.core:core:1.13.1")
+    implementation("androidx.activity:activity:1.9.3")
+    implementation("androidx.webkit:webkit:1.12.1")
+}

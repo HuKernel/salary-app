@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <meta name="description" content="工资分配与收支记账：四账户比例分配、趋势图表、分类构成、月度预算">
   <!-- 版本标记：发布后用来确认线上已是新版 -->
-  <meta name="salary-app-version" content="2026.12.27-glass.6">
+  <meta name="salary-app-version" content="2026.12.27-apk.1">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="apple-mobile-web-app-title" content="资产分配">
@@ -629,6 +629,13 @@
     .set + .set, .ratio + .ratio, .list-row + .list-row { box-shadow: inset 0 1px 0 var(--divider); }
     .set b { font-size: 14.5px; }
     .set p { font-size: 12.5px; color: var(--t2); margin-top: 2px; }
+    /* "安装包更新"这一行只在安卓安装包里出现（脚本检测到原生壳的桥之后加上 is-in-app） */
+    .set.set--app { display: none; }
+    .set.set--app.is-in-app { display: flex; }
+    .set--app .btn--compact { flex: 0 0 auto; }
+    /* "发现新版本"里的发行说明：GitHub 自动生成的改动列表，纯文本显示 */
+    .update-notes { max-height: 34vh; overflow-y: auto; margin-top: 10px; padding: 10px 12px; border-radius: 14px; background: var(--g-fill); box-shadow: inset 0 0 0 1px var(--g-lo); font-size: 12.5px; line-height: 1.6; color: var(--t2); white-space: pre-wrap; overflow-wrap: anywhere; }
+    .update-notes[hidden] { display: none; }
     .switch { position: relative; width: 52px; height: 32px; border-radius: 999px; background: var(--track); box-shadow: inset 0 1px 2px rgba(20, 30, 60, .14); flex: 0 0 auto; transition: background .3s var(--ease); }
     .switch::after { content: ""; position: absolute; top: 2px; left: 2px; width: 28px; height: 28px; border-radius: 50%; background: #fff; box-shadow: 0 3px 8px rgba(20, 30, 60, .25), 0 1px 1px rgba(20, 30, 60, .12); transition: transform .5s var(--pop); }
     .switch[aria-checked="true"] { background: var(--c-save); }
@@ -1333,7 +1340,26 @@
         <div><b>液态折射</b><p id="lensNote">玻璃边缘会弯曲后方内容。关闭后可对比 iPhone 上的磨砂效果。</p></div>
         <button class="switch js-lens" role="switch" aria-checked="true" aria-label="液态折射" onclick="toggleLens()"></button>
       </div>
+      <!-- 只在安卓安装包里显示：网页版没有"安装包"可更新 -->
+      <div class="set set--app" id="appUpdateRow">
+        <div><b>安装包更新</b><p id="appUpdateNote">有新版本时会提示你</p></div>
+        <button class="btn btn--compact" id="appUpdateBtn" onclick="checkForUpdate(true)">检查更新</button>
+      </div>
       <p class="note">版本 <span class="num" id="appVersion"></span> · 手机上可以左右滑动切换页面，按住选项拖动也可以切换</p>
+    </div>
+  </div>
+
+  <!-- 弹窗 10：发现新版本（只在安卓安装包里出现） -->
+  <div class="modal-overlay" id="updateModal" role="dialog" aria-modal="true" aria-labelledby="updateTitle">
+    <div class="modal-box">
+      <div class="grabber"></div>
+      <div class="sheet__head"><h3 id="updateTitle">发现新版本</h3><button class="iconbtn iconbtn--sm glass press" data-close="updateModal" aria-label="关闭"><i data-icon="close" class="icon icon--sm"></i></button></div>
+      <p class="sheet__sub" id="updateSummary"></p>
+      <div class="update-notes" id="updateNotes" hidden></div>
+      <div class="sheet__actions">
+        <button class="btn btn--ghost" onclick="closeUpdateModal()">稍后再说</button>
+        <button class="btn" id="updateGoBtn" onclick="startAppUpdate()">立即更新</button>
+      </div>
     </div>
   </div>
 
@@ -1499,18 +1525,36 @@
       transferRecords,
       customCategories
     };
-    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `账本备份-${todayStr()}.json`;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    URL.revokeObjectURL(url);
+    const savedTo = saveFile(`账本备份-${todayStr()}.json`, 'application/json;charset=utf-8', JSON.stringify(payload, null, 2));
     localStorage.setItem(LAST_BACKUP_KEY, new Date().toISOString());
     renderBackupStatus();
-    showToast('备份文件已导出，请妥善保存');
+    // false = 交给浏览器下载了；字符串 = 安装包里存到了这个位置；null = 安装包里保存失败
+    if (savedTo === null) showToast('备份导出失败，请重试', 2800);
+    else showToast(savedTo ? `备份已保存到 ${savedTo}` : '备份文件已导出，请妥善保存', savedTo ? 3600 : 1800);
+  }
+
+  /* ---------- 保存文件：浏览器里走下载；安卓安装包里交给原生存到"下载"文件夹 ---------- */
+  // 安卓 WebView 不处理 blob: 链接的下载（点了没反应），所以安装包里把内容直接交给原生的 SalaryApp.saveFile。
+  // 返回 false 表示交给了浏览器；字符串是安装包里保存到的位置；null 是安装包里保存失败
+  function saveFile(name, mime, text) {
+    const bridge = appBridge;
+    if (!bridge) {
+      const url = URL.createObjectURL(new Blob([text], { type: mime }));
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = name;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      return false;
+    }
+    // 文本转 base64：中文要先按 UTF-8 编码成字节再转，不能直接用 btoa；分段拼，免得备份很大时参数太多
+    const bytes = new TextEncoder().encode(text);
+    let binary = '';
+    for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+    const where = bridge.saveFile(name, mime, btoa(binary));
+    return typeof where === 'string' && where ? where.replace(/^Download\//, '下载/') : null;
   }
 
   function handleBackupImport(evt) {
@@ -1616,16 +1660,11 @@
   };
 
   function downloadICS(filename, content) {
-    const blob = new Blob([content], { type: 'text/calendar;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = filename;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    URL.revokeObjectURL(url);
+    const savedTo = saveFile(filename, 'text/calendar;charset=utf-8', content);
     closeReminderModal();
+    // 浏览器自己会显示下载进度；安装包里要告诉用户文件存到哪了
+    if (savedTo === null) showToast('导出失败，请重试', 2800);
+    else if (savedTo) showToast(`已保存到 ${savedTo}`, 3600);
   }
 
   function exportDailyCalendar() {
@@ -4731,6 +4770,7 @@
     budgetModal: () => closeBudgetModal(),
     categoryManageModal: () => closeCategoryManageModal(),
     effectsModal: () => closeEffectsModal(),
+    updateModal: () => closeUpdateModal(),
   };
   let overlayPointerDown = false;
   $$('.modal-overlay').forEach(overlay => {
@@ -4765,8 +4805,89 @@
   function openEffectsModal() { document.getElementById('effectsModal').classList.add('active'); }
   function closeEffectsModal() { document.getElementById('effectsModal').classList.remove('active'); }
 
-  // 边缘折射只有 Chromium 支持 backdrop-filter 引用 SVG 滤镜，Safari / Firefox 自动退回磨砂玻璃
-  const canLens = !!(navigator.userAgentData ? navigator.userAgentData.brands.some(b => b.brand === 'Chromium') : window.chrome);
+  /* ---------- 安卓安装包：通过 GitHub 发行版检查更新 ----------
+     网页是打进安装包的，所以"更新"就是安装包有了新版本。版本号只有一个来源：本页 <meta name="salary-app-version">，
+     发行版的标签就是它前面加个 v（由 .github/workflows/android-release.yml 构建上传）。
+     网页版没有 window.SalaryApp（原生壳注入的桥），这一段在网页版里一行都不会运行 */
+  const appBridge = window.SalaryApp && typeof window.SalaryApp.getVersionCode === 'function' ? window.SalaryApp : null;
+  const RELEASE_API = 'https://api.github.com/repos/HuKernel/salary-app/releases/latest';
+  const UPDATE_CHECK_KEY = 'salary_app_update_checked_at';
+  let pendingUpdate = null;                                               // 待下载的新版本 { version, url }
+  // 和构建工作流同一个算法：2026.12.27-apk.1 → 2026122701，用来比较新旧
+  const versionCodeOf = version => {
+    const m = /^(\d{4})\.(\d{2})\.(\d{2})-[A-Za-z0-9]+\.(\d{1,2})$/.exec(version || '');
+    return m ? Number(`${m[1]}${m[2]}${m[3]}${String(Number(m[4])).padStart(2, '0')}`) : 0;
+  };
+  // 发行说明是 GitHub 自动生成的提交列表：去掉链接和署名，只留下每一条改动的文字
+  const releaseNotes = body => (body || '')
+    .replace(/\s+in\s+https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/commit\/[0-9a-f]+/g, '')   // 每条改动后面的提交链接
+    .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')                                             // [文字](链接) → 文字
+    .replace(/\s+by\s+@[\w-]+/g, '')                                                     // 署名
+    .replace(/^\s*\**\s*Full Changelog\b.*$/gmi, '')                          // 自动生成的"完整变更记录"那一行
+    .replace(/^\s*What's Changed\s*:?\s*$/gmi, '更新内容')                  // GitHub 自动加的英文标题
+    .replace(/\*\*/g, '')
+    .replace(/^#+\s*/gm, '')
+    .split('\n').map(l => l.trim().replace(/^\*\s+/, '· ')).filter(Boolean).join('\n')
+    .slice(0, 1500);
+
+  function checkForUpdate(manual) {
+    if (!appBridge) return Promise.resolve();
+    const note = document.getElementById('appUpdateNote');
+    const fail = () => {
+      if (!manual) return;                                                // 后台自动检查失败就不打扰
+      if (note) note.textContent = '连接 GitHub 失败，请稍后再试';
+      showToast('连接 GitHub 失败，请稍后再试', 2600);
+    };
+    if (manual && note) note.textContent = '正在检查…';
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 10000);
+    return fetch(RELEASE_API, { signal: ctrl.signal })
+      .then(res => { clearTimeout(timer); if (res.status === 404) return null; if (!res.ok) throw new Error(String(res.status)); return res.json(); })
+      .then(release => {
+        const tag = release && typeof release.tag_name === 'string' ? release.tag_name.replace(/^v/, '') : '';
+        const latestCode = versionCodeOf(tag);
+        const currentCode = Number(appBridge.getVersionCode()) || versionCodeOf(document.querySelector('meta[name="salary-app-version"]')?.content);
+        if (note) note.textContent = latestCode > currentCode ? `有新版本 ${tag}` : '已是最新版本';
+        if (!latestCode || latestCode <= currentCode) { if (manual) showToast('已是最新版本'); return; }
+        const apk = release && Array.isArray(release.assets) ? release.assets.find(a => /\.apk$/i.test(a.name || '')) : null;
+        pendingUpdate = { version: tag, url: apk ? apk.browser_download_url : (release.html_url || '') };
+        if (manual || !document.body.classList.contains('sheet-open')) openUpdateModal(release, tag);
+        else showToast(`发现新版本 ${tag}，可在“显示与外观”里更新`, 4000);
+      })
+      .catch(fail);
+  }
+  function openUpdateModal(release, tag) {
+    const modal = document.getElementById('updateModal');
+    if (!modal || !pendingUpdate) return;
+    document.getElementById('updateSummary').textContent = `新版本 ${tag} · 当前版本 ${appBridge.getVersionName()}`;
+    const text = releaseNotes(release && release.body), notesEl = document.getElementById('updateNotes');
+    notesEl.textContent = text;
+    notesEl.hidden = !text;
+    document.getElementById('updateGoBtn').textContent = /\.apk$/i.test(pendingUpdate.url) ? '立即更新' : '去下载';
+    modal.classList.add('active');
+  }
+  function closeUpdateModal() { document.getElementById('updateModal').classList.remove('active'); }
+  function startAppUpdate() {
+    if (!appBridge || !pendingUpdate) { closeUpdateModal(); return; }
+    const url = pendingUpdate.url;
+    closeUpdateModal();
+    // 原生负责下载并调起系统安装器；没有安装包附件时打开发行版页面
+    if (/\.apk$/i.test(url)) appBridge.downloadUpdate(url);
+    else appBridge.openUrl(url);
+  }
+  // 启动后过一会儿在后台看一眼有没有新版本，最多 12 小时一次
+  function autoCheckUpdate() {
+    if (!appBridge) return;
+    const last = Number(localStorage.getItem(UPDATE_CHECK_KEY) || 0);
+    if (Date.now() - last < 12 * 3600 * 1000) return;
+    localStorage.setItem(UPDATE_CHECK_KEY, String(Date.now()));
+    checkForUpdate(false);
+  }
+
+  // 边缘折射只有 Chromium 支持 backdrop-filter 引用 SVG 滤镜，Safari / Firefox 自动退回磨砂玻璃。
+  // 安卓上还要看系统 WebView 的新旧：光知道是 Chromium 不够，得确认它真的支持这种滤镜写法
+  const canLens = !!(navigator.userAgentData ? navigator.userAgentData.brands.some(b => b.brand === 'Chromium') : window.chrome)
+    && !!(window.CSS && CSS.supports('backdrop-filter', 'url(#lens)'));
   let lensOn = canLens && store.get('lens', '1') === '1';
   if (!canLens) {
     const note = document.getElementById('lensNote');
@@ -5378,6 +5499,9 @@
     }
     const versionEl = document.getElementById('appVersion');
     if (versionEl) versionEl.textContent = document.querySelector('meta[name="salary-app-version"]')?.content || '';
+    // "检查更新"只在安卓安装包里有意义
+    const updateRow = document.getElementById('appUpdateRow');
+    if (updateRow && appBridge) updateRow.classList.add('is-in-app');
 
     $$('.seg').forEach(host => makeSlidable(host));
     makeSlidable(tabHost);
@@ -5416,6 +5540,7 @@
   updateRatioUI();
   render();
   syncPills();
+  if (appBridge) setTimeout(autoCheckUpdate, 6000);                      // 安装包：启动后到 GitHub 看一眼有没有新版本
   // 地址栏伸缩、拖动窗口都会连续触发 resize：防抖后让胶囊归位并重画图表，且不带动画
   let resizeTimer = null;
   window.addEventListener('resize', () => {
@@ -5449,8 +5574,9 @@
   document.addEventListener('visibilitychange', checkDayRollover);
   window.addEventListener('focus', checkDayRollover);
 
-  // PWA：注册 Service Worker，实现离线可用与安装到主屏幕
-  if ('serviceWorker' in navigator) {
+  // PWA：注册 Service Worker，实现离线可用与安装到主屏幕。
+  // 安卓安装包里不注册：网页本来就打在包里，没有"网络上的新版本"可拿
+  if ('serviceWorker' in navigator && !appBridge) {
     window.addEventListener('load', () => {
       // updateViaCache: 'none' 让 sw.js 本身不走 HTTP 缓存，发新版后能更快被发现
       navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).catch(err => {

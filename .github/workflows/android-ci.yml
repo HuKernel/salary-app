@@ -1,0 +1,52 @@
+name: Android CI
+
+# 每次推送都构建一次 debug 安装包：只为确认安卓工程还能编译（不需要签名密钥）。
+# 网页文件和图标也在监视范围内——它们是打进安装包的内容。
+on:
+  push:
+    branches: [main]
+    paths:
+      - "android/**"
+      - "salary.html"
+      - "manifest.json"
+      - "icon-*.png"
+      - ".github/workflows/android-ci.yml"
+  pull_request:
+    paths:
+      - "android/**"
+      - "salary.html"
+      - ".github/workflows/android-ci.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: "platforms;android-35 build-tools;35.0.0"
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.10.2"
+
+      # 构建失败时把报错原文写进一条错误注解：仓库是公开的，这样不看构建日志也能看到编译错误出在哪
+      - name: 构建 debug 安装包
+        working-directory: android
+        run: |
+          if ! gradle assembleDebug --no-daemon --console=plain 2>&1 | tee build.log; then
+            detail="$(grep -v '^[[:space:]]*$' build.log | grep -E -A10 'error:|^e: |What went wrong|FAILURE:|Could not|Unresolved|failed' | head -140 | tr '\n' ' ' | sed 's/%/%25/g; s/\r//g; s/,/%2C/g' | cut -c1-3800)"
+            echo "::error title=安卓工程构建失败::${detail}"
+            exit 1
+          fi
+          ls -la app/build/outputs/apk/debug/

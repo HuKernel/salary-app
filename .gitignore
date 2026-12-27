@@ -1,0 +1,15 @@
+# 安卓工程的构建产物和本机配置
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+android/.idea/
+android/*.iml
+
+# 签名密钥永远不进仓库（它们保存在仓库之外，内容通过仓库 Secrets 交给构建）
+*.jks
+*.p12
+*.keystore
+
+# 本地工具生成的目录
+.zcode/
