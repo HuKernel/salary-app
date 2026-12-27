@@ -5,12 +5,26 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <meta name="description" content="工资分配与收支记账：四账户比例分配、趋势图表、分类构成、月度预算">
   <!-- 版本标记：发布后用来确认线上已是新版 -->
-  <meta name="salary-app-version" content="2026.12.27-apk.1">
+  <meta name="salary-app-version" content="2026.12.27-apk.2">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="apple-mobile-web-app-title" content="资产分配">
   <meta name="theme-color" content="#e8edf6">
   <meta name="color-scheme" content="light dark">
+  <!-- 外观要在页面画出来之前就定好：读上次的选择（没选过就跟随系统），直接写在外层元素上，深色模式的用户不会先闪一下浅色。
+       和文件末尾的主题代码用同一个存储键（salary_ui:theme：auto / light / dark） -->
+  <script>
+    (function () {
+      var dark = false;
+      try {
+        var mode = localStorage.getItem('salary_ui:theme');
+        dark = mode === 'dark' || (mode !== 'light' && window.matchMedia('(prefers-color-scheme: dark)').matches);
+      } catch (e) {}
+      document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+      var meta = document.querySelector('meta[name="theme-color"]');
+      if (meta) meta.content = dark ? '#080b14' : '#e8edf6';
+    })();
+  </script>
   <link rel="manifest" href="manifest.json">
   <link rel="apple-touch-icon" href="icon-192.png">
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg viewBox='0 0 1024 1024' xmlns='http://www.w3.org/2000/svg'%3E%3Crect width='1024' height='1024' rx='240' fill='%230f172a'/%3E%3Cpath d='M708 460a36 36 0 0 0 36-36 36 36 0 0 0-36-36H316a36 36 0 0 0-36 36 36 36 0 0 0 36 36h160v72H316a36 36 0 0 0-36 36 36 36 0 0 0 36 36h160v142.91A33.08 33.08 0 0 0 509.09 780h5.82A33.08 33.08 0 0 0 548 746.91V604h160a36 36 0 0 0 36-36 36 36 0 0 0-36-36H548v-72z' fill='%23ffffff'/%3E%3Cpath d='M511.8 388a35.33 35.33 0 0 0 25.28-10.4l72.56-72.8a35.83 35.83 0 0 0 0-50.4 35.52 35.52 0 0 0-50.23 0l-47.13 47.29-47-47.18a35.93 35.93 0 0 0-50.78 0 36.22 36.22 0 0 0 0 51l71.76 72A35.76 35.76 0 0 0 511.8 388z' fill='%23ffffff'/%3E%3C/svg%3E">
@@ -22,10 +36,11 @@
       --bg: #e8edf6;
       --ink: 16, 20, 32;
       --t1: rgba(var(--ink), .92);
-      --t2: rgba(var(--ink), .62);
-      --t3: rgba(var(--ink), .44);
+      /* 次要 / 辅助文字：辅助那一档原来只有 .44，在浅色底上对比度约 2.9:1（小字发虚）；提到 .60 刚过 4.5:1 */
+      --t2: rgba(var(--ink), .70);
+      --t3: rgba(var(--ink), .60);
       --divider: rgba(var(--ink), .07);
-      --canvas-t3: #8189a0;
+      --canvas-t3: #5f6779;
       --canvas-grid: rgba(30, 44, 84, .09);
 
       --g-fill: linear-gradient(155deg, rgba(255, 255, 255, .72), rgba(255, 255, 255, .42) 58%, rgba(255, 255, 255, .54));
@@ -41,6 +56,11 @@
 
       --c-life: #2f8bff; --c-save: #16bf78; --c-fund: #ff9a1f; --c-invest: #8b5cf6;
       --c-expense: #f43f6b; --c-income: #16bf78; --c-transfer: #8b5cf6;
+      /* 文字专用的语义色：色块、图标、图表线条继续用上面鲜亮的；同样是绿 / 红 / 蓝的字，在浅色底上要深一些才读得清
+         （原来的绿字在页面底色上只有 2:1）。深色外观里直接等于语义色本身 */
+      --c-income-text: #0a8049; --c-expense-text: #d10f4e; --c-transfer-text: #7c3aed; --c-life-text: #1f66d6;
+      /* 行里小圆钮的投影：可点区域用透明边框撑大后，投影要按看得见的那一圈算 */
+      --g-shadow-tight: 0 14px 34px -18px rgba(30, 44, 84, .18);
       --b1: rgba(96, 165, 255, .58); --b2: rgba(72, 220, 176, .46); --b3: rgba(196, 140, 255, .40); --b4: rgba(255, 196, 120, .52);
 
       --r-xl: 32px; --r-lg: 26px; --r-md: 18px; --r-sm: 14px;
@@ -59,7 +79,7 @@
 
       /* 沿用旧脚本和内联样式里的变量名 */
       --text: var(--t1); --text-muted: var(--t2); --text-dim: var(--t3);
-      --border: var(--divider); --expense: var(--c-expense);
+      --border: var(--divider); --expense: var(--c-expense-text);
     }
     /* 弹簧缓动：linear() 可用时用采样好的弹簧曲线（过冲约 6%），否则退回上面的贝塞尔 */
     @supports (transition-timing-function: linear(0, 1)) {
@@ -70,8 +90,8 @@
       --bg: #080b14;
       --ink: 236, 241, 255;
       --t1: rgba(var(--ink), .94);
-      --t2: rgba(var(--ink), .68);
-      --t3: rgba(var(--ink), .48);
+      --t2: rgba(var(--ink), .72);
+      --t3: rgba(var(--ink), .56);
       --divider: rgba(255, 255, 255, .08);
       --canvas-t3: #8d96b2;
       --canvas-grid: rgba(255, 255, 255, .09);
@@ -81,6 +101,7 @@
       --g-hi: rgba(255, 255, 255, .36);
       --g-lo: rgba(255, 255, 255, .10);
       --g-shadow: 0 1px 2px rgba(0, 0, 0, .35), 0 18px 40px -14px rgba(0, 0, 0, .6);
+      --g-shadow-tight: 0 1px 2px rgba(0, 0, 0, .35), 0 18px 40px -20px rgba(0, 0, 0, .6);
       --sheen: .26;
       --well: rgba(255, 255, 255, .07);
       --track: rgba(255, 255, 255, .10);
@@ -89,6 +110,7 @@
 
       --c-life: #5eb0ff; --c-save: #34d399; --c-fund: #fbbf24; --c-invest: #a78bfa;
       --c-expense: #fb7185; --c-income: #34d399; --c-transfer: #a78bfa;
+      --c-income-text: var(--c-income); --c-expense-text: var(--c-expense); --c-transfer-text: var(--c-transfer); --c-life-text: var(--c-life);
       --b1: rgba(50, 120, 255, .46); --b2: rgba(20, 200, 150, .30); --b3: rgba(160, 90, 255, .36); --b4: rgba(255, 150, 70, .26);
       --pill-mix: rgba(16, 22, 34, .6);
       --pop-fill: rgba(20, 24, 40, .74);
@@ -122,11 +144,11 @@
     ul { list-style: none; }
     :focus-visible { outline: 3px solid color-mix(in srgb, var(--c-life) 75%, transparent); outline-offset: 2px; }
     .num { font-variant-numeric: tabular-nums; letter-spacing: -.02em; }
-    .t3 { color: var(--t3); font-size: 12px; }
-    .label { font-size: 12px; font-weight: 650; color: var(--t2); letter-spacing: .02em; }
-    .in { color: var(--c-income); }
-    .out { color: var(--c-expense); }
-    .tr { color: var(--c-transfer); }
+    .t3 { color: var(--t3); font-size: 12.5px; }
+    .label { font-size: 13px; font-weight: 650; color: var(--t2); letter-spacing: .02em; }
+    .in { color: var(--c-income-text); }
+    .out { color: var(--c-expense-text); }
+    .tr { color: var(--c-transfer-text); }
     .icon, [data-icon] { display: block; width: 22px; height: 22px; flex: 0 0 auto; }
     .icon svg, [data-icon] svg { display: block; width: 100%; height: 100%; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
     .icon--sm, [data-icon].icon--sm { width: 18px; height: 18px; }
@@ -261,7 +283,7 @@
     .actions { display: flex; gap: 6px; }
 
     .iconbtn {
-      width: 42px; height: 42px; border-radius: 50%; display: grid; place-items: center; color: var(--t1); flex: 0 0 auto;
+      position: relative; width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; color: var(--t1); flex: 0 0 auto;
       transition: transform .55s var(--pop), color .2s var(--ease), background .45s var(--ease), box-shadow .45s var(--ease);
     }
     .iconbtn:hover { color: var(--c-life); }
@@ -280,7 +302,7 @@
     .tabbar__list { position: relative; display: grid; grid-template-columns: repeat(3, 1fr); height: 100%; padding: 7px; touch-action: none; }
     .tab {
       position: relative; z-index: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
-      height: 100%; border-radius: 999px; font-size: 11.5px; font-weight: 650; color: var(--t2);
+      height: 100%; border-radius: 999px; font-size: 12px; font-weight: 650; color: var(--t2);
       transition: color .3s var(--ease), transform .55s var(--pop);
     }
     .tab:active { transform: scale(.92); }
@@ -292,6 +314,9 @@
     .pages { display: grid; gap: var(--gap); }
     .page { display: none; }
     .page.active { display: grid; gap: var(--gap); }
+    /* 当前页单独成一层合成：滚动时新露出来的卡片不必在滚动途中反复重画（带阴影的玻璃卡片画起来慢），
+       这是总览页滚动掉帧的原因。只改合成方式，画面上看不出任何变化 */
+    .page.active { will-change: transform; }
     /* 手机：三页横向排开，可以像翻页一样左右滑动切换（手势由脚本处理，竖向滚动仍然交给浏览器）。
        非当前页平时完全不渲染：既不占高度，也不会把文档撑出一段滚不到内容的空白（记账页比总览矮很多）；
        只在翻页动画进行中才铺到两侧，松手回弹或翻过去之后又收起。
@@ -308,9 +333,15 @@
       .pages.is-dragging { user-select: none; -webkit-user-select: none; }
       .pages.is-dragging .rec:active { transform: none; }
     }
-    /* backwards 而不是 both：动画结束后把 transform 交还给 hover / 按压状态 */
-    .page.active > * { animation: rise .55s var(--ease) backwards; animation-delay: calc(var(--i, 0) * 45ms); }
+    /* 入场动画分两种，都挂在"用完即摘"的类上——页面收起再展开时，里面的 CSS 动画会从头重播，常驻的话每次切换都会重演一遍：
+       · 第一次打开：卡片依次"升起"（.pages.is-boot，播完后由脚本摘掉）
+       · 之后点标签切换：整页轻轻滑到位（.page.is-enter，只动 transform、不动 opacity——祖先一透明，
+         里面带背景模糊的滑块就取样不到页面了）；从旁边滑进来的页面不加这个类，直接停在终点
+       backwards 而不是 both：动画结束后把 transform 交还给 hover / 按压状态 */
+    .pages.is-boot .page.active > * { animation: rise .55s var(--ease) backwards; animation-delay: calc(var(--i, 0) * 45ms); }
     @keyframes rise { from { opacity: 0; transform: translateY(14px) scale(.99); } to { opacity: 1; transform: none; } }
+    .page.is-enter { animation: settle .28s var(--ease); }
+    @keyframes settle { from { transform: translateY(10px); } to { transform: none; } }
     .page-head h2 { font-size: clamp(20px, 1.6vw, 26px); }
     .page-head p { margin-top: 4px; font-size: 13px; color: var(--t2); }
     /* 宽屏顶栏已经显示页面标题，页面内不再重复一遍 */
@@ -319,10 +350,10 @@
     .card { padding: var(--pad); }
     .card__head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
     .card__title { font-size: 15px; }
-    .card__sub { margin-top: 2px; font-size: 12px; color: var(--t2); line-height: 1.4; }
-    .link { position: relative; display: inline-flex; align-items: center; gap: 2px; color: var(--c-life); font-size: 13.5px; font-weight: 700; transition: opacity .2s; white-space: nowrap; }
-    /* 文字链接本身只有一行高，把可点区域向四周撑开到手指好点的大小（不占布局） */
-    .link::after { content: ""; position: absolute; inset: -7px -8px; }
+    .card__sub { margin-top: 2px; font-size: 12.5px; color: var(--t2); line-height: 1.4; }
+    .link { position: relative; display: inline-flex; align-items: center; gap: 2px; color: var(--c-life-text); font-size: 13.5px; font-weight: 700; transition: opacity .2s; white-space: nowrap; }
+    /* 文字链接本身只有一行高（约 19 像素），把可点区域向四周撑开到至少 44×44（不占布局） */
+    .link::after { content: ""; position: absolute; inset: -13px -10px; }
     .link:active { opacity: .6; }
 
     /* 总览第一行：手机 2 列 → 平板 4 列 → 宽屏 6 列，按内容区实际宽度自动变化 */
@@ -333,23 +364,23 @@
     @container (min-width: 680px) and (max-width: 979px) { .hero { grid-column: span 4; min-height: 0; } }
     .hero__top { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
     .hero__num { font-size: clamp(30px, 1.6vw + 20px, 44px); font-weight: 800; line-height: 1.05; }
-    .pill { font-size: 12px; font-weight: 700; padding: 4px 10px; border-radius: 999px; color: var(--c-income); background: color-mix(in srgb, var(--c-income) 18%, var(--pill-mix)); white-space: nowrap; }
-    .pill.out { color: var(--c-expense); background: color-mix(in srgb, var(--c-expense) 18%, var(--pill-mix)); }
+    .pill { font-size: 13px; font-weight: 700; padding: 4px 10px; border-radius: 999px; color: var(--c-income-text); background: color-mix(in srgb, var(--c-income) 18%, var(--pill-mix)); white-space: nowrap; }
+    .pill.out { color: var(--c-expense-text); background: color-mix(in srgb, var(--c-expense) 18%, var(--pill-mix)); }
     .acct {
       --tint: var(--c-life); padding: 14px 16px; text-align: left; display: flex; flex-direction: column; gap: 6px; min-height: 118px; justify-content: center;
       background: var(--g-fill);
       background: linear-gradient(150deg, color-mix(in srgb, var(--tint) 22%, transparent), transparent 62%), var(--g-fill);
       container: acct / inline-size;
     }
-    .acct__head { display: flex; align-items: center; gap: 7px; font-size: 13px; font-weight: 650; color: var(--t2); }
-    .acct__head em { margin-left: auto; font-style: normal; font-size: 11.5px; color: var(--t3); }
+    .acct__head { display: flex; align-items: center; gap: 7px; font-size: 13.5px; font-weight: 650; color: var(--t2); }
+    .acct__head em { margin-left: auto; font-style: normal; font-size: 12.5px; color: var(--t3); }
     .acct__num { font-size: clamp(19px, .5vw + 16px, 24px); font-weight: 800; line-height: 1.1; white-space: nowrap; }
     /* 入 / 支两段：放不下时"支"整段换到下一行（小屏手机上两列并排时），不从数字中间截断 */
-    .acct__sub { font-size: 12px; color: var(--t3); white-space: nowrap; overflow: hidden; display: flex; flex-wrap: wrap; column-gap: 8px; }
-    .acct__sub .in { color: color-mix(in srgb, var(--c-income) 72%, var(--t3)); }
-    .acct__sub .out { color: color-mix(in srgb, var(--c-expense) 72%, var(--t3)); }
+    .acct__sub { font-size: 13px; color: var(--t3); white-space: nowrap; overflow: hidden; display: flex; flex-wrap: wrap; column-gap: 8px; }
+    .acct__sub .in { color: var(--c-income-text); }
+    .acct__sub .out { color: var(--c-expense-text); }
     /* 卡片很窄（小屏手机两列并排）时字号收小一号，"入 / 支"仍排在同一行——同一行的几张卡片文字才对得齐 */
-    @container acct (max-width: 152px) { .acct__sub { font-size: 11px; column-gap: 6px; } }
+    @container acct (max-width: 152px) { .acct__sub { font-size: 12px; column-gap: 6px; } }
 
     /* 总览下方：窄屏单列。内容区 ≥760px 时排成整齐的两栏——左栏上下叠"本月小结 / 分类构成"，
        右栏是和它们上下对齐的"收支趋势"，最下面"最近流水"通栏。每一条横线都能对齐，不会在矮卡片下面留半截空白 */
@@ -370,14 +401,14 @@
     .stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
     .stat { display: grid; gap: 3px; min-width: 0; }
     .stat b { font-size: clamp(15px, .4vw + 13px, 19px); font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .stat small { font-size: 11.5px; font-weight: 650; color: var(--t3); min-height: 1.2em; }
-    .stat small.good { color: var(--c-income); }
+    .stat small { font-size: 12.5px; font-weight: 650; color: var(--t3); min-height: 1.2em; }
+    .stat small.good { color: var(--c-income-text); }
     .budget { margin-top: 16px; padding-top: 14px; box-shadow: inset 0 1px 0 var(--divider); display: grid; gap: 8px; }
     .budget__setup { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-    .budget__setup p { margin-top: 2px; font-size: 12px; color: var(--t3); }
+    .budget__setup p { margin-top: 2px; font-size: 12.5px; color: var(--t3); }
     .budget__head, .budget__foot { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
-    .budget__foot { font-size: 12px; color: var(--t3); font-variant-numeric: tabular-nums; }
-    .budget__foot.over { color: var(--c-expense); font-weight: 700; }
+    .budget__foot { font-size: 12.5px; color: var(--t3); font-variant-numeric: tabular-nums; }
+    .budget__foot.over { color: var(--c-expense-text); font-weight: 700; }
     .bar { height: 10px; border-radius: 999px; background: var(--track); overflow: hidden; box-shadow: inset 0 1px 2px rgba(20, 30, 60, .08); }
     .bar i { display: block; height: 100%; border-radius: inherit; background: var(--bar, var(--c-save)); transform-origin: left; transform: scaleX(var(--p, 0)); transition: transform .9s var(--pop) .15s; }
 
@@ -398,17 +429,27 @@
     .seg button { position: relative; z-index: 1; height: 40px; padding: 0 14px; border-radius: 999px; font-weight: 700; font-size: 14px; color: var(--t2); transition: color .3s var(--ease); white-space: nowrap; }
     .seg--sm button { height: 32px; font-size: 13px; padding: 0 12px; }
     .seg button.active, .seg button.is-over { color: var(--t1); }
+    /* 分段控件的选项上下再各扩出一点可点区域（不占布局），加起来够 44 高 */
+    .seg button::after { content: ""; position: absolute; inset: -2px 0; }
+    .seg--sm button::after { inset: -6px 0; }
     .seg.is-dragging button:active { transform: none; }
 
     /* 胶囊形控件：月份 / 日期 / 下拉共用的外壳（按钮本身，点开的是自定义玻璃浮层，见文末） */
     .chipwrap {
-      display: inline-flex; align-items: center; gap: 4px; height: 38px; padding: 0 12px 0 12px; border-radius: 999px; flex: 0 0 auto; max-width: 100%; cursor: pointer; color: var(--t1);
+      display: inline-flex; align-items: center; gap: 4px; height: 42px; padding: 0 12px 0 12px; border-radius: 999px; flex: 0 0 auto; max-width: 100%; cursor: pointer; color: var(--t1);
       background: var(--g-fill); box-shadow: inset 0 1px 0 var(--g-hi), inset 0 0 0 1px var(--g-lo);
       transition: transform .55s var(--pop), background .45s var(--ease), box-shadow .45s var(--ease), filter .25s var(--ease);
     }
     .chipwrap:active { transform: scale(.97); }
     .chipwrap .icon { color: var(--t3); }
     .chiprow { display: flex; flex-wrap: wrap; gap: 8px; padding: 3px 2px; }
+    /* 流水页的筛选项：窄屏排成整齐的 2×2（原来第四个孤零零掉到第二行），每格等宽、文字靠左箭头靠右；
+       再宽一点四个一排；宽屏（内容区 ≥760px）由下面的规则靠右排成一行 */
+    @container main (max-width: 759px) {
+      .chiprow { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; padding: 3px 2px; }
+      .chiprow .chipwrap { width: 100%; max-width: none; justify-content: space-between; }
+    }
+    @container main (max-width: 519px) { .chiprow { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
     /* 有鼠标的设备：悬停时轻微提亮，表明可以点 */
     @media (hover: hover) {
       .chipwrap:hover { filter: brightness(1.05) saturate(1.1); }
@@ -423,11 +464,11 @@
     .trend__stats { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; column-gap: clamp(16px, 2.4vw, 40px); align-items: end; margin-bottom: 14px; }
     .trend__total { display: grid; gap: 1px; min-width: 0; }
     .trend__total b { font-size: clamp(22px, 2.2cqw + 16.3px, 30px); font-weight: 800; line-height: 1.1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .trend__total span { font-size: 12px; font-weight: 650; color: var(--t3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .trend__total span { font-size: 12.5px; font-weight: 650; color: var(--t3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .trend__mini { display: grid; gap: 1px; min-width: 0; padding-bottom: 2px; }
-    .trend__mini .k { font-size: 11.5px; font-weight: 650; color: var(--t3); white-space: nowrap; }
+    .trend__mini .k { font-size: 12.5px; font-weight: 650; color: var(--t3); white-space: nowrap; }
     .trend__mini b { font-size: 15px; font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .trend__mini small { font-size: 11.5px; font-weight: 650; color: var(--t3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .trend__mini small { font-size: 12.5px; font-weight: 650; color: var(--t3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     /* 上一期 / 下一期 + 中间的日期选择 */
     .stepper { display: inline-flex; align-items: center; gap: 4px; min-width: 0; }
     .stepper .iconbtn[disabled] { opacity: .35; pointer-events: none; }
@@ -449,7 +490,7 @@
     .legend-line { display: inline-block; width: 16px; height: 3px; border-radius: 999px; background: var(--c-expense); }
     .legend-line--net { background: var(--t1); }
     .legend-item.series-empty { opacity: .32; }
-    .legend-item.series-empty::after { content: "暂无"; font-size: 11px; font-weight: 500; margin-left: 1px; }
+    .legend-item.series-empty::after { content: "暂无"; font-size: 12px; font-weight: 500; margin-left: 1px; }
     .legend-item.series-hidden { opacity: .38; text-decoration: line-through; }
     .detail { display: none; margin-top: 12px; padding: 12px 14px; border-radius: var(--r-md); background: var(--well); box-shadow: inset 0 0 0 1px var(--g-lo); }
     .detail.show { display: block; animation: detailIn .28s var(--ease); }
@@ -458,15 +499,15 @@
     .detail__date { font-size: 15px; font-weight: 800; }
     .detail__grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 7px; margin-bottom: 10px; }
     .detail__stat { padding: 9px 10px; border-radius: var(--r-sm); background: var(--g-fill); box-shadow: inset 0 1px 0 var(--g-hi), inset 0 0 0 1px var(--g-lo); min-width: 0; }
-    .detail__stat .k { display: block; color: var(--t3); font-size: 11.5px; margin-bottom: 3px; }
+    .detail__stat .k { display: block; color: var(--t3); font-size: 12.5px; margin-bottom: 3px; }
     .detail__stat .v { display: block; color: var(--t1); font-size: 13.5px; font-weight: 800; font-variant-numeric: tabular-nums; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .detail__stat .v.is-long { font-size: 11.5px; letter-spacing: -0.01em; }
-    .detail__stat .v.expense { color: var(--c-expense); }
+    .detail__stat .v.is-long { font-size: 12px; letter-spacing: -0.01em; }
+    .detail__stat .v.expense { color: var(--c-expense-text); }
     .detail__list { display: flex; flex-direction: column; gap: 6px; max-height: 190px; overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; margin-bottom: 10px; }
     .detail__item { display: flex; justify-content: space-between; gap: 10px; align-items: center; padding: 8px 10px; border-radius: var(--r-sm); background: var(--g-fill); font-size: 12.5px; }
     .detail__item .left { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--t2); }
     .detail__item .amount { font-weight: 800; white-space: nowrap; }
-    .detail__item .amount.out { color: var(--c-expense); }
+    .detail__item .amount.out { color: var(--c-expense-text); }
     .detail__empty { font-size: 12.5px; color: var(--t3); padding: 8px 2px; }
 
     .card--donut { container-type: inline-size; }
@@ -475,24 +516,28 @@
     .donut { position: relative; width: 138px; height: 138px; margin: 0 auto; }
     .donut canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
     .donut__center { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; gap: 2px; pointer-events: none; }
-    .donut__center span { font-size: 12px; font-weight: 650; color: var(--t2); }
+    .donut__center span { font-size: 13px; font-weight: 650; color: var(--t2); }
     .donut__center b { font-size: 14px; font-weight: 800; }
     .donut.is-empty .donut__center { display: none; }
-    .donut__empty { position: absolute; inset: 14%; border-radius: 50%; display: flex; align-items: center; justify-content: center; text-align: center; padding: 16px; font-size: 12px; line-height: 1.4; color: var(--t3); background: var(--well); }
-    .legend { display: grid; gap: 8px; min-width: 0; }
-    .legend li { display: grid; grid-template-columns: 8px minmax(0, 1fr) auto; align-items: center; gap: 8px; font-size: 12.5px; cursor: pointer; }
+    .donut__empty { position: absolute; inset: 14%; border-radius: 50%; display: flex; align-items: center; justify-content: center; text-align: center; padding: 16px; font-size: 12.5px; line-height: 1.4; color: var(--t3); background: var(--well); }
+    /* 图例的每一行都能点开看明细：行高够 40 才好点 */
+    .legend { display: grid; gap: 2px; min-width: 0; }
+    .legend li { display: grid; grid-template-columns: 8px minmax(0, 1fr) auto; align-items: center; gap: 8px; font-size: 12.5px; min-height: 40px; cursor: pointer; transition: opacity .2s; }
+    .legend li:active { opacity: .55; }
+    /* 和下面的 .legend__empty 同理：带上 li 才压得过 .legend li 的三列网格，否则这句话被塞进第一列的 8px 里、一字一行 */
+    .legend li.legend__more { display: block; min-height: 0; padding-top: 4px; }
     .legend li i { width: 8px; height: 8px; border-radius: 50%; background: var(--c); }
     .legend li span { color: var(--t2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .legend li b { font-weight: 750; }
-    .legend li small { color: var(--t3); font-size: 11px; margin-left: 4px; }
-    .legend__more { display: block; grid-column: 1 / -1; font-size: 11.5px; color: var(--t3); padding-top: 2px; }
+    .legend li small { color: var(--t3); font-size: 12px; margin-left: 4px; }
+    .legend__more { display: block; grid-column: 1 / -1; font-size: 12.5px; color: var(--t3); padding-top: 2px; }
 
     /* 记录列表：总览的"最近流水"和流水页共用。按天分组——同一天的记录装在同一张卡片里（行与行之间是一条细线），
        不同天之间留间隔 */
     .rec-list { display: grid; gap: 10px; scroll-margin-top: 68px; }
     .rec-group { overflow: hidden; }
-    .rec-group__head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; padding: 11px 16px 3px; font-size: 12.5px; font-weight: 700; color: var(--t2); }
-    .rec-group__sum { font-size: 12px; font-weight: 650; color: var(--t3); white-space: nowrap; }
+    .rec-group__head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; padding: 11px 16px 3px; font-size: 13px; font-weight: 700; color: var(--t2); }
+    .rec-group__sum { font-size: 12.5px; font-weight: 650; color: var(--t3); white-space: nowrap; }
     .rec { display: grid; grid-template-columns: 44px minmax(0, 1fr) auto; align-items: center; gap: 8px 12px; padding: 10px 14px 11px; }
     .rec + .rec { box-shadow: inset 0 1px 0 var(--divider); }
     @media (hover: hover) {
@@ -504,12 +549,15 @@
     .tile .icon { width: 22px; height: 22px; }
     .rec__main { display: grid; gap: 2px; min-width: 0; }
     .rec__main b { font-size: 14.5px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .rec__main span { font-size: 12px; color: var(--t3); line-height: 1.35; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+    .rec__main span { font-size: 13px; color: var(--t3); line-height: 1.35; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
     .rec__amt { font-size: 15px; font-weight: 800; white-space: nowrap; text-align: right; }
     .rec__foot { grid-column: 2 / -1; display: flex; align-items: center; justify-content: space-between; gap: 6px 12px; flex-wrap: wrap; }
     .rec__meta { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; min-width: 0; }
     .rec__actions { display: flex; gap: 2px; margin-left: auto; }
-    .chip-info { display: inline-flex; align-items: center; gap: 5px; height: 24px; padding: 0 8px; border-radius: 999px; font-size: 12px; font-weight: 650; color: var(--t2); background: var(--well); white-space: nowrap; font-variant-numeric: tabular-nums; }
+    /* 行里的编辑 / 删除：看着还是 32 的小圆钮（6 像素的透明边框不画出来），可点区域是 44×44——手指好点，
+       两个按钮各占各的、互不重叠，删除也不会因为区域变大而误触 */
+    .rec__actions .iconbtn--xs { width: 44px; height: 44px; border: 6px solid transparent; background-clip: padding-box; box-shadow: inset 0 1px 0 var(--g-hi), inset 0 0 0 1px var(--g-lo), var(--g-shadow-tight); }
+    .chip-info { display: inline-flex; align-items: center; gap: 5px; height: 26px; padding: 0 8px; border-radius: 999px; font-size: 12.5px; font-weight: 650; color: var(--t2); background: var(--well); white-space: nowrap; font-variant-numeric: tabular-nums; }
     .chip-info .dot { width: 6px; height: 6px; box-shadow: none; }
     .empty { padding: 32px 16px; text-align: center; color: var(--t2); font-size: 13.5px; }
 
@@ -521,7 +569,7 @@
     .row2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
     /* 列宽写死成 minmax(0, 1fr)：格子不会为了迁就里面的内容（比如一整行不许折行的日期）被撑宽、顶出卡片 */
     .field { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; min-width: 0; }
-    .field label { font-size: 12.5px; font-weight: 650; color: var(--t2); padding-left: 4px; }
+    .field label { font-size: 13px; font-weight: 650; color: var(--t2); padding-left: 4px; }
     .control {
       width: 100%; height: 48px; padding: 0 14px; border-radius: 16px; border: 0; outline: 0; color: var(--t1); background: var(--well);
       box-shadow: inset 0 1px 2px rgba(20, 30, 60, .07), inset 0 0 0 1px rgba(255, 255, 255, .35);
@@ -536,8 +584,8 @@
     .control--amount { height: 58px; font-size: 23px; font-weight: 800; font-variant-numeric: tabular-nums; letter-spacing: -.02em; }
     /* 手机上输入框字号不小于 16px，iOS 聚焦时才不会自动放大页面 */
     @media (max-width: 899px) { .control { font-size: 16px; } }
-    .hint { font-size: 12px; color: var(--t3); padding-left: 4px; }
-    .hint.warn { color: var(--c-expense); font-weight: 700; }
+    .hint { font-size: 12.5px; color: var(--t3); padding-left: 4px; }
+    .hint.warn { color: var(--c-expense-text); font-weight: 700; }
     .btn {
       display: inline-flex; align-items: center; justify-content: center; gap: 6px; width: 100%; min-height: 50px; padding: 0 22px; border-radius: 999px;
       font-weight: 750; font-size: 15.5px; --tint: var(--c-life);
@@ -558,7 +606,7 @@
     .alloc__row.is-dim { opacity: .55; }
     .alloc__name { display: flex; align-items: center; gap: 8px; font-size: 13.5px; color: var(--t2); font-weight: 650; }
     .alloc__row b { font-size: 14.5px; font-weight: 800; }
-    .alloc__row b.neg { color: var(--c-expense); }
+    .alloc__row b.neg { color: var(--c-expense-text); }
     .alloc__bar { grid-column: 1 / -1; height: 8px; border-radius: 999px; background: var(--track); overflow: hidden; }
     .alloc__bar i { display: block; height: 100%; border-radius: inherit; transform-origin: left; transform: scaleX(var(--p, 0)); transition: transform .7s var(--pop); background: linear-gradient(90deg, color-mix(in srgb, var(--tint) 60%, #fff), var(--tint)); }
     [data-theme="dark"] .alloc__bar i { background: var(--tint); }
@@ -573,12 +621,12 @@
     .search { position: relative; display: block; }
     .search .icon { position: absolute; left: 14px; top: 50%; translate: 0 -50%; width: 18px; height: 18px; color: var(--t3); pointer-events: none; }
     .search .control { padding-left: 42px; padding-right: 42px; height: 46px; }
-    .search__clear { position: absolute; right: 7px; top: 50%; translate: 0 -50%; width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; color: var(--t3); transition: color .2s var(--ease), transform .5s var(--pop); }
+    .search__clear { position: absolute; right: 1px; top: 50%; translate: 0 -50%; width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; color: var(--t3); transition: color .2s var(--ease), transform .5s var(--pop); }
     .search__clear:hover { color: var(--t1); }
     .search__clear:active { transform: scale(.9); }
     .search__clear .icon { position: static; translate: none; width: 16px; height: 16px; pointer-events: auto; }
     .pager { margin-top: 4px; align-items: center; justify-content: center; gap: 12px; }
-    .pager__btn { width: 42px; height: 40px; border-radius: 999px; display: grid; place-items: center; color: var(--t1); transition: transform .55s var(--pop), opacity .2s var(--ease); }
+    .pager__btn { width: 44px; height: 44px; border-radius: 999px; display: grid; place-items: center; color: var(--t1); transition: transform .55s var(--pop), opacity .2s var(--ease); }
     .pager__btn:active:not(:disabled) { transform: scale(.92); }
     .pager__btn:disabled { opacity: .35; cursor: default; }
     .pager__info { min-width: 76px; display: flex; align-items: baseline; justify-content: center; gap: 6px; font-size: 13.5px; font-weight: 750; color: var(--t2); font-variant-numeric: tabular-nums; }
@@ -620,7 +668,7 @@
     .grabber { width: 40px; height: 5px; border-radius: 999px; background: var(--t3); margin: 4px auto 14px; }
     .sheet__head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
     .sheet__head h3 { font-size: 18px; }
-    .sheet__sub { font-size: 12.5px; color: var(--t2); line-height: 1.55; margin: -4px 0 12px; }
+    .sheet__sub { font-size: 13px; color: var(--t2); line-height: 1.55; margin: -4px 0 12px; }
     .sheet__actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 14px; }
     .sheet__actions .btn { min-height: 46px; }
     .sheet__body > .btn { margin-top: 10px; }
@@ -628,14 +676,20 @@
     .set { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 13px 2px; }
     .set + .set, .ratio + .ratio, .list-row + .list-row { box-shadow: inset 0 1px 0 var(--divider); }
     .set b { font-size: 14.5px; }
-    .set p { font-size: 12.5px; color: var(--t2); margin-top: 2px; }
+    .set p { font-size: 13px; color: var(--t2); margin-top: 2px; }
+    /* 右侧是一组选项的设置行：并排放不下时，选项整组换到下一行占满宽度，说明文字不被挤成一字一行 */
+    .set--wide { flex-wrap: wrap; }
+    .set--wide > div:first-child { flex: 1 1 170px; }
+    .set--wide .seg { flex: 1 1 190px; min-width: 0; }
     /* "安装包更新"这一行只在安卓安装包里出现（脚本检测到原生壳的桥之后加上 is-in-app） */
     .set.set--app { display: none; }
     .set.set--app.is-in-app { display: flex; }
     .set--app .btn--compact { flex: 0 0 auto; }
     /* "发现新版本"里的发行说明：GitHub 自动生成的改动列表，纯文本显示 */
-    .update-notes { max-height: 34vh; overflow-y: auto; margin-top: 10px; padding: 10px 12px; border-radius: 14px; background: var(--g-fill); box-shadow: inset 0 0 0 1px var(--g-lo); font-size: 12.5px; line-height: 1.6; color: var(--t2); white-space: pre-wrap; overflow-wrap: anywhere; }
+    .update-notes { max-height: 34vh; overflow-y: auto; margin-top: 10px; padding: 10px 12px; border-radius: 14px; background: var(--g-fill); box-shadow: inset 0 0 0 1px var(--g-lo); font-size: 13px; line-height: 1.6; color: var(--t2); white-space: pre-wrap; overflow-wrap: anywhere; }
     .update-notes[hidden] { display: none; }
+    /* 开关上下再各扩出 6 像素可点区域（::after 是圆钮，所以用 ::before） */
+    .switch::before { content: ""; position: absolute; inset: -6px -2px; }
     .switch { position: relative; width: 52px; height: 32px; border-radius: 999px; background: var(--track); box-shadow: inset 0 1px 2px rgba(20, 30, 60, .14); flex: 0 0 auto; transition: background .3s var(--ease); }
     .switch::after { content: ""; position: absolute; top: 2px; left: 2px; width: 28px; height: 28px; border-radius: 50%; background: #fff; box-shadow: 0 3px 8px rgba(20, 30, 60, .25), 0 1px 1px rgba(20, 30, 60, .12); transition: transform .5s var(--pop); }
     .switch[aria-checked="true"] { background: var(--c-save); }
@@ -644,28 +698,29 @@
     .ratio { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 9px 0; }
     .ratio__name { display: flex; align-items: center; gap: 8px; font-size: 14.5px; font-weight: 650; }
     .step { display: flex; align-items: center; gap: 2px; padding: 3px; border-radius: 999px; background: var(--well); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .35); }
-    .step button { width: 38px; height: 34px; border-radius: 999px; font-size: 19px; font-weight: 700; line-height: 1; color: var(--t1); transition: transform .2s var(--ease), background .2s var(--ease); }
+    .step button { width: 40px; height: 44px; border-radius: 999px; font-size: 19px; font-weight: 700; line-height: 1; color: var(--t1); transition: transform .2s var(--ease), background .2s var(--ease); }
     .step button:active { transform: scale(.86); background: rgba(120, 132, 160, .22); }
-    .step output { min-width: 54px; text-align: center; font-weight: 800; font-size: 15.5px; cursor: pointer; }
+    .step output { min-width: 54px; line-height: 44px; text-align: center; font-weight: 800; font-size: 15.5px; cursor: pointer; transition: opacity .2s; }
+    .step output:active { opacity: .55; }
     .sum { margin: 10px 0 14px; padding: 10px 14px; border-radius: 16px; background: var(--well); font-size: 13px; font-weight: 650; color: var(--t2); display: grid; gap: 2px; }
     .sum b { font-size: 15px; }
-    .sum p { font-size: 12px; font-weight: 600; }
-    .sum b.ok { color: var(--c-income); }
-    .sum b.bad { color: var(--c-expense); }
+    .sum p { font-size: 12.5px; font-weight: 600; }
+    .sum b.ok { color: var(--c-income-text); }
+    .sum b.bad { color: var(--c-expense-text); }
     .list-scroll { max-height: min(50vh, 420px); overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; }
     .list-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 11px 2px; }
     .list-row__main { min-width: 0; }
     .list-row__main b { display: block; font-size: 14px; font-weight: 650; word-break: break-all; }
-    .list-row__main span { display: block; font-size: 12px; color: var(--t3); margin-top: 2px; }
+    .list-row__main span { display: block; font-size: 12.5px; color: var(--t3); margin-top: 2px; }
     .list-row__amt { font-weight: 800; white-space: nowrap; font-size: 14px; }
     .list-empty { font-size: 13px; color: var(--t3); padding: 20px 0; text-align: center; }
-    .note { font-size: 12.5px; color: var(--t3); line-height: 1.55; margin: 12px 0; }
+    .note { font-size: 13px; color: var(--t3); line-height: 1.55; margin: 12px 0; }
     .import-result { margin-top: 12px; padding: 12px; border-radius: 16px; background: color-mix(in srgb, var(--c-income) 14%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--c-income) 30%, transparent); }
     .import-result p { font-size: 13px; line-height: 1.5; color: var(--t2); }
-    .status { font-size: 12.5px; color: var(--t3); line-height: 1.55; margin-top: 12px; }
+    .status { font-size: 13px; color: var(--t3); line-height: 1.55; margin-top: 12px; }
 
     .toast {
-      position: fixed; z-index: 2000; left: 50%; bottom: calc(env(safe-area-inset-bottom, 0px) + 96px); max-width: min(calc(100vw - 32px), 440px);
+      position: fixed; z-index: 2000; left: 50%; bottom: calc(env(safe-area-inset-bottom, 0px) + 96px); width: max-content; max-width: min(calc(100vw - 32px), 440px);
       padding: 11px 18px; border-radius: 999px; font-size: 13.5px; font-weight: 650; color: var(--t1); text-align: center;
       background: var(--g-live-fill); -webkit-backdrop-filter: blur(24px) saturate(1.8); backdrop-filter: blur(24px) saturate(1.8);
       box-shadow: inset 0 1px 0 var(--g-hi), inset 0 0 0 1px var(--g-lo), 0 14px 34px -10px rgba(10, 16, 30, .4);
@@ -673,31 +728,43 @@
       transition: transform .55s var(--pop), opacity .25s var(--ease);
     }
     .toast.show { transform: translate(-50%, 0) scale(1); opacity: 1; }
+    /* 带操作按钮的提示条（如"撤销删除"）：按钮可以点，提示条其余部分仍然点不进去 */
+    .toast.has-action { pointer-events: auto; display: flex; align-items: center; gap: 4px; padding: 6px 8px 6px 18px; }
+    .toast__action { flex: 0 0 auto; min-height: 40px; padding: 0 14px; border-radius: 999px; font-size: 14px; font-weight: 750; color: var(--c-life-text); transition: opacity .2s; }
+    .toast__action:active { opacity: .5; }
+    .toast__action[hidden] { display: none; }
     @media (min-width: 900px) { .toast { bottom: 28px; } }
-    body.sheet-open .toast { bottom: 28px; z-index: 3000; }
+    /* 有弹层打开时挪到顶部：弹层是从底部升起来的，底部的位置正好压在弹层的按钮上 */
+    body.sheet-open .toast { bottom: auto; top: calc(env(safe-area-inset-top, 0px) + 16px); z-index: 3000; transform: translate(-50%, -14px) scale(.92); }
+    body.sheet-open .toast.show { transform: translate(-50%, 0) scale(1); }
 
     /* 数值变化时的轻微弹动 */
     .value-pop { display: inline-block; animation: valuePop .36s var(--ease); }
     @keyframes valuePop { 0% { transform: scale(.98); opacity: .8; } 45% { transform: scale(1.04); opacity: 1; } 100% { transform: scale(1); opacity: 1; } }
-    .rec { animation: rowIn .45s var(--ease) backwards; animation-delay: calc(var(--i, 0) * 30ms); }
+    /* 行滑入只在列表内容真的换了时播（.is-anim 由脚本在换内容时加上、播完摘掉），切页回来不重播 */
+    .rec-list.is-anim .rec { animation: rowIn .45s var(--ease) backwards; animation-delay: calc(var(--i, 0) * 30ms); }
     @keyframes rowIn { from { opacity: 0; transform: translateX(-8px); } to { opacity: 1; transform: none; } }
 
     /* ===== 零散补充 ===== */
     .seg--fill { grid-auto-columns: 1fr; }
     .seg--fill button { height: 36px; font-size: 13px; padding: 0 6px; }
+    .seg--fill button::after { inset: -4px 0; }
     /* 选择器带上 li：优先级要高过 .legend li 的三列网格，否则文字被挤进第一列的 8px 里，一个字一行 */
     .legend li.legend__empty { display: block; color: var(--t3); font-size: 12.5px; line-height: 1.5; }
-    .field__extra { display: flex; justify-content: flex-end; }
+    .field__extra { display: flex; justify-content: flex-end; gap: 18px; }
+    /* 备份弹层里的"自动备份"开关行（只在安装包里出现） */
+    .sheet__body .set--app { margin: 4px -2px 0; }
     .pager { display: flex; }
     .mt { margin-top: 14px; }
     .sheet__body .form { margin: 0 0 14px; }
-    .import-result .btn { margin-top: 10px; min-height: 42px; font-size: 14px; }
-    .btn--compact { width: auto; min-height: 34px; padding: 0 12px; font-size: 13px; flex: 0 0 auto; }
+    .import-result .btn { margin-top: 10px; min-height: 44px; font-size: 14px; }
+    .btn--compact { width: auto; min-height: 40px; padding: 0 12px; font-size: 13px; flex: 0 0 auto; }
     /* 网格默认按内容最小宽度撑开：日期等原生输入框的固有宽度会把两列表单顶出卡片，显式允许收缩 */
     .form { grid-template-columns: minmax(0, 1fr); }
     .row2, .custom-alloc-grid, .topbar { min-width: 0; }
     @media (max-width: 350px) {
-      .topbar .iconbtn { width: 36px; height: 36px; }
+      .topbar .iconbtn { width: 40px; height: 40px; }
+      .topbar .iconbtn::after { content: ""; position: absolute; inset: -2px; }
       .topbar .actions { gap: 3px; }
       .row2 { grid-template-columns: minmax(0, 1fr); }
     }
@@ -708,7 +775,7 @@
       :is(#pageRecords, #recentList) .tile { order: 0; } :is(#pageRecords, #recentList) .rec__main { order: 1; } :is(#pageRecords, #recentList) .rec__meta { order: 2; }
       :is(#pageRecords, #recentList) .rec__amt { order: 3; min-width: 110px; } :is(#pageRecords, #recentList) .rec__actions { order: 4; }
     }
-    .btn--ghost.btn--danger { color: var(--c-expense); }
+    .btn--ghost.btn--danger { color: var(--c-expense-text); }
     .list-row .dot { width: 7px; height: 7px; }
 
     /* ===== 自定义下拉 / 日期 / 时间（脚本见"自定义下拉 / 日期 / 时间"一节） =====
@@ -792,7 +859,7 @@
     /* 下拉列表 */
     .pop__list { position: relative; display: grid; gap: 2px; }
     .pop__opt {
-      position: relative; z-index: 1; display: flex; align-items: center; justify-content: space-between; gap: 18px; height: 42px; padding: 0 12px 0 16px; border-radius: 16px;
+      position: relative; z-index: 1; display: flex; align-items: center; justify-content: space-between; gap: 18px; height: 44px; padding: 0 12px 0 16px; border-radius: 16px;
       font-size: 14.5px; font-weight: 600; color: var(--t2); text-align: left; white-space: nowrap; transition: color .2s var(--ease); touch-action: manipulation;
     }
     .pop__opt.is-over, .pop__opt.is-sel { color: var(--t1); }
@@ -803,6 +870,8 @@
 
     /* 日历（选日期）/ 年月网格（选月份） */
     .pop--cal { width: 316px; max-width: calc(100vw - 20px); padding: 8px 10px 10px; }
+    /* 手机上日历尽量占满宽度：7 列的格子才够大（390 宽的屏幕上约 49 像素一格） */
+    @media (max-width: 480px) { .pop--cal { width: calc(100vw - 24px); } }
     .cal__head { display: flex; align-items: center; margin-bottom: 2px; }
     .cal__nav[disabled] { opacity: .35; pointer-events: none; }
     .cal__flip { transform: rotate(180deg); }
@@ -813,7 +882,7 @@
     .cal__title:active { transform: scale(.96); background: rgba(120, 132, 160, .18); }
     .cal__caret { color: var(--t3); transform: rotate(90deg); }
     .cal__week, .cal__grid { display: grid; grid-template-columns: repeat(7, 1fr); }
-    .cal__week { height: 28px; place-items: center; font-size: 11.5px; font-weight: 650; color: var(--t3); }
+    .cal__week { height: 28px; place-items: center; font-size: 12px; font-weight: 650; color: var(--t3); }
     .cal__grid { position: relative; touch-action: manipulation; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
     .cal__grid--months { grid-template-columns: repeat(3, 1fr); gap: 6px; padding: 6px 0; }
     .cal__grid--years { grid-template-columns: repeat(5, 1fr); }
@@ -829,7 +898,7 @@
     .cal__day.is-disabled, .cal__cell.is-disabled { opacity: .35; pointer-events: none; }
     .cal__foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 8px; padding: 0 2px; }
     .cal__today {
-      height: 36px; padding: 0 14px; border-radius: 999px; font-size: 13.5px; font-weight: 750; color: var(--c-life);
+      height: 40px; padding: 0 14px; border-radius: 999px; font-size: 13.5px; font-weight: 750; color: var(--c-life-text);
       background: color-mix(in srgb, var(--c-life) 16%, transparent); transition: transform .5s var(--pop);
     }
     .cal__today:active { transform: scale(.94); }
@@ -839,13 +908,13 @@
     /* 时间：时 / 分两列滚轮，停在中间的那一格就是选中的值 */
     .pop--time { width: 236px; padding: 12px 12px 10px; }
     .time__wrap { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; height: 184px; border-radius: 18px; overflow: hidden; background: var(--well); box-shadow: inset 0 0 0 1px var(--g-lo); }
-    .time__band { position: absolute; left: 8px; right: 8px; top: 50%; height: 36px; margin-top: -18px; border-radius: 12px; pointer-events: none; }
-    .time__col { position: relative; height: 100%; padding: 74px 0; overflow-y: auto; overscroll-behavior: contain; scroll-snap-type: y mandatory; scrollbar-width: none; }
+    .time__band { position: absolute; left: 8px; right: 8px; top: 50%; height: 40px; margin-top: -20px; border-radius: 12px; pointer-events: none; }
+    .time__col { position: relative; height: 100%; padding: 72px 0; overflow-y: auto; overscroll-behavior: contain; scroll-snap-type: y mandatory; scrollbar-width: none; }
     .time__col::-webkit-scrollbar { display: none; }
-    .time__opt { display: block; width: 100%; height: 36px; scroll-snap-align: center; font-size: 17px; font-weight: 650; color: var(--t3); font-variant-numeric: tabular-nums; transition: color .2s var(--ease); }
+    .time__opt { display: block; width: 100%; height: 40px; scroll-snap-align: center; font-size: 17px; font-weight: 650; color: var(--t3); font-variant-numeric: tabular-nums; transition: color .2s var(--ease); }
     .time__opt.is-on { color: var(--t1); font-weight: 800; }
     .time__sep { position: relative; z-index: 1; padding: 0 2px; font-size: 17px; font-weight: 800; color: var(--t1); pointer-events: none; }
-    .pop--time .btn { min-height: 40px; margin-top: 10px; font-size: 14px; }
+    .pop--time .btn { min-height: 44px; margin-top: 10px; font-size: 14px; }
 
     @media (prefers-reduced-motion: reduce) {
       *, *::before, *::after { animation-duration: .001ms !important; animation-delay: 0ms !important; transition-duration: .001ms !important; transition-delay: 0ms !important; }
@@ -896,7 +965,7 @@
       </header>
 
       <!-- 三个页面：手机上横向排开，左右滑动切换 -->
-      <div class="pages">
+      <div class="pages is-boot">
         <!-- ===== 总览 ===== -->
         <section class="page active" id="pageOverview" data-page="overview">
           <div class="top-grid">
@@ -1027,7 +1096,7 @@
 
               <div id="salaryForm" class="form">
                 <div class="row2">
-                  <div class="field"><label for="incomeName">收入名称 / 来源</label><input type="text" id="incomeName" class="control" placeholder="如：工资、奖金、兼职" autocomplete="off"></div>
+                  <div class="field"><label for="incomeName">收入名称 / 来源</label><input type="text" id="incomeName" class="control" placeholder="如：工资、奖金" autocomplete="off"></div>
                   <div class="field"><label for="salaryDateBtn">入账日期</label><button type="button" class="control pick" id="salaryDateBtn" data-pick="salaryDate" aria-haspopup="dialog"><span class="pick__value"></span><i data-icon="calendar" class="icon icon--sm"></i></button><input type="date" id="salaryDate" class="pick-native" tabindex="-1" aria-hidden="true"></div>
                 </div>
                 <div class="field" id="salaryAmountField">
@@ -1049,6 +1118,7 @@
                   <div class="alloc-sum"><span>合计入账</span><b class="num" id="customAllocSum">¥0.00</b></div>
                 </div>
                 <button class="btn" id="salarySubmitBtn" style="--tint:var(--c-income)" onclick="addOrUpdateSalary()">按当前比例分配入账</button>
+                <div class="field__extra"><button type="button" class="link" id="salaryCancelEdit" hidden onclick="cancelEdit('salary')">取消编辑，改为记新的一笔</button></div>
               </div>
 
               <div id="expenseForm" class="form" hidden>
@@ -1087,8 +1157,8 @@
                   </select>
                 </div>
                 <div class="field"><label for="expenseNote">用途备注</label><input type="text" id="expenseNote" class="control" placeholder="如：超市、午饭" autocomplete="off"></div>
-                <button class="btn" style="--tint:var(--c-expense)" onclick="addExpense()">确认支出扣减</button>
-                <div class="field__extra"><button class="link" onclick="openCategoryManageModal()">管理自定义分类</button></div>
+                <button class="btn" id="expenseSubmitBtn" style="--tint:var(--c-expense)" onclick="addExpense()">确认支出扣减</button>
+                <div class="field__extra"><button type="button" class="link" id="expenseCancelEdit" hidden onclick="cancelEdit('expense')">取消编辑，改为记新的一笔</button><button type="button" class="link" onclick="openCategoryManageModal()">管理自定义分类</button></div>
               </div>
 
               <div id="transferForm" class="form" hidden>
@@ -1120,7 +1190,8 @@
                   <div class="field"><label for="transferDateBtn">转账日期</label><button type="button" class="control pick" id="transferDateBtn" data-pick="transferDate" aria-haspopup="dialog"><span class="pick__value"></span><i data-icon="calendar" class="icon icon--sm"></i></button><input type="date" id="transferDate" class="pick-native" tabindex="-1" aria-hidden="true"></div>
                 </div>
                 <div class="field"><label for="transferNote">备注</label><input type="text" id="transferNote" class="control" placeholder="如：发工资后挪一部分去存储" autocomplete="off"></div>
-                <button class="btn" style="--tint:var(--c-transfer)" onclick="addTransfer()">确认转账</button>
+                <button class="btn" id="transferSubmitBtn" style="--tint:var(--c-transfer)" onclick="addOrUpdateTransfer()">确认转账</button>
+                <div class="field__extra"><button type="button" class="link" id="transferCancelEdit" hidden onclick="cancelEdit('transfer')">取消编辑，改为记新的一笔</button></div>
               </div>
             </article>
 
@@ -1260,6 +1331,11 @@
       <div class="sheet__body">
         <button class="btn" style="--tint:var(--c-life)" onclick="exportBackup()">导出备份文件 (.json)</button>
         <button class="btn btn--ghost" onclick="document.getElementById('backupFileInput').click()">从备份文件恢复</button>
+        <!-- 只在安卓安装包里显示：有改动时每天自动往"下载 / 资产分配"里存一份备份 -->
+        <div class="set set--app" id="autoBackupRow">
+          <div><b>自动备份</b><p id="autoBackupNote">每天有改动时自动存一份到「下载 / 资产分配」，只保留最新的一份</p></div>
+          <button class="switch js-autobackup" role="switch" aria-checked="true" aria-label="自动备份" onclick="toggleAutoBackup()"></button>
+        </div>
       </div>
       <p class="status" id="backupStatusText"></p>
       <div class="import-result" id="importResultBlock" style="display:none;">
@@ -1332,9 +1408,9 @@
     <div class="modal-box">
       <div class="grabber"></div>
       <div class="sheet__head"><h3 id="effectsTitle">显示与外观</h3><button class="iconbtn iconbtn--sm glass press" data-close="effectsModal" aria-label="关闭"><i data-icon="close" class="icon icon--sm"></i></button></div>
-      <div class="set">
-        <div><b>深色外观</b><p>玻璃在暗色下会更通透，颜色更饱和</p></div>
-        <button class="switch js-theme" role="switch" aria-checked="false" aria-label="深色外观" onclick="toggleTheme()"></button>
+      <div class="set set--wide">
+        <div><b>外观</b><p>深色下玻璃更通透、颜色更饱和；跟随系统会随手机的深色模式自动切换</p></div>
+        <div class="seg seg--sm seg--fill js-theme-seg" role="group" aria-label="外观"><span class="seg__pill js-pill"></span><button type="button" data-theme-mode="auto" onclick="setThemeMode('auto')">跟随系统</button><button type="button" data-theme-mode="light" onclick="setThemeMode('light')">浅色</button><button type="button" data-theme-mode="dark" onclick="setThemeMode('dark')">深色</button></div>
       </div>
       <div class="set">
         <div><b>液态折射</b><p id="lensNote">玻璃边缘会弯曲后方内容。关闭后可对比 iPhone 上的磨砂效果。</p></div>
@@ -1363,7 +1439,7 @@
     </div>
   </div>
 
-  <div class="toast" id="appToast" role="status" aria-live="polite"></div>
+  <div class="toast" id="appToast" role="status" aria-live="polite"><span id="appToastText"></span><button type="button" class="toast__action" id="appToastAction" hidden></button></div>
 
 <script>
   const RATIO_STORAGE_KEY = 'salary_ratios_independent_100_v1';
@@ -1459,10 +1535,14 @@
   document.getElementById('expenseDate').value = todayStr();
   document.getElementById('transferDate').value = todayStr();
 
+  // 数据最近一次有改动的时间：自动备份靠它判断"自上次备份以来有没有新东西"
+  const markDataChanged = () => { try { localStorage.setItem('salary_data_changed_at', String(Date.now())); } catch (e) {} };
+
   function saveStorage() {
     localStorage.setItem(RATIO_STORAGE_KEY, JSON.stringify(ratios));
     localStorage.setItem('salary_records', JSON.stringify(salaryRecords));
     localStorage.setItem('expense_records', JSON.stringify(expenseRecords));
+    markDataChanged();
     requestPersistentStorage();
   }
 
@@ -1500,31 +1580,87 @@
   function renderBackupStatus() {
     const statusEl = document.getElementById('backupStatusText');
     if (!statusEl) return;
-    const base = '导入会覆盖当前设备上的全部记录（含分配比例），导入后可在此撤销';
+    const base = '导入会覆盖当前设备上的全部记录（含分配比例和预算），导入后可在此撤销';
     const lastBackup = Date.parse(localStorage.getItem(LAST_BACKUP_KEY) || '');
+    // 安装包里开着自动备份的话，近期有过一次自动备份就算"备份过"，不再催
+    const lastAuto = Number(localStorage.getItem(AUTO_BACKUP_KEY) || 0);
+    const recentAuto = !!appBridge && lastAuto > 0 && Date.now() - lastAuto < BACKUP_REMIND_DAYS * 86400000;
 
     if (isNaN(lastBackup)) {
-      statusEl.textContent = `还没有导出过备份 · ${base}`;
+      statusEl.textContent = recentAuto ? `自动备份：${agoText(lastAuto)} · ${base}` : `还没有导出过备份 · ${base}`;
       statusEl.style.color = '';
       return;
     }
     const days = Math.floor((Date.now() - lastBackup) / 86400000);
-    const overdue = days > BACKUP_REMIND_DAYS;
-    statusEl.textContent = `上次备份：${days <= 0 ? '今天' : `${days} 天前`}${overdue ? '，建议尽快导出一份' : ''} · ${base}`;
+    const overdue = days > BACKUP_REMIND_DAYS && !recentAuto;
+    statusEl.textContent = `上次手动备份：${days <= 0 ? '今天' : `${days} 天前`}${recentAuto ? `（自动备份 ${agoText(lastAuto)}）` : ''}${overdue ? '，建议尽快导出一份' : ''} · ${base}`;
     statusEl.style.color = overdue ? 'var(--expense)' : '';
   }
+  // "今天 14:20" / "3 天前"
+  function agoText(ts) {
+    const d = new Date(ts), diff = Date.now() - ts;
+    if (diff < 86400000 && d.toDateString() === nowDate().toDateString()) return `今天 ${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
+    if (diff < 2 * 86400000) return '昨天';
+    return `${Math.floor(diff / 86400000)} 天前`;
+  }
 
-  function exportBackup() {
-    const payload = {
+  /* ---------- 自动备份（安装包）：有改动的话每天往"下载 / 资产分配"里存一份，固定文件名、覆盖上一次的 ---------- */
+  const AUTO_BACKUP_KEY = 'salary_auto_backup_at';
+  const AUTO_BACKUP_FILE = '账本自动备份-最新.json';
+  const AUTO_BACKUP_INTERVAL = 24 * 3600 * 1000;
+  // 备份文件的内容。budget 是月度预算（以前不在备份里，换设备会丢）
+  function backupPayload() {
+    return {
       app: 'salary-book',
-      version: 2,
+      version: 3,
       exportedAt: new Date().toISOString(),
       ratios,
       salaryRecords,
       expenseRecords,
       transferRecords,
-      customCategories
+      customCategories,
+      budget: getBudget()
     };
+  }
+  const autoBackupOn = () => store.get('autoBackup', '1') === '1';
+  function autoBackupDue() {
+    if (!appBridge || typeof appBridge.saveAutoBackup !== 'function' || !autoBackupOn()) return false;
+    if (!salaryRecords.length && !expenseRecords.length && !transferRecords.length) return false;   // 还没有数据
+    const last = Number(localStorage.getItem(AUTO_BACKUP_KEY) || 0);
+    if (last > 0 && Date.now() - last < AUTO_BACKUP_INTERVAL) return false;            // 一天最多一次
+    const changed = Number(localStorage.getItem('salary_data_changed_at') || 0);
+    return last === 0 || changed > last;                                               // 从没备份过，或者备份之后有过改动
+  }
+  // 静默进行：成功不打扰，失败也不弹（下次打开应用会再试）
+  function runAutoBackup() {
+    if (!autoBackupDue()) return;
+    const where = appBridge.saveAutoBackup(AUTO_BACKUP_FILE, 'application/json;charset=utf-8', toBase64(JSON.stringify(backupPayload())));
+    if (!where) return;
+    localStorage.setItem(AUTO_BACKUP_KEY, String(Date.now()));
+    syncAutoBackupUI();
+  }
+  function toggleAutoBackup() {
+    const on = !autoBackupOn();
+    store.set('autoBackup', on ? '1' : '0');
+    syncAutoBackupUI();
+    renderBackupStatus();
+    showToast(on ? '自动备份已开启' : '自动备份已关闭');
+    if (on) runAutoBackup();
+  }
+  function syncAutoBackupUI() {
+    $$('.js-autobackup').forEach(b => b.setAttribute('aria-checked', String(autoBackupOn())));
+    const note = document.getElementById('autoBackupNote');
+    if (!note) return;
+    const last = Number(localStorage.getItem(AUTO_BACKUP_KEY) || 0);
+    note.textContent = last > 0
+      ? `上次自动备份：${agoText(last)}。每天有改动时自动存一份到「下载 / 资产分配」，只保留最新的一份`
+      : '每天有改动时自动存一份到「下载 / 资产分配」，只保留最新的一份';
+  }
+  // 回到前台时也看一眼（应用常驻后台，可能几天都没重新打开过）
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && appBridge) setTimeout(runAutoBackup, 3000); });
+
+  function exportBackup() {
+    const payload = backupPayload();
     const savedTo = saveFile(`账本备份-${todayStr()}.json`, 'application/json;charset=utf-8', JSON.stringify(payload, null, 2));
     localStorage.setItem(LAST_BACKUP_KEY, new Date().toISOString());
     renderBackupStatus();
@@ -1536,6 +1672,13 @@
   /* ---------- 保存文件：浏览器里走下载；安卓安装包里交给原生存到"下载"文件夹 ---------- */
   // 安卓 WebView 不处理 blob: 链接的下载（点了没反应），所以安装包里把内容直接交给原生的 SalaryApp.saveFile。
   // 返回 false 表示交给了浏览器；字符串是安装包里保存到的位置；null 是安装包里保存失败
+  // 文本转 base64：中文要先按 UTF-8 编码成字节再转，不能直接用 btoa；分段拼，免得备份很大时参数太多
+  function toBase64(text) {
+    const bytes = new TextEncoder().encode(text);
+    let binary = '';
+    for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+    return btoa(binary);
+  }
   function saveFile(name, mime, text) {
     const bridge = appBridge;
     if (!bridge) {
@@ -1549,11 +1692,7 @@
       URL.revokeObjectURL(url);
       return false;
     }
-    // 文本转 base64：中文要先按 UTF-8 编码成字节再转，不能直接用 btoa；分段拼，免得备份很大时参数太多
-    const bytes = new TextEncoder().encode(text);
-    let binary = '';
-    for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
-    const where = bridge.saveFile(name, mime, btoa(binary));
+    const where = bridge.saveFile(name, mime, toBase64(text));
     return typeof where === 'string' && where ? where.replace(/^Download\//, '下载/') : null;
   }
 
@@ -1571,32 +1710,48 @@
         return;
       }
 
-      if (!data || data.app !== 'salary-book' || !Array.isArray(data.salaryRecords) || !Array.isArray(data.expenseRecords)) {
+      if (!data || data.app !== 'salary-book') {
         showToast('这不是本应用的备份文件，无法导入', 2800);
         return;
       }
 
+      // 逐条检查：认不出来的记录跳过，确认框里说明跳过了多少
+      const clean = sanitizeBackup(data);
+      const skipped = clean.skipped.salary + clean.skipped.expense + clean.skipped.transfer;
+      if (!clean.salaryRecords.length && !clean.expenseRecords.length && !clean.transferRecords.length) {
+        showToast(skipped ? '备份文件里的记录都无法识别，没有导入' : '备份文件里没有记录，没有导入', 3000);
+        return;
+      }
+
       const ok = await customConfirm(
-        `确定导入吗？将覆盖当前全部数据：收入 ${data.salaryRecords.length} 笔，支出 ${data.expenseRecords.length} 笔，转账 ${(data.transferRecords || []).length} 笔`,
+        `确定导入吗？将覆盖当前全部数据：收入 ${clean.salaryRecords.length} 笔，支出 ${clean.expenseRecords.length} 笔，转账 ${clean.transferRecords.length} 笔`
+        + (skipped ? `。另有 ${skipped} 条无法识别的记录不会导入` : '')
+        + (clean.hasBudget ? (clean.budget ? `。月度预算 ${formatMoney(clean.budget)}` : '。不带月度预算') : ''),
         { title: '从备份恢复', confirmText: '导入' }
       );
       if (!ok) return;
 
       // 覆盖前留一份当前数据，导入后可一键撤销
-      preImportSnapshot = { ratios, salaryRecords, expenseRecords, transferRecords, customCategories };
+      preImportSnapshot = { ratios, salaryRecords, expenseRecords, transferRecords, customCategories, hasBudget: true, budget: getBudget() };
 
-      ratios = (data.ratios && typeof data.ratios === 'object') ? data.ratios : { ...defaultRatios };
+      ratios = clean.ratios || { ...defaultRatios };
       tempEditRatios = { ...ratios };
-      salaryRecords = data.salaryRecords;
-      expenseRecords = data.expenseRecords;
-      transferRecords = Array.isArray(data.transferRecords) ? data.transferRecords : [];
+      salaryRecords = clean.salaryRecords;
+      expenseRecords = clean.expenseRecords;
+      transferRecords = clean.transferRecords;
       saveTransferStorage();
-      if (Array.isArray(data.customCategories)) {
-        customCategories = data.customCategories.filter(c => typeof c === 'string');
+      if (clean.hasCategories) {
+        customCategories = clean.customCategories;
         localStorage.setItem(CUSTOM_CATEGORY_KEY, JSON.stringify(customCategories));
+      }
+      // 备份里有预算这一项才动预算（旧版本的备份没有这一项，不动现在的）
+      if (clean.hasBudget) {
+        if (clean.budget) localStorage.setItem('monthly_budget', String(clean.budget));
+        else localStorage.removeItem('monthly_budget');
       }
       editingSalaryId = null;
       editingExpenseId = null;
+      editingTransferId = null;
 
       refreshCategoryOptions();
       saveStorage();
@@ -1604,20 +1759,89 @@
       resetFiltersToAll();
       render();
       // 弹窗保持打开，显示导入结果并提供"撤销"
-      renderImportResult(data);
+      renderImportResult(clean);
       showToast('备份已恢复');
     };
     reader.readAsText(file);
     evt.target.value = '';
   }
 
-  function renderImportResult(data) {
+  function renderImportResult(clean) {
     const block = document.getElementById('importResultBlock');
     const text = document.getElementById('importResultText');
     if (!block || !text) return;
-    const count = list => (Array.isArray(list) ? list.length : 0);
-    text.textContent = `已恢复：收入 ${count(data.salaryRecords)} 笔，支出 ${count(data.expenseRecords)} 笔，转账 ${count(data.transferRecords)} 笔`;
+    const skipped = clean.skipped.salary + clean.skipped.expense + clean.skipped.transfer;
+    text.textContent = `已恢复：收入 ${clean.salaryRecords.length} 笔，支出 ${clean.expenseRecords.length} 笔，转账 ${clean.transferRecords.length} 笔`
+      + (clean.hasBudget && clean.budget ? `，月度预算 ${formatMoney(clean.budget)}` : '')
+      + (skipped ? `。跳过了 ${skipped} 条无法识别的记录` : '');
     block.style.display = 'block';
+  }
+
+  /* ---------- 导入前逐条检查：坏记录跳过，不让一条脏数据把整个账本弄乱 ---------- */
+  const isDateStr = v => /^\d{4}-\d{2}-\d{2}$/.test(v || '') && !isNaN(new Date(`${v}T00:00:00`).getTime());
+  const numOf = v => { const n = Number(v); return Number.isFinite(n) ? n : null; };
+  const clip = (v, max) => (typeof v === 'string' ? v.slice(0, max) : '');
+  // 返回可以放心写进本地存储的数据；skipped 是每一类里被跳过的条数
+  function sanitizeBackup(data) {
+    const skipped = { salary: 0, expense: 0, transfer: 0 };
+    const usedIds = new Set();
+    // id 要是数字而且不重复（页面里的编辑 / 删除按钮靠它找记录）；不对就重新生成一个
+    const takeId = r => {
+      let id = numOf(r.id);
+      if (id === null || usedIds.has(id)) { do { id = genId(); } while (usedIds.has(id)); }
+      usedIds.add(id);
+      return id;
+    };
+    const rows = key => (Array.isArray(data[key]) ? data[key] : []).filter(r => r && typeof r === 'object');
+
+    // 分配比例：四项都是 0–100 的数字、加起来是 100 才算数；否则保留现在的
+    let ratios = null;
+    if (data.ratios && typeof data.ratios === 'object') {
+      const vals = orderKeys.map(k => numOf(data.ratios[k]));
+      if (vals.every(v => v !== null && v >= 0 && v <= 100) && Math.abs(vals.reduce((s, v) => s + v, 0) - 100) < 0.05) {
+        ratios = {}; orderKeys.forEach(k => { ratios[k] = numOf(data.ratios[k]); });
+      }
+    }
+    const splitOf = total => ({ life: total * 0.4, save: total * 0.3, fund: total * 0.2, invest: total * 0.1 });
+
+    const salaries = [], expenses = [], transfers = [];
+    rows('salaryRecords').forEach(r => {
+      const total = numOf(r.total);
+      if (!isDateStr(r.date) || total === null || total <= 0) { skipped.salary++; return; }
+      // 四个账户的金额：缺了或对不上合计的，按合计重新拆一遍（记录里自己存着当时的分配比例就用它）
+      const parts = { life: numOf(r.life), save: numOf(r.save), fund: numOf(r.fund), invest: numOf(r.invest) };
+      const okParts = orderKeys.every(k => parts[k] !== null && parts[k] >= 0)
+        && Math.abs(orderKeys.reduce((s, k) => s + parts[k], 0) - total) < 0.01;
+      const snap = r.ratioSnapshot && typeof r.ratioSnapshot === 'object' ? r.ratioSnapshot : null;
+      const out = { id: takeId(r), type: 'salary', date: r.date, month: r.date.slice(0, 7), incomeName: clip(r.incomeName, 40) || '收入', total, createdAt: clip(r.createdAt, 40) || '' };
+      if (okParts) Object.assign(out, parts);
+      else if (snap && orderKeys.every(k => { const p = numOf(snap[k]); return p !== null && p >= 0 && p <= 100; }) && Math.abs(orderKeys.reduce((s, k) => s + numOf(snap[k]), 0) - 100) < 0.05) {
+        orderKeys.forEach(k => { out[k] = Math.round(total * numOf(snap[k]) / 100 * 100) / 100; });
+      } else Object.assign(out, splitOf(total));
+      if (snap) out.ratioSnapshot = { ...snap };
+      out.customAlloc = !!r.customAlloc;
+      salaries.push(out);
+    });
+    rows('expenseRecords').forEach(r => {
+      const amount = numOf(r.amount);
+      if (!isDateStr(r.date) || amount === null || amount <= 0) { skipped.expense++; return; }
+      expenses.push({ id: takeId(r), type: 'expense', date: r.date, month: r.date.slice(0, 7), account: orderKeys.includes(r.account) ? r.account : 'life', amount, category: clip(r.category, 20), createdAt: clip(r.createdAt, 40) || '', note: clip(r.note, 100) || '无备注' });
+    });
+    rows('transferRecords').forEach(r => {
+      const amount = numOf(r.amount);
+      if (!isDateStr(r.date) || amount === null || amount <= 0 || !orderKeys.includes(r.from) || !orderKeys.includes(r.to) || r.from === r.to) { skipped.transfer++; return; }
+      transfers.push({ id: takeId(r), type: 'transfer', date: r.date, month: r.date.slice(0, 7), from: r.from, to: r.to, amount, note: clip(r.note, 100) || '无备注', createdAt: clip(r.createdAt, 40) || '' });
+    });
+
+    // 自定义分类：只要字符串，去掉和内置分类重名的、重复的
+    const hasCategories = Array.isArray(data.customCategories);
+    const customCategories = hasCategories
+      ? [...new Set(data.customCategories.filter(c => typeof c === 'string').map(c => c.trim().slice(0, 10)).filter(c => c && !baseCategories.includes(c)))].slice(0, 50)
+      : [];
+    const hasBudget = Object.prototype.hasOwnProperty.call(data, 'budget');
+    const budgetNum = numOf(data.budget);
+    const budget = budgetNum !== null && budgetNum > 0 ? budgetNum : null;
+    return { ratios, salaryRecords: salaries, expenseRecords: expenses, transferRecords: transfers, hasCategories, customCategories, hasBudget, budget, skipped };
   }
 
   // 撤销刚完成的导入，回到导入前的数据
@@ -1630,6 +1854,10 @@
     expenseRecords = snapshot.expenseRecords;
     transferRecords = snapshot.transferRecords;
     customCategories = snapshot.customCategories;
+    if (snapshot.hasBudget) {
+      if (snapshot.budget) localStorage.setItem('monthly_budget', String(snapshot.budget));
+      else localStorage.removeItem('monthly_budget');
+    }
     preImportSnapshot = null;
 
     saveTransferStorage();
@@ -1812,20 +2040,20 @@
     sumDisplay.innerText = `${sum}%`;
 
     if (sum === 100) {
-      sumDisplay.style.color = '#10b981';
+      sumDisplay.style.color = 'var(--c-income-text)';
       sumTip.innerText = '✓ 比例恰好为 100%，可以保存并重算金额';
-      sumTip.style.color = '#10b981';
+      sumTip.style.color = 'var(--c-income-text)';
       saveBtn.disabled = false;
       saveBtn.style.opacity = '1';
       saveBtn.style.pointerEvents = 'auto';
     } else {
-      sumDisplay.style.color = '#ef4444';
+      sumDisplay.style.color = 'var(--c-expense-text)';
       if (sum > 100) {
         sumTip.innerText = `⚠️ 多出 ${sum - 100}%，请调小某些项凑齐 100%`;
       } else {
         sumTip.innerText = `⚠️ 还差 ${100 - sum}%，请调大某些项凑齐 100%`;
       }
-      sumTip.style.color = '#ef4444';
+      sumTip.style.color = 'var(--c-expense-text)';
       saveBtn.disabled = true;
       saveBtn.style.opacity = '0.4';
       saveBtn.style.pointerEvents = 'none';
@@ -1882,22 +2110,36 @@
     const wasOverview = isPageActive('overview');
     const changed = !target.classList.contains('active');
 
-    $$('.page').forEach(el => el.classList.toggle('active', el === target));
+    $$('.page').forEach(el => {
+      el.classList.toggle('active', el === target);
+      if (el !== target) el.classList.remove('is-enter');           // 下次切进来时重新播一遍"滑到位"
+    });
     $$('[data-nav]').forEach(el => el.classList.toggle('active', el.dataset.nav === page));
     $$('.title-page').forEach(el => { el.textContent = PAGE_TITLE[page] || '资产分配'; });
 
     // 刚显示出来的页面，里面的胶囊这时才量得到尺寸
     syncPills();
-    if (opts.fromSwipe) finishEnter(target);
-    else if (changed && !opts.initial) replayEnter(target);
+    // 入场（动画定义在样式表"页面与入场动效"里）：
+    // 第一次打开卡片依次"升起"（.is-boot，之后由这里和启动代码摘掉）；点标签切换只让整页轻轻滑到位（.is-enter），
+    // 不再把升起和行滑入重播一遍——每点一次都像重新加载、卡片一张张浮出来，是切换"发卡、晃眼"的主因。
+    // 从旁边滑进来的页面已经在眼前"进来"过了，直接停在终点
+    if (changed && !opts.initial) {
+      pagesEl.classList.remove('is-boot');
+      if (opts.fromSwipe) finishEnter(target);
+      else target.classList.add('is-enter');
+    }
 
     try { localStorage.setItem('salary_app_active_page', page); } catch (e) {}
 
-    // 宽屏上总览收起期间画布宽度为 0，切回来时重画图表；本来就在总览时不必重画
-    if (page === 'overview' && !wasOverview && !opts.initial) {
-      setTimeout(() => renderCharts(), 30);
+    // 回到总览：它不在前台时数据可能改过，画布的尺寸也可能变了（宽屏下收起时量不到宽度）。
+    // 都没变就不重画——画布上的内容还在，直接沿用。要重画也不带"画出来"的动画（原来每次回到总览都会
+    // 先闪一下旧图、再花半秒重绘一遍），并且放到下一帧：先让页面本身出来，图表紧接着补上，不挡切换的第一帧
+    if (page === 'overview' && !wasOverview && !opts.initial && (chartsDirty || !chartsFit())) {
+      requestAnimationFrame(() => { if (isPageActive('overview')) renderCharts(false); });
     }
-    window.scrollTo({ top: 0, behavior: opts.instant || reducedMotion() ? 'auto' : 'smooth' });
+
+    // 换了页面：直接落到顶部（内容整个换掉了，再让它慢慢滚上去只会显得拖沓）；点的本来就是当前页：平滑滚回顶部
+    window.scrollTo({ top: 0, behavior: changed || opts.instant || reducedMotion() ? 'auto' : 'smooth' });
     syncTopbar();
   }
 
@@ -1992,6 +2234,45 @@
 
   function saveTransferStorage() {
     localStorage.setItem('transfer_records', JSON.stringify(transferRecords));
+    markDataChanged();
+  }
+  let editingTransferId = null;
+  // "编辑到一半"的界面：提交按钮改成"保存修改"，下面露出"取消编辑"
+  function setEditUI(type, on) {
+    const cancel = { salary: 'salaryCancelEdit', expense: 'expenseCancelEdit', transfer: 'transferCancelEdit' };
+    if (document.getElementById(cancel[type])) document.getElementById(cancel[type]).hidden = !on;
+    const submit = { salary: 'salarySubmitBtn', expense: 'expenseSubmitBtn', transfer: 'transferSubmitBtn' };
+    const normal = { salary: allocMode === 'custom' ? '按指定金额入账' : '按当前比例分配入账', expense: '确认支出扣减', transfer: '确认转账' };
+    if (document.getElementById(submit[type])) document.getElementById(submit[type]).textContent = on ? '保存修改' : normal[type];
+  }
+  // 编辑到一半不编辑了：清空表单，回到"新建一笔"
+  function cancelEdit(type) {
+    if (type === 'salary') {
+      editingSalaryId = null;
+      document.getElementById('incomeName').value = '';
+      document.getElementById('salaryAmount').value = '';
+      orderKeys.forEach(k => { document.getElementById(allocInputKeys[k]).value = ''; });
+      document.getElementById('salaryDate').value = todayStr();
+      if (allocMode === 'custom') updateCustomAllocSum();
+    } else if (type === 'expense') {
+      editingExpenseId = null;
+      document.getElementById('expenseAmount').value = '';
+      document.getElementById('expenseNote').value = '';
+      document.getElementById('expenseCategory').value = '';
+      document.getElementById('expenseDate').value = todayStr();
+      updateAccountBalanceHint();
+    } else {
+      resetTransferForm();
+    }
+    setEditUI(type, false);
+    renderAllocPreview();
+  }
+  function resetTransferForm() {
+    editingTransferId = null;
+    document.getElementById('transferAmount').value = '';
+    document.getElementById('transferNote').value = '';
+    document.getElementById('transferDate').value = todayStr();
+    setEditUI('transfer', false);
   }
 
   function updateTransferBalanceHint() {
@@ -2017,7 +2298,7 @@
     updateTransferBalanceHint();
   }
 
-  async function addTransfer() {
+  async function addOrUpdateTransfer() {
     const date = document.getElementById('transferDate').value;
     const from = document.getElementById('transferFrom').value;
     const to = document.getElementById('transferTo').value;
@@ -2040,26 +2321,57 @@
     }
 
     const month = date.slice(0, 7);
-    transferRecords.unshift({
-      id: genId(),
-      type: 'transfer',
-      date,
-      month,
-      from,
-      to,
-      amount,
-      note: note || '无备注',
-      createdAt: new Date().toISOString()
-    });
+    const isEditing = !!editingTransferId;
+    if (isEditing) {
+      const idx = transferRecords.findIndex(r => r.id === editingTransferId);
+      if (idx === -1) return;
+      transferRecords[idx] = {
+        ...transferRecords[idx],
+        date,
+        month,
+        from,
+        to,
+        amount,
+        note: note || '无备注',
+        createdAt: transferRecords[idx].createdAt || new Date().toISOString()
+      };
+    } else {
+      transferRecords.unshift({
+        id: genId(),
+        type: 'transfer',
+        date,
+        month,
+        from,
+        to,
+        amount,
+        note: note || '无备注',
+        createdAt: new Date().toISOString()
+      });
+    }
 
     saveTransferStorage();
-    document.getElementById('transferAmount').value = '';
-    document.getElementById('transferNote').value = '';
-    document.getElementById('transferDate').value = todayStr();
+    resetTransferForm();
     resetFiltersToAll();
     render();
     updateTransferBalanceHint();
-    showToast('转账成功');
+    showToast(isEditing ? '转账记录已更新' : '转账成功');
+  }
+
+  function editTransfer(id) {
+    const r = transferRecords.find(item => item.id === id);
+    if (!r) return;
+    switchPage('entry');
+    switchForm('transfer');
+    document.getElementById('transferFrom').value = r.from || 'life';
+    document.getElementById('transferTo').value = r.to || 'save';
+    document.getElementById('transferAmount').value = r.amount;
+    document.getElementById('transferDate').value = r.date || todayStr();
+    document.getElementById('transferNote').value = r.note === '无备注' ? '' : (r.note || '');
+    editingTransferId = id;
+    setEditUI('transfer', true);
+    updateTransferBalanceHint();
+    renderAllocPreview();
+    window.scrollTo({ top: 0, behavior: 'smooth' });
   }
 
   /* ===== 月度预算 ===== */
@@ -2090,6 +2402,7 @@
         return;
       }
       localStorage.setItem('monthly_budget', String(val));
+      markDataChanged();
       showToast('预算已保存');
     }
     closeBudgetModal();
@@ -2206,7 +2519,7 @@
     document.getElementById('salaryAmountField').style.display = isCustom ? 'none' : 'block';
     document.getElementById('allocRatioHint').style.display = isCustom ? 'none' : 'block';
     document.getElementById('customAllocWrap').style.display = isCustom ? 'block' : 'none';
-    document.getElementById('salarySubmitBtn').textContent = isCustom ? '按指定金额入账' : '按当前比例分配入账';
+    setEditUI('salary', !!editingSalaryId);
 
     // 切到手动模式且四项为空时，按当前配比预填一次，方便直接微调
     if (isCustom && orderKeys.every(k => !document.getElementById(allocInputKeys[k]).value)) {
@@ -2303,6 +2616,7 @@
     orderKeys.forEach(k => { document.getElementById(allocInputKeys[k]).value = ''; });
     document.getElementById('salaryDate').value = todayStr();
     if (allocMode === 'custom') updateCustomAllocSum();
+    setEditUI('salary', false);
     resetFiltersToAll();
     render();
     showToast(isEditing ? '收入记录已更新' : '收入已成功入账');
@@ -2389,6 +2703,7 @@
     document.getElementById('expenseCategory').value = '';
     // 日期回到今天：补录或编辑完一笔旧账后，下一笔不能再默认沿用那个旧日期
     document.getElementById('expenseDate').value = todayStr();
+    setEditUI('expense', false);
     resetFiltersToAll();
     render();
     showToast(isEditing ? '支出记录已更新' : '支出记录已添加');
@@ -2410,22 +2725,38 @@
     return `${e.date} 支出 ${formatMoney(e.amount || 0)}`;
   }
 
-  // 删除统一走玻璃样式的确认弹层（替代原生 confirm），确认后再真正删除
+  const TYPE_LABEL = { salary: '收入', transfer: '转账', expense: '支出' };
+  const commitRecords = type => { if (type === 'transfer') saveTransferStorage(); else saveStorage(); };
+  // 刚删掉的那一条（连同它原来的位置）：提示条消失之前可以撤销
+  let lastDeleted = null;
+  // 删除统一走玻璃样式的确认弹层（替代原生 confirm），确认后删除；删完的几秒内提示条上有"撤销"
   async function triggerDelete(id, type) {
     const ok = await customConfirm(`确定删除【${describeRecord(id, type)}】吗？删除后余额将重新计算。`, { title: '确认删除', confirmText: '删除', danger: true });
     if (!ok) return;
 
-    if (type === 'salary') {
-      salaryRecords = salaryRecords.filter(r => r.id !== id);
-    } else if (type === 'transfer') {
-      transferRecords = transferRecords.filter(r => r.id !== id);
-      saveTransferStorage();
-    } else {
-      expenseRecords = expenseRecords.filter(r => r.id !== id);
-    }
-    saveStorage();
+    const list = type === 'salary' ? salaryRecords : type === 'transfer' ? transferRecords : expenseRecords;
+    const index = list.findIndex(r => r.id === id);
+    if (index === -1) return;
+    lastDeleted = { type, index, record: list[index] };
+    if (type === 'salary') salaryRecords = salaryRecords.filter(r => r.id !== id);
+    else if (type === 'transfer') transferRecords = transferRecords.filter(r => r.id !== id);
+    else expenseRecords = expenseRecords.filter(r => r.id !== id);
+    commitRecords(type);
     render();
-    showToast(type === 'salary' ? '收入记录已删除' : type === 'transfer' ? '转账记录已删除' : '支出记录已删除');
+    showToast(`${TYPE_LABEL[type]}记录已删除`, 6000, { label: '撤销', fn: undoDelete });
+  }
+  // 把刚删的那一条放回原来的位置
+  function undoDelete() {
+    const d = lastDeleted;
+    if (!d) return;
+    lastDeleted = null;
+    const at = (list, i) => Math.min(i, list.length);
+    if (d.type === 'salary') salaryRecords.splice(at(salaryRecords, d.index), 0, d.record);
+    else if (d.type === 'transfer') transferRecords.splice(at(transferRecords, d.index), 0, d.record);
+    else expenseRecords.splice(at(expenseRecords, d.index), 0, d.record);
+    commitRecords(d.type);
+    render();
+    showToast(`${TYPE_LABEL[d.type]}记录已恢复`);
   }
 
   function editSalary(id) {
@@ -2440,6 +2771,7 @@
     orderKeys.forEach(k => { document.getElementById(allocInputKeys[k]).value = r[k] != null ? r[k] : ''; });
     if (r.customAlloc) updateCustomAllocSum();
     editingSalaryId = id;
+    setEditUI('salary', true);
     renderAllocPreview();
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }
@@ -2463,6 +2795,7 @@
     document.getElementById('expenseCategory').value = r.category || '';
     document.getElementById('expenseNote').value = r.note === '无备注' ? '' : (r.note || '');
     editingExpenseId = id;
+    setEditUI('expense', true);
     updateAccountBalanceHint();
     renderAllocPreview();
     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -2767,16 +3100,31 @@
     renderTrendChart(false);
   }
 
-  function showToast(message, duration = 1800) {
+  // action 可选：{ label: '撤销', fn } —— 提示条里带一个按钮（如删除后可以撤销）。点按钮或到时间都会收起
+  let toastAction = null;
+  function showToast(message, duration = 1800, action = null) {
     const toast = document.getElementById('appToast');
     if (!toast) return;
-    toast.textContent = message;
+    hideToast();
+    toastAction = action || null;
+    document.getElementById('appToastText').textContent = message;
+    const btn = document.getElementById('appToastAction');
+    btn.textContent = action ? action.label : '';
+    btn.hidden = !action;
+    toast.classList.toggle('has-action', !!action);
     toast.classList.add('show');
-    if (toastTimer) clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => {
-      toast.classList.remove('show');
-    }, duration);
+    toastTimer = setTimeout(hideToast, duration);
   }
+  function hideToast() {
+    if (toastTimer) { clearTimeout(toastTimer); toastTimer = null; }
+    toastAction = null;
+    document.getElementById('appToast')?.classList.remove('show');
+  }
+  document.getElementById('appToastAction').addEventListener('click', () => {
+    const fn = toastAction && toastAction.fn;
+    hideToast();
+    if (fn) fn();
+  });
 
   function animateValueElements() {
     // 余额变化时数字轻轻弹一下；reduced-motion 下样式表已把动画时长压到 0
@@ -2954,6 +3302,7 @@
     const cssWidth = Math.max(rect.width || 145, 100);
     const cssHeight = Math.max(rect.height || 145, 100);
     const dpr = window.devicePixelRatio || 1;
+    canvas._box = boxOf(canvas, cssWidth, cssHeight);
 
     canvas.width = Math.floor(cssWidth * dpr);
     canvas.height = Math.floor(cssHeight * dpr);
@@ -3503,6 +3852,7 @@
     const data = getTrendSeries(events);
     const isExpenseMode = breakdownMode === 'expense';
     const typeColor = cssColor(isExpenseMode ? '--c-expense' : '--c-income');
+    const typeInk = cssColor(isExpenseMode ? '--c-expense-text' : '--c-income-text');   // 气泡里的金额：文字用深一档的颜色
     const values = data.map(item => item[isExpenseMode ? 'expense' : 'income'] || 0);
     const showType = values.some(v => Math.abs(v) > 0.000001);
     // 支出 / 收入由统一切换器决定：折线图一次只画其中一条。净资产是累计值、量级大得多，
@@ -3543,6 +3893,7 @@
     const cssWidth = Math.max(Math.round(box.width), 240);
     const cssHeight = Math.max(Math.round(box.height), 200);
     const dpr = Math.min(2.5, window.devicePixelRatio || 1);
+    canvas._box = boxOf(canvas, cssWidth, cssHeight);
 
     canvas.style.display = 'block';
     emptyEl.style.display = 'none';
@@ -3563,7 +3914,7 @@
     const netValues = data.map(item => item.net || 0);
     const netScale = showNet ? niceScale(Math.min(...netValues), Math.max(...netValues)) : null;
 
-    ctx.font = `10.5px ${FONT}`;
+    ctx.font = `11.5px ${FONT}`;
     const typeLabels = axisLabels(typeScale);
     const netLabels = netScale ? axisLabels(netScale) : [];
     const widest = labels => Math.max(0, ...labels.map(label => ctx.measureText(label).width));
@@ -3586,7 +3937,7 @@
     const lastPast = todayIndex >= 0 ? todayIndex : n - 1;
 
     // 横轴标签：月视图隔几天标一个；年视图挤不下 12 个月时只标双数月；周视图全标
-    ctx.font = `10.5px ${FONT}`;
+    ctx.font = `11.5px ${FONT}`;
     const xLabelEvery = trendViewMode === 'month' ? (cssWidth < 330 ? 6 : cssWidth < 390 ? 5 : cssWidth < 460 ? 4 : 3) : 1;
     const yearEvenOnly = trendViewMode === 'year' && xStep < ctx.measureText('12月').width + 6;
     const showXLabel = index => {
@@ -3602,7 +3953,7 @@
     trendChartHitData = { data, count: n, padLeft, chartWidth };
     bindTrendChartInteraction();
 
-    const text = (str, x, y, color, align = 'center', font = `10.5px ${FONT}`) => {
+    const text = (str, x, y, color, align = 'center', font = `11.5px ${FONT}`) => {
       ctx.font = font; ctx.fillStyle = color; ctx.textAlign = align; ctx.fillText(str, x, y);
     };
     const roundRect = (x, y, w, h, r) => {
@@ -3656,8 +4007,8 @@
       const item = data[index];
       if (!item) return;
       const lines = [
-        { str: item.title, font: `10.5px ${FONT}`, color: tickColor },
-        { str: `${isExpenseMode ? '支出' : '收入'} ${formatCompactMoney(Math.abs(values[index]))}`, font: `600 12px ${FONT}`, color: typeColor },
+        { str: item.title, font: `11.5px ${FONT}`, color: tickColor },
+        { str: `${isExpenseMode ? '支出' : '收入'} ${formatCompactMoney(Math.abs(values[index]))}`, font: `600 12px ${FONT}`, color: typeInk },
       ];
       if (showNet) lines.push({ str: `净资产 ${formatCompactMoney(item.net)}`, font: `600 12px ${FONT}`, color: inkColor });
       const w = Math.ceil(Math.max(...lines.map(line => { ctx.font = line.font; return ctx.measureText(line.str).width; }))) + 22;
@@ -3701,7 +4052,7 @@
         if (!shown.has(index)) return;
         const isToday = index === todayIndex;
         const label = isToday && trendViewMode === 'month' ? '今天' : item.label;
-        const font = `${isToday ? '600 ' : ''}10.5px ${FONT}`;
+        const font = `${isToday ? '600 ' : ''}11.5px ${FONT}`;
         ctx.font = font;
         const half = ctx.measureText(label).width / 2;
         labels.push({ label, font, color: isToday ? inkColor : tickColor, cx: clamp(getX(index), padLeft + half, padLeft + chartWidth - half), half, today: isToday });
@@ -3729,7 +4080,7 @@
 
       // 最高点：小圆点 + 金额，一眼看到这个范围里最大的一天 / 一个月在哪
       if (showType && maxIndex >= 0 && maxIndex !== hover && maxIndex !== selectedIndex) {
-        const label = statMoney(values[maxIndex]), font = `600 10.5px ${FONT}`;
+        const label = statMoney(values[maxIndex]), font = `600 11.5px ${FONT}`;
         ctx.font = font;
         const half = ctx.measureText(label).width / 2;
         dot(typePoints[maxIndex].x, typePoints[maxIndex].y, 3.4, typeColor);
@@ -3886,10 +4237,24 @@
     animateValueElements();
   }
 
+  // 画布此刻的尺寸标记（和上次画的比较，见 chartsFit）
+  const boxOf = (canvas, w, h) => `${w}x${h}@${window.devicePixelRatio || 1}`;
+  // 两块画布现在的尺寸和上次画的是不是一样（页面收起再展开、滚动条出现或消失都会让宽度变一点）。
+  // 一样就不用重画：canvas 收起时内容不会丢
+  function chartsFit() {
+    const trend = document.getElementById('trendChart'), donut = document.getElementById('breakdownChart');
+    if (!trend || !donut || !trend._box || !donut._box) return false;
+    const b = trend.parentElement.getBoundingClientRect();
+    const r = donut.getBoundingClientRect();
+    return trend._box === boxOf(trend, Math.max(Math.round(b.width), 240), Math.max(Math.round(b.height), 200))
+      && donut._box === boxOf(donut, Math.max(r.width || 145, 100), Math.max(r.height || 145, 100));
+  }
   // 宽屏上总览收起时画布宽度为 0，画了也看不见，切回来时 switchPage 会重画。
   // 事件流在这里只算一次，折线图和环形图共用
+  let chartsDirty = true;                       // 总览不在前台时数据变了：下次回到总览要重画
   function renderCharts(animateChart = true) {
-    if (!isPageActive('overview')) return;
+    if (!isPageActive('overview')) { chartsDirty = true; return; }
+    chartsDirty = false;
     const events = getUnifiedEvents();
     renderTrendChart(animateChart, events);
     renderBreakdownChart(animateChart, events);
@@ -3989,7 +4354,7 @@
     if (nextBtn) nextBtn.disabled = currentRecordPage >= totalRecordPages;
 
     // 按天分组：每天一张卡片，标题右侧是这一天的收 / 支合计
-    listEl.innerHTML = recordGroupsHTML(pageRecords, { totals: true });
+    paintList(listEl, recordGroupsHTML(pageRecords, { totals: true }));
   }
 
   /* ======================================================================
@@ -4091,30 +4456,31 @@
       tint = 'var(--c-transfer)'; ico = 'transfer';
       title = `${accountNames[r.from] || r.from} → ${accountNames[r.to] || r.to}`;
       sub = (r.note && r.note !== '无备注') ? r.note : '账户间划转，不计入收支';
-      amount = formatMoney(r.amount); amountCls = 'tr';
+      amount = formatMoney(r.amount); amountCls = 'tr'; canEdit = true;
     } else {
       const accountName = accountNames[r.account] || r.account || '支出';
       const note = (r.note && r.note !== '无备注') ? r.note : '';
       const category = r.category || '';
       tint = category ? categoryColor(category) : 'var(--t3)';
       ico = CAT_ICON[category] || (category ? 'tag' : 'dots');          // 自定义分类用标签图标
-      title = note || category || accountName;                           // 没写备注时用分类（或账户）当标题
-      sub = category || accountName;                                     // 账户已经在下方标签里，这里不重复
-      chips = `<span class="chip-info" style="--tint:${ACCOUNT_COLOR[r.account] || 'var(--t3)'}"><i class="dot"></i>${escapeHTML(accountName)}</span>`
-        + (category ? `<span class="chip-info" style="--tint:${tint}">${escapeHTML(category)}</span>` : '');
+      // 标题、副标题、标签各说各的，同一件事不出现两次：有备注时备注是标题、分类是副标题；
+      // 没备注时分类直接当标题（副标题留空）。账户只在标签里出现，标题已经是账户名时连标签也省了
+      title = note || category || accountName;
+      sub = note && category ? category : '';
+      chips = title === accountName ? '' : `<span class="chip-info" style="--tint:${ACCOUNT_COLOR[r.account] || 'var(--t3)'}"><i class="dot"></i>${escapeHTML(accountName)}</span>`;
       amount = `−${formatMoney(r.amount)}`; amountCls = 'out'; canEdit = true;
     }
     // 没有日期标签的场合（总览的最近流水）把日期写进副标题
     const day = withDay ? null : dateLabel(recordSortKey(r));
-    if (day && day.key) sub = `${day.text} ${day.week} · ${sub}`;
+    if (day && day.key) sub = [`${day.text} ${day.week}`, sub].filter(Boolean).join(' · ');
 
     const editBtn = canEdit
-      ? `<button class="iconbtn iconbtn--xs glass press" aria-label="编辑" onclick="edit${r.type === 'salary' ? 'Salary' : 'Expense'}(${r.id})">${icon('edit', 'icon icon--sm')}</button>`
+      ? `<button class="iconbtn iconbtn--xs glass press" aria-label="编辑" onclick="${{ salary: 'editSalary', transfer: 'editTransfer', expense: 'editExpense' }[r.type]}(${r.id})">${icon('edit', 'icon icon--sm')}</button>`
       : '';
     return `
       <article class="rec" style="--i:${index};--tint:${tint}">
         <span class="tile">${icon(ico)}</span>
-        <div class="rec__main"><b>${escapeHTML(title)}</b><span>${escapeHTML(sub)}</span></div>
+        <div class="rec__main"><b>${escapeHTML(title)}</b>${sub ? `<span>${escapeHTML(sub)}</span>` : ''}</div>
         <div class="rec__amt num ${amountCls}">${amount}</div>
         <div class="rec__foot">
           <div class="rec__meta">${chips}</div>
@@ -4153,9 +4519,8 @@
     const recent = [...salaryRecords, ...expenseRecords, ...transferRecords]
       .sort((a, b) => recordSortKey(b).localeCompare(recordSortKey(a)) || (Number(b.id) || 0) - (Number(a.id) || 0))
       .slice(0, 4);
-    listEl.innerHTML = recent.length
-      ? recordGroupsHTML(recent)
-      : '<div class="empty glass">还没有记录<br><span class="t3">记下第一笔收支，这里就会显示</span></div>';
+    if (recent.length) paintList(listEl, recordGroupsHTML(recent));
+    else listEl.innerHTML = '<div class="empty glass">还没有记录<br><span class="t3">记下第一笔收支，这里就会显示</span></div>';
   }
 
   // 记账页的预览：按当前表单里填的内容，实时显示四个账户操作后的余额
@@ -4262,12 +4627,17 @@
   const syncPills = () => $$('.js-pill').forEach(p => movePill(p.parentElement));
   const resetPills = () => { $$('.js-pill').forEach(p => { pillMotion.delete(p.parentElement); movePill(p.parentElement); }); };
 
-  /* ---------- 入场动画：点标签进入时重播；页面是滑进来时直接停在终点，不再升起一遍 ---------- */
-  function replayEnter(page) {
-    const els = [...page.children, ...$$('.rec, .rec-group__head', page)];
-    els.forEach(el => { el.style.animation = 'none'; }); void page.offsetWidth; els.forEach(el => { el.style.animation = ''; });
-  }
+  /* ---------- 入场动画（定义在样式表"页面与入场动效"里）----------
+     首次打开：卡片依次升起（.pages.is-boot）；点标签切换：整页滑到位（.page.is-enter）；列表换内容：行滑入（.rec-list.is-anim）。
+     页面收起再展开时里面的 CSS 动画会从头重播，所以这些都挂在"用完即摘"的类上，而不是常驻 */
   const finishEnter = page => [...page.children].forEach(el => el.getAnimations().forEach(a => a.finish()));
+  // 列表换了内容：播一次行滑入，播完把类摘掉（之后切页回来不会重播）
+  function paintList(listEl, html) {
+    listEl.innerHTML = html;
+    listEl.classList.add('is-anim');
+    clearTimeout(listEl._animTimer);
+    listEl._animTimer = setTimeout(() => listEl.classList.remove('is-anim'), 1100);
+  }
 
   /* ---------- 水滴：按住拖动时，滑块变成一颗玻璃水珠 ----------
      平时滑块是一块安静的实心高亮；手指按下去，它"化开"成一颗有厚度的水珠——膨起一点、像凸透镜那样放大并弯折身后的内容、
@@ -4731,6 +5101,12 @@
       if (!active.some(el => el.id === sheetStack[i])) sheetStack.splice(i, 1);
     }
     active.forEach(el => { if (!sheetStack.includes(el.id)) sheetStack.push(el.id); });
+    // 叠放顺序跟着打开顺序走：后打开的盖在上面。确认框在 HTML 里排在备份、分类管理等弹层的前面，
+    // 层级又都一样，不抬起来的话，这些弹层里弹出的确认框会被盖在下面，看不到也点不到
+    sheetStack.forEach((id, i) => {
+      const el = document.getElementById(id), z = String(1000 + i);
+      if (el && el.style.zIndex !== z) el.style.zIndex = z;
+    });
     const open = active.length > 0;
     document.body.classList.toggle('sheet-open', open);
     if (open && !sheetsWereOpen) syncPills();                             // 弹层里的胶囊（如提醒页的切换）刚打开时归位
@@ -4792,16 +5168,49 @@
     if (top) CLOSE_FN[top]?.();
   });
 
+  /* ---------- 安卓安装包：返回键、桌面快捷方式（原生壳通过 evaluateJavascript 调用下面两个入口） ---------- */
+  // 返回键：由外到内——先关打开着的下拉 / 日期浮层，再关最上面的弹层；都没有就返回 false，原生壳据此退出到桌面
+  window.SalaryAppBack = () => {
+    if (pickOpen) { closePick(true); return true; }
+    const top = sheetStack[sheetStack.length - 1];
+    if (top) { CLOSE_FN[top]?.(); return true; }
+    return false;
+  };
+  // 长按图标"记一笔"：关掉所有弹层，直接进记账页
+  window.SalaryAppShortcut = action => {
+    if (action !== 'entry') return false;
+    if (pickOpen) closePick(false);
+    $$('.modal-overlay.active').forEach(el => el.classList.remove('active'));
+    switchPage('entry', { instant: true });
+    return true;
+  };
+
   /* ---------- 主题与折射 ---------- */
   const metaTheme = document.querySelector('meta[name="theme-color"]');
+  const darkQuery = window.matchMedia('(prefers-color-scheme: dark)');
+  // "系统是不是深色模式"：安装包里以原生壳读到的为准（WebView 不一定在系统切换深浅色的当下就刷新媒体查询），网页里看媒体查询
+  const systemDark = () => (appBridge && typeof appBridge.isSystemDarkMode === 'function' ? !!appBridge.isSystemDarkMode() : darkQuery.matches);
+  const THEME_MODES = ['auto', 'light', 'dark'];
+  // 没选过就跟随系统。页面画出来之前，文件开头的那段小程序已经按同一个存储键把外观写到 <html> 上了（不闪白），这里接着管之后的切换
+  let themeMode = THEME_MODES.includes(store.get('theme')) ? store.get('theme') : 'auto';
+  // 应用一种外观（light / dark）。调用它的只有三处：启动、用户选择、系统深浅色变化
   function setTheme(t, redraw = true) {
     root.dataset.theme = t;
     if (metaTheme) metaTheme.content = t === 'dark' ? '#080b14' : '#e8edf6';
-    $$('.js-theme').forEach(b => b.setAttribute('aria-checked', String(t === 'dark')));
-    store.set('theme', t);
+    $$('.js-theme-seg button').forEach(b => b.classList.toggle('active', b.dataset.themeMode === themeMode));
+    // 安装包：窗口底色和状态栏图标的颜色跟着页面一起变（原生壳记下外观模式，下次冷启动直接按它铺底色）
+    if (appBridge && typeof appBridge.setUiTheme === 'function') appBridge.setUiTheme(t === 'dark', themeMode);
     if (redraw) renderCharts(false);
   }
-  const toggleTheme = () => setTheme(root.dataset.theme === 'dark' ? 'light' : 'dark');
+  function setThemeMode(mode, redraw = true) {
+    themeMode = THEME_MODES.includes(mode) ? mode : 'auto';
+    store.set('theme', themeMode);
+    setTheme(themeMode === 'auto' ? (systemDark() ? 'dark' : 'light') : themeMode, redraw);
+  }
+  const onSystemThemeChange = () => { if (themeMode === 'auto') setTheme(systemDark() ? 'dark' : 'light'); };
+  darkQuery.addEventListener('change', onSystemThemeChange);
+  // 安装包：系统切换深浅色时，原生壳调用这里
+  window.__salarySystemTheme = onSystemThemeChange;
   function openEffectsModal() { document.getElementById('effectsModal').classList.add('active'); }
   function closeEffectsModal() { document.getElementById('effectsModal').classList.remove('active'); }
 
@@ -5425,7 +5834,7 @@
   /* 时间：时 / 分两列滚轮，滚动停下时停在中间的那一项就是选中的值 */
   function buildTime(ctx) {
     const { native, pop } = ctx;
-    const ROW = 36;
+    const ROW = 40;                               // 每一行的高度，和样式表 .time__opt 保持一致
     const parts = (native.value || '21:30').split(':').map(Number);
     pop.classList.add('pop--time');
     pop.innerHTML = '<div class="time__wrap"><span class="time__band"></span><div class="time__col"></div><span class="time__sep">:</span><div class="time__col"></div></div><button type="button" class="btn btn--ghost time__done">完成</button>';
@@ -5499,9 +5908,9 @@
     }
     const versionEl = document.getElementById('appVersion');
     if (versionEl) versionEl.textContent = document.querySelector('meta[name="salary-app-version"]')?.content || '';
-    // "检查更新"只在安卓安装包里有意义
-    const updateRow = document.getElementById('appUpdateRow');
-    if (updateRow && appBridge) updateRow.classList.add('is-in-app');
+    // "检查更新""自动备份"这些行只在安卓安装包里有意义
+    if (appBridge) $$('.set--app').forEach(row => row.classList.add('is-in-app'));
+    syncAutoBackupUI();
 
     $$('.seg').forEach(host => makeSlidable(host));
     makeSlidable(tabHost);
@@ -5527,7 +5936,7 @@
     document.addEventListener('change', e => { if (e.target.closest && e.target.closest('#pageEntry')) renderAllocPreview(); });
 
     setLens(lensOn);
-    setTheme(store.get('theme', 'light') === 'dark' ? 'dark' : 'light', false);
+    setThemeMode(themeMode, false);
     syncPills();
   }
 
@@ -5540,13 +5949,17 @@
   updateRatioUI();
   render();
   syncPills();
+  // 首次入场的"升起"播完就把开关摘掉：之后切换标签只轻轻滑到位，不再重播
+  setTimeout(() => pagesEl.classList.remove('is-boot'), reducedMotion() ? 0 : 1500);
   if (appBridge) setTimeout(autoCheckUpdate, 6000);                      // 安装包：启动后到 GitHub 看一眼有没有新版本
+  if (appBridge) setTimeout(runAutoBackup, 9000);                        // 安装包：该自动备份了就存一份
   // 地址栏伸缩、拖动窗口都会连续触发 resize：防抖后让胶囊归位并重画图表，且不带动画
   let resizeTimer = null;
   window.addEventListener('resize', () => {
     cancelPager();
     clearTimeout(resizeTimer);
-    resizeTimer = setTimeout(() => { resetPills(); renderCharts(false); }, 150);
+    // 换页时文档高度变了，桌面浏览器的滚动条会跟着出现或消失，也会走到这里：画布尺寸没变就不必重画
+    resizeTimer = setTimeout(() => { resetPills(); if (!chartsFit()) renderCharts(false); }, 150);
   });
 
   // 回到前台时如果已经跨天，把"还停在旧默认值"的日期带到今天；用户手动选过的日期不动

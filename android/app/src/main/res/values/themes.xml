@@ -1,10 +1,25 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <!-- 浅色 / 深色各一个主题：冷启动时窗口的底色、状态栏和导航栏图标的颜色跟着页面的外观走
+         （MainActivity.onCreate 按页面上次告知的外观选一个，第一次启动跟随系统，所以不闪白）。
+         页面加载后外观再变化，由 MainActivity.applySystemBars 现场改 -->
     <style name="Theme.Salary" parent="android:Theme.Material.Light.NoActionBar">
         <item name="android:windowBackground">@color/app_background</item>
         <item name="android:statusBarColor">@color/app_background</item>
         <item name="android:navigationBarColor">@color/app_background</item>
+        <!-- 深色图标（状态栏 / 导航栏是浅色底） -->
         <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+        <item name="android:windowActionModeOverlay">true</item>
+    </style>
+
+    <style name="Theme.Salary.Dark" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/app_background_dark</item>
+        <item name="android:statusBarColor">@color/app_background_dark</item>
+        <item name="android:navigationBarColor">@color/app_background_dark</item>
+        <!-- 浅色图标（深色底） -->
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
         <item name="android:windowActionModeOverlay">true</item>
     </style>
 </resources>

@@ -24,6 +24,11 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+
+            <!-- 长按图标 → "记一笔"（静态快捷方式，Android 7.1 起）。更早的系统读不到 xml-v25 里的定义，用的是 xml/ 里的空列表 -->
+            <meta-data
+                android:name="android.app.shortcuts"
+                android:resource="@xml/shortcuts" />
         </activity>
 
         <!-- 把应用自己目录里的文件（下载好的更新包）以 content:// 形式交给系统安装器 -->

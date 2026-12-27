@@ -1,10 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 整个窗口就是一张网页；fitsSystemWindows 让内容避开状态栏和导航栏 -->
+<!-- 整个窗口就是一张网页；fitsSystemWindows 让内容避开状态栏和导航栏。
+     这里不设背景色：网页是透明的，露出来的是窗口自己的底色（主题里的 windowBackground，浅色 / 深色各一个） -->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/mainRoot"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:fitsSystemWindows="true"
-    android:background="@color/app_background">
+    android:fitsSystemWindows="true">
 
     <WebView
         android:id="@+id/web"

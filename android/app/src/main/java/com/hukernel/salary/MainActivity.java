@@ -2,11 +2,14 @@ package com.hukernel.salary;
 
 import android.app.DownloadManager;
 import android.content.BroadcastReceiver;
-import android.content.Context;
 import android.content.ContentValues;
+import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
+import android.content.SharedPreferences;
+import android.content.res.Configuration;
 import android.database.Cursor;
+import android.graphics.drawable.ColorDrawable;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -15,6 +18,8 @@ import android.provider.MediaStore;
 import android.provider.Settings;
 import android.util.Base64;
 import android.view.View;
+import android.view.Window;
+import android.view.WindowInsetsController;
 import android.webkit.DownloadListener;
 import android.webkit.JavascriptInterface;
 import android.webkit.URLUtil;
@@ -46,7 +51,8 @@ import java.io.OutputStream;
  * <p>
  * 网页通过 {@link WebViewAssetLoader} 以固定地址加载，所以应用有一块自己独立的本地存储，
  * 覆盖安装新版本不会丢数据。壳只做网页自己做不了的事：
- * 导出文件（备份、日历提醒）、选择导入文件、检查到新版本后下载并调起系统安装器。
+ * 导出文件（备份、日历提醒）、选择导入文件、检查到新版本后下载并调起系统安装器，
+ * 另外让窗口底色、状态栏跟页面的浅色 / 深色一致，处理返回键和桌面快捷方式。
  */
 public class MainActivity extends ComponentActivity {
     private static final String ASSET_HOST = "appassets.androidplatform.net";
@@ -56,12 +62,32 @@ public class MainActivity extends ComponentActivity {
     /** 只允许打开 / 安装本项目 GitHub 发行版里的东西 */
     private static final String RELEASE_PAGE_PREFIX = "https://github.com/HuKernel/salary-app/releases";
     private static final String RELEASE_DOWNLOAD_PREFIX = RELEASE_PAGE_PREFIX + "/download/";
+    /** 长按图标"记一笔"的快捷方式带着这个动作启动（见 res/xml-v25/shortcuts.xml） */
+    private static final String ACTION_ENTRY = "com.hukernel.salary.action.ENTRY";
+    private static final String JS_BACK =
+            "(function(){try{return !!(window.SalaryAppBack&&window.SalaryAppBack());}catch(e){return false;}})()";
+    private static final String JS_ENTRY =
+            "(function(){try{return !!(window.SalaryAppShortcut&&window.SalaryAppShortcut('entry'));}catch(e){return false;}})()";
+    private static final String JS_SYSTEM_THEME =
+            "(function(){try{window.__salarySystemTheme&&window.__salarySystemTheme();}catch(e){}})()";
+
+    /** 页面告诉过我们的"外观设置"和"自动备份存在哪"，冷启动时直接用 */
+    private static final String PREFS_UI = "ui";
+    /** 用户在页面里选的外观：auto（跟随系统）/ light / dark */
+    private static final String KEY_THEME_MODE = "theme_mode";
+    private static final String KEY_AUTO_BACKUP_URI = "auto_backup_uri";
 
     private WebView webView;
+    /** 这次存文件用的是哪一条 MediaStore 记录（自动备份下次直接写回同一条） */
+    private String lastSavedUri;
     private ValueCallback<Uri[]> fileCallback;
     private Uri pendingInstall;
     private long updateDownloadId = -1;
     private BroadcastReceiver downloadReceiver;
+    private boolean pageReady = false;      // 网页加载完了（至少执行到了脚本末尾）
+    private String pendingAction = null;    // 页面还没加载完时收到的动作（如从快捷方式进入），加载完再执行
+    private boolean uiDark = false;         // 窗口此刻按深色还是浅色铺底
+    private int lastNightMode;              // 上一次看到的系统深浅色，变了才通知页面
 
     /** "导入备份"用的文件选择器 */
     private final ActivityResultLauncher<Intent> filePicker =
@@ -74,16 +100,16 @@ public class MainActivity extends ComponentActivity {
 
     @Override
     protected void onCreate(@Nullable Bundle savedInstanceState) {
+        // 冷启动的窗口底色要和页面一致，不闪白：按页面告诉过我们的外观设置铺底，第一次启动之前还没告诉过，就跟随系统。
+        // 记的是"跟随系统 / 浅色 / 深色"而不是上次的深浅：跟随系统的用户在应用没开着的时候切换了系统外观，这次冷启动才对得上
+        String themeMode = getSharedPreferences(PREFS_UI, MODE_PRIVATE).getString(KEY_THEME_MODE, "auto");
+        uiDark = "dark".equals(themeMode) || (!"light".equals(themeMode) && isSystemDarkMode());
+        setTheme(uiDark ? R.style.Theme_Salary_Dark : R.style.Theme_Salary);
+        lastNightMode = getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK;
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_main);
         webView = findViewById(R.id.web);
-
-        // 状态栏、导航栏用和应用一致的浅色底 + 深色图标
-        int flags = View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            flags |= View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
-        }
-        getWindow().getDecorView().setSystemUiVisibility(flags);
+        applySystemBars();
 
         WebSettings settings = webView.getSettings();
         settings.setJavaScriptEnabled(true);
@@ -91,7 +117,10 @@ public class MainActivity extends ComponentActivity {
         settings.setAllowFileAccess(false);
         settings.setBuiltInZoomControls(false);
         settings.setDisplayZoomControls(false);
-        settings.setTextZoom(100);                              // 界面按 1 倍字号排版，不跟随系统字号缩放
+        // 跟随系统的字体大小（原来固定成 1 倍，系统调大字号的用户看不到变化）。界面是按 1 倍字号排的，最大放到 1.3 倍
+        settings.setTextZoom(textZoomFor(getResources().getConfiguration().fontScale));
+        // 网页是透明的：页面画出来之前（以及页面的透明处）露出来的是窗口底色，而不是 WebView 默认的白色
+        webView.setBackgroundColor(0);
 
         WebViewAssetLoader assetLoader = new WebViewAssetLoader.Builder()
                 .setDomain(ASSET_HOST)
@@ -119,6 +148,13 @@ public class MainActivity extends ComponentActivity {
                     }
                 }
                 return true;
+            }
+
+            @Override
+            public void onPageFinished(WebView view, String url) {
+                if (!ASSET_HOST.equals(Uri.parse(url == null ? "" : url).getHost())) return;
+                pageReady = true;
+                if (pendingAction != null) runAction(pendingAction);
             }
         });
 
@@ -163,17 +199,68 @@ public class MainActivity extends ComponentActivity {
             }
         });
 
-        // 网页是单页应用，没有可以返回的历史：返回键回到桌面（下次打开更快）
+        // 返回键：先问页面——有打开的弹层 / 浮层就关掉最上面那个；都没有才回到桌面（下次打开更快）。
+        // 答案是页面异步给的：返回 true 表示"已经处理了"，否则这里再退出
         getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
             @Override
             public void handleOnBackPressed() {
-                moveTaskToBack(true);
+                if (webView == null || !pageReady) {
+                    moveTaskToBack(true);
+                    return;
+                }
+                webView.evaluateJavascript(JS_BACK, handled -> {
+                    if (webView != null && !"true".equals(handled)) moveTaskToBack(true);
+                });
             }
         });
 
         if (savedInstanceState == null || webView.restoreState(savedInstanceState) == null) {
             webView.loadUrl(START_URL);
+        } else {
+            // 系统回收后恢复出来的页面不会再来一次"加载完"：兜底认作已就绪，免得记下的动作一直不执行
+            webView.postDelayed(() -> {
+                if (!pageReady) {
+                    pageReady = true;
+                    if (pendingAction != null) runAction(pendingAction);
+                }
+            }, 1500);
         }
+        handleLaunchIntent(getIntent());
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        handleLaunchIntent(intent);
+    }
+
+    /** 应用已经在运行时点了快捷方式（singleTask）：动作经 onNewIntent 进来；冷启动时经 onCreate */
+    private void handleLaunchIntent(Intent intent) {
+        if (intent != null && ACTION_ENTRY.equals(intent.getAction())) runAction("entry");
+    }
+
+    /** 让页面执行一个动作（目前只有"记一笔"）。页面还没加载完就先记着，加载完再执行 */
+    private void runAction(String action) {
+        if (webView == null || !pageReady) {
+            pendingAction = action;
+            return;
+        }
+        pendingAction = null;
+        webView.evaluateJavascript(JS_ENTRY, null);
+    }
+
+    @Override
+    public void onConfigurationChanged(@NonNull Configuration newConfig) {
+        super.onConfigurationChanged(newConfig);
+        int nightMode = newConfig.uiMode & Configuration.UI_MODE_NIGHT_MASK;
+        if (nightMode != lastNightMode) {
+            lastNightMode = nightMode;
+            // 系统切换了深浅色：告诉页面重新决定外观（页面会再通过 SalaryApp.setUiTheme 告诉我们结果）
+            if (webView != null && pageReady) webView.evaluateJavascript(JS_SYSTEM_THEME, null);
+        }
+        // 字体大小设置在应用运行时被改了
+        if (webView != null) webView.getSettings().setTextZoom(textZoomFor(newConfig.fontScale));
     }
 
     @Override
@@ -208,6 +295,39 @@ public class MainActivity extends ComponentActivity {
         super.onDestroy();
     }
 
+    private boolean isSystemDarkMode() {
+        return (getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK)
+                == Configuration.UI_MODE_NIGHT_YES;
+    }
+
+    private static int textZoomFor(float fontScale) {
+        return Math.round(100 * Math.min(1.3f, fontScale));
+    }
+
+    /** 状态栏 / 导航栏的底色和图标颜色、窗口底色，和页面当前的浅色 / 深色保持一致 */
+    private void applySystemBars() {
+        int bg = ContextCompat.getColor(this, uiDark ? R.color.app_background_dark : R.color.app_background);
+        Window window = getWindow();
+        View decor = window.getDecorView();
+        int flags = uiDark ? 0 : View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
+        if (!uiDark && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            flags |= View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+        }
+        decor.setSystemUiVisibility(flags);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            // Android 11 起用这个设置状态栏 / 导航栏图标的颜色（上面的旧写法在新的系统上不一定生效）
+            WindowInsetsController controller = window.getInsetsController();
+            if (controller != null) {
+                int all = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS
+                        | WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
+                controller.setSystemBarsAppearance(uiDark ? 0 : all, all);
+            }
+        }
+        window.setStatusBarColor(bg);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) window.setNavigationBarColor(bg);
+        window.setBackgroundDrawable(new ColorDrawable(bg));
+    }
+
     /** 网页通过 window.SalaryApp 调用的方法。除注明外都在 WebView 的后台线程里执行 */
     private final class Bridge {
         @JavascriptInterface
@@ -223,7 +343,35 @@ public class MainActivity extends ComponentActivity {
         /** 把一段文本存成文件。返回存到了哪里，失败返回 null */
         @JavascriptInterface
         public String saveFile(String name, String mimeType, String base64) {
-            return saveToDownloads(name, mimeType, base64);
+            return saveToDownloads(name, mimeType, base64, false, null);
+        }
+
+        /** 自动备份：每次都是同一个文件，覆盖上一次的那份（下载文件夹里不会越攒越多） */
+        @JavascriptInterface
+        public String saveAutoBackup(String name, String mimeType, String base64) {
+            SharedPreferences ui = getSharedPreferences(PREFS_UI, MODE_PRIVATE);
+            String where = saveToDownloads(name, mimeType, base64, true, ui.getString(KEY_AUTO_BACKUP_URI, null));
+            // 没存成就不记：下次还是重新建一条，免得记成一个别的文件
+            if (where != null && lastSavedUri != null) ui.edit().putString(KEY_AUTO_BACKUP_URI, lastSavedUri).apply();
+            return where;
+        }
+
+        /** 页面当前的浅色 / 深色，以及用户选的外观（auto / light / dark）：窗口底色、状态栏跟着变，并记下来给下次冷启动用 */
+        @JavascriptInterface
+        public void setUiTheme(boolean dark, String mode) {
+            getSharedPreferences(PREFS_UI, MODE_PRIVATE).edit()
+                    .putString(KEY_THEME_MODE, mode == null ? "auto" : mode).apply();
+            runOnUiThread(() -> {
+                if (uiDark == dark) return;
+                uiDark = dark;
+                applySystemBars();
+            });
+        }
+
+        /** 系统此刻是不是深色模式。页面用它判断"跟随系统"时该用哪种外观 */
+        @JavascriptInterface
+        public boolean isSystemDarkMode() {
+            return MainActivity.this.isSystemDarkMode();
         }
 
         /** 下载发行版里的新安装包，下载完调起系统安装器 */
@@ -247,7 +395,13 @@ public class MainActivity extends ComponentActivity {
         }
     }
 
-    private String saveToDownloads(String name, String mimeType, String base64) {
+    /**
+     * 把一段 base64 的内容存到"下载 / 资产分配"。
+     * overwrite 为 true 时（自动备份）：knownUri 是上次那条记录，还在就原样写回去；没有或写不进就新建一条。
+     * 返回存到了哪里，失败返回 null。存成功的话 lastSavedUri 是这次写到的那条记录（只在自动备份里用）
+     */
+    private String saveToDownloads(String name, String mimeType, String base64, boolean overwrite, String knownUri) {
+        lastSavedUri = null;
         if (base64 == null) return null;
         String safeName = safeFileName(name);
         byte[] bytes;
@@ -257,27 +411,30 @@ public class MainActivity extends ComponentActivity {
             return null;
         }
         String folder = getString(R.string.app_name);
+        Uri inserted = null;                 // 这次新建的记录（写失败了要删掉）
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 // Android 10 起通过 MediaStore 写入公共的"下载"文件夹，不需要存储权限
-                ContentValues values = new ContentValues();
-                values.put(MediaStore.MediaColumns.DISPLAY_NAME, safeName);
-                values.put(MediaStore.MediaColumns.MIME_TYPE, mimeType);
-                values.put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/" + folder);
-                values.put(MediaStore.MediaColumns.IS_PENDING, 1);
-                Uri uri = getContentResolver().insert(
-                        MediaStore.Downloads.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY), values);
-                if (uri == null) return null;
-                try (OutputStream out = getContentResolver().openOutputStream(uri)) {
-                    if (out == null) throw new IllegalStateException("no stream");
-                    out.write(bytes);
+                Uri uri = overwrite ? reuseDownloadItem(knownUri, bytes) : null;
+                if (uri == null) {
+                    ContentValues values = new ContentValues();
+                    values.put(MediaStore.MediaColumns.DISPLAY_NAME, safeName);
+                    values.put(MediaStore.MediaColumns.MIME_TYPE, mimeType);
+                    values.put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/" + folder);
+                    values.put(MediaStore.MediaColumns.IS_PENDING, 1);
+                    inserted = getContentResolver().insert(
+                            MediaStore.Downloads.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY), values);
+                    if (inserted == null) return null;
+                    writeAll(inserted, bytes);
+                    values.clear();
+                    values.put(MediaStore.MediaColumns.IS_PENDING, 0);
+                    getContentResolver().update(inserted, values, null, null);
+                    uri = inserted;
                 }
-                values.clear();
-                values.put(MediaStore.MediaColumns.IS_PENDING, 0);
-                getContentResolver().update(uri, values, null, null);
+                lastSavedUri = uri.toString();
                 return Environment.DIRECTORY_DOWNLOADS + "/" + folder + "/" + safeName;
             }
-            // 更老的系统没有免权限写公共目录的办法：存到应用自己的目录里
+            // 更老的系统没有免权限写公共目录的办法：存到应用自己的目录里（同名文件直接覆盖）
             File dir = getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS);
             if (dir == null) dir = getFilesDir();
             File target = new File(dir, safeName);
@@ -285,6 +442,37 @@ public class MainActivity extends ComponentActivity {
                 out.write(bytes);
             }
             return target.getAbsolutePath();
+        } catch (Exception e) {
+            // 新建了记录却没写完：把这条还没公开的记录删掉，不留一个空文件
+            if (inserted != null) {
+                try {
+                    getContentResolver().delete(inserted, null, null);
+                } catch (Exception ignored) {
+                    // 删不掉也无妨：没写完的记录本来就不会显示出来
+                }
+            }
+            return null;
+        }
+    }
+
+    private void writeAll(Uri uri, byte[] bytes) throws Exception {
+        // "wt"：从头写并截掉原来的内容（覆盖旧备份时不会留下尾巴）
+        try (OutputStream out = getContentResolver().openOutputStream(uri, "wt")) {
+            if (out == null) throw new IllegalStateException("no stream");
+            out.write(bytes);
+        }
+    }
+
+    /** 自动备份：上次那个文件还在的话，直接写回去。不在了（或这条记录不再归我们）返回 null，调用方新建一条 */
+    private Uri reuseDownloadItem(String knownUri, byte[] bytes) {
+        if (knownUri == null || knownUri.isEmpty()) return null;
+        try {
+            Uri uri = Uri.parse(knownUri);
+            writeAll(uri, bytes);
+            ContentValues values = new ContentValues();
+            values.put(MediaStore.MediaColumns.IS_PENDING, 0);
+            getContentResolver().update(uri, values, null, null);
+            return uri;
         } catch (Exception e) {
             return null;
         }

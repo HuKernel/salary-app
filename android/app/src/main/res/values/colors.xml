@@ -2,6 +2,8 @@
 <resources>
     <!-- 和网页的 theme-color 一致 -->
     <color name="app_background">#E8EDF6</color>
+    <!-- 网页深色外观的底色 -->
+    <color name="app_background_dark">#080B14</color>
     <!-- 启动图标里 ¥ 所在的深蓝底（取自 icon-512-maskable.png） -->
     <color name="ic_launcher_background">#0F172A</color>
 </resources>

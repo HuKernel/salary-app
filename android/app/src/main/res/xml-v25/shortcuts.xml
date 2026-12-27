@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 长按桌面图标出现的快捷方式。带着动作启动 MainActivity（singleTask：应用在运行时就交给 onNewIntent，
+     否则冷启动），原生壳再让页面切到"记一笔" -->
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="entry"
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_plus"
+        android:shortcutShortLabel="@string/shortcut_entry_short"
+        android:shortcutLongLabel="@string/shortcut_entry_long">
+        <intent
+            android:action="com.hukernel.salary.action.ENTRY"
+            android:targetPackage="com.hukernel.salary"
+            android:targetClass="com.hukernel.salary.MainActivity" />
+    </shortcut>
+</shortcuts>

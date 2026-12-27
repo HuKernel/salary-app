@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 占位：真正的快捷方式定义在 xml-v25/ 里（静态快捷方式 Android 7.1 起才支持）。
+     清单里引用的是 @xml/shortcuts，这里必须有一份，更早的系统上才解析得到 -->
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android" />
