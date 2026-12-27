@@ -38,30 +38,42 @@ jobs:
       - name: 读取版本号
         id: version
         run: |
-          VERSION="$(grep -o 'salary-app-version" content="[^"]*"' salary.html | head -1 | sed 's/.*content="//')"
+          VERSION="$(grep -o 'salary-app-version" content="[^"]*"' salary.html | head -1 | sed 's/.*content="//; s/"$//')"
           if ! [[ "${VERSION}" =~ ^([0-9]{4})\.([0-9]{2})\.([0-9]{2})-[A-Za-z0-9]+\.([0-9]{1,2})$ ]]; then
-            echo "::error title=版本号格式不对::salary.html 里的版本号是「${VERSION}」; 应该是 YYYY.MM.DD-名称.序号; 例如 2026.12.27-apk.1"
+            echo "::error title=版本号格式不对::salary.html 里的版本号是「${VERSION}」，应该是 年.月.日-名称.序号，例如 2026.12.27-apk.1"
             exit 1
           fi
           CODE="${BASH_REMATCH[1]}${BASH_REMATCH[2]}${BASH_REMATCH[3]}$(printf '%02d' "$((10#${BASH_REMATCH[4]}))")"
           if [[ "${GITHUB_REF}" == refs/tags/* && "${GITHUB_REF_NAME}" != "v${VERSION}" ]]; then
-            echo "::error title=标签和版本号不一致::标签是 ${GITHUB_REF_NAME}; salary.html 里的版本号是 ${VERSION}; 标签必须是 v 加上这个版本号"
+            echo "::error title=标签和版本号不一致::标签是 ${GITHUB_REF_NAME}，salary.html 里的版本号是 ${VERSION}，标签必须是 v 加上这个版本号"
             exit 1
           fi
           echo "name=${VERSION}" >> "${GITHUB_OUTPUT}"
           echo "code=${CODE}" >> "${GITHUB_OUTPUT}"
-          echo "版本 ${VERSION}; versionCode ${CODE}"
+          echo "版本 ${VERSION}，versionCode ${CODE}"
 
       - name: 还原签名密钥
         env:
           KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
         run: |
           if [ -z "${KEYSTORE_BASE64}" ]; then
             echo "::error title=还没有配置签名密钥::请在仓库 Settings → Secrets and variables → Actions 里添加 ANDROID_KEYSTORE_BASE64 / ANDROID_KEYSTORE_PASSWORD / ANDROID_KEY_ALIAS / ANDROID_KEY_PASSWORD 四个 Secret"
             exit 1
           fi
-          echo "${KEYSTORE_BASE64}" | base64 -d > "${RUNNER_TEMP}/salary-release.p12"
-          ls -la "${RUNNER_TEMP}/salary-release.p12"
+          KEYFILE="${RUNNER_TEMP}/salary-release.p12"
+          # 粘贴时可能混进换行或空格：去掉空白再解码
+          if ! printf '%s' "${KEYSTORE_BASE64}" | tr -d '[:space:]' | base64 -d > "${KEYFILE}"; then
+            echo "::error title=签名密钥的内容不对::ANDROID_KEYSTORE_BASE64 应该是 salary-release.p12.base64.txt 的全部内容（一整行 base64）"
+            exit 1
+          fi
+          # 构建前先用 keytool 试一下密码和别名对不对：这里的提示比 Gradle 的清楚
+          if ! KEYTOOL_OUT="$(keytool -list -keystore "${KEYFILE}" -storetype PKCS12 -storepass "${KEYSTORE_PASSWORD}" -alias "${KEY_ALIAS}" 2>&1)"; then
+            echo "::error title=签名密钥打不开::用这个密码和别名打不开密钥库。请核对 ANDROID_KEYSTORE_PASSWORD、ANDROID_KEY_ALIAS（应该是 salary-release）和 ANDROID_KEYSTORE_BASE64。keytool 的原话：${KEYTOOL_OUT}"
+            exit 1
+          fi
+          ls -la "${KEYFILE}"
 
       # 构建失败时把报错原文写进一条错误注解（和 CI 工作流一样，不用翻构建日志）。
       # 必须开 pipefail：否则"gradle | tee"的退出码是 tee 的 0，构建失败也发现不了
@@ -78,12 +90,12 @@ jobs:
               -Psalary.versionName="${{ steps.version.outputs.name }}" \
               -Psalary.versionCode="${{ steps.version.outputs.code }}" \
               -Psalary.keystoreFile="${RUNNER_TEMP}/salary-release.p12" 2>&1 | tee build.log; then
-            detail="$(grep -v '^[[:space:]]*$' build.log | grep -E -A10 'error:|^e: |What went wrong|FAILURE:|Could not|Unresolved|failed|keystore' | head -140 | tr '\n' ' ' | sed 's/%/%25/g; s/\r//g; s/,/%2C/g' | cut -c1-3800 || true)"
+            detail="$(grep -v '^[[:space:]]*$' build.log | grep -E -A10 'error:|^e: |What went wrong|FAILURE:|Could not|Unresolved|failed|keystore|Keystore' | head -140 | tr '\n' ' ' | sed 's/%/%25/g; s/\r//g; s/,/%2C/g' | cut -c1-3800 || true)"
             echo "::error title=安装包构建失败::${detail}"
             exit 1
           fi
           if [ ! -f app/build/outputs/apk/release/app-release.apk ]; then
-            echo "::error title=没有产出签名包::构建没有报错; 但找不到 app-release.apk; 请检查签名相关的 Secret 是否都配置了"
+            echo "::error title=没有产出签名包::构建没有报错，但找不到 app-release.apk，请检查签名相关的 Secret 是否都配置了"
             exit 1
           fi
 
@@ -91,22 +103,29 @@ jobs:
         run: |
           APK="salary-app-${{ steps.version.outputs.name }}.apk"
           cp android/app/build/outputs/apk/release/app-release.apk "${APK}"
+
           # 发出去之前确认两件事：网页在包里、签名有效（没有有效签名的包手机上装不了）
-          if ! unzip -l "${APK}" | grep -q 'assets/salary.html'; then
-            echo "::error title=安装包里没有网页::包里找不到 assets/salary.html; 请检查 android/app/build.gradle.kts 里的 syncWeb 任务"
+          LISTING="$(unzip -l "${APK}")"
+          if ! grep -q 'assets/salary.html' <<< "${LISTING}"; then
+            echo "::error title=安装包里没有网页::包里找不到 assets/salary.html，请检查 android/app/build.gradle.kts 里的 syncWeb 任务。包里有：$(grep -oE '(assets|res)/[^ ]+' <<< "${LISTING}" | sort | tr '\n' ' ')"
             exit 1
           fi
-          # SDK 的位置各台机器不一样，挨个找一下
+
+          # SDK 的位置各台机器不一样，挨个找一下（没找到时 ls 会报错，加 || true 是为了让下面那句提示能打印出来）
           SDK=""
           for base in "${ANDROID_HOME:-}" "${ANDROID_SDK_ROOT:-}" "$HOME/.android/sdk" "/usr/local/lib/android/sdk"; do
             if [ -d "${base}/build-tools" ]; then SDK="${base}"; break; fi
           done
-          APKSIGNER="$(ls -d "${SDK}"/build-tools/*/apksigner 2>/dev/null | sort -V | tail -1)"
+          APKSIGNER="$(ls -d "${SDK}"/build-tools/*/apksigner 2>/dev/null | sort -V | tail -1 || true)"
           if [ -z "${APKSIGNER}" ]; then
-            echo "::error title=找不到 apksigner::ANDROID_HOME=${ANDROID_HOME:-未设置}; ANDROID_SDK_ROOT=${ANDROID_SDK_ROOT:-未设置}"
+            echo "::error title=找不到 apksigner::ANDROID_HOME=${ANDROID_HOME:-未设置}，ANDROID_SDK_ROOT=${ANDROID_SDK_ROOT:-未设置}"
             exit 1
           fi
-          "${APKSIGNER}" verify --print-certs "${APK}"
+          if ! "${APKSIGNER}" verify --print-certs "${APK}"; then
+            echo "::error title=安装包签名无效::apksigner verify 没通过，这样的包手机上装不了"
+            exit 1
+          fi
+
           sha256sum "${APK}" > "${APK}.sha256"
           ls -la "${APK}" "${APK}.sha256"
 

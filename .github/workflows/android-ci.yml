@@ -55,9 +55,10 @@ jobs:
           # 确认网页和图标确实打进包里
           APK=app/build/outputs/apk/debug/app-debug.apk
           ls -la "${APK}"
-          packed="$(unzip -l "${APK}" | grep -oE 'assets/[A-Za-z0-9._-]+|res/mipmap[^ ]*' | sort | tr '\n' ' ')"
+          LISTING="$(unzip -l "${APK}")"
+          packed="$(grep -oE 'assets/[A-Za-z0-9._-]+|res/mipmap[^ ]*' <<< "${LISTING}" | sort | tr '\n' ' ' || true)"
           echo "打进安装包的文件：${packed}"
-          if ! unzip -l "${APK}" | grep -q 'assets/salary.html'; then
-            echo "::error title=安装包里没有网页::debug 包里找不到 assets/salary.html; 请检查 android/app/build.gradle.kts 里的 syncWeb 任务。包里有：${packed}"
+          if ! grep -q 'assets/salary.html' <<< "${LISTING}"; then
+            echo "::error title=安装包里没有网页::debug 包里找不到 assets/salary.html；请检查 android/app/build.gradle.kts 里的 syncWeb 任务。包里有：${packed}"
             exit 1
           fi
