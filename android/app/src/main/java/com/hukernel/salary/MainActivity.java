@@ -462,9 +462,8 @@ public class MainActivity extends FragmentActivity {
 
         static boolean available(Context context) {
             try {
-                // canAuthenticateCompat：各个系统版本上"能不能验"的判断（老系统上"弱生物识别 + 锁屏密码"这个组合要单独处理）
-                return BiometricManager.from(context).canAuthenticateCompat(AUTHENTICATORS)
-                        == BiometricManager.BIOMETRIC_SUCCESS;
+                // Android 9 / 10 上"生物识别 + 锁屏密码"这个组合系统不支持，这里会返回不行：那就走下面的锁屏密码界面
+                return BiometricManager.from(context).canAuthenticate(AUTHENTICATORS) == BiometricManager.BIOMETRIC_SUCCESS;
             } catch (RuntimeException e) {
                 return false;
             }
