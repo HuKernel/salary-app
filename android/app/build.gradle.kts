@@ -115,4 +115,8 @@ dependencies {
     implementation("androidx.core:core:1.13.1")
     implementation("androidx.activity:activity:1.9.3")
     implementation("androidx.webkit:webkit:1.12.1")
+    // 应用锁的指纹验证用官方的生物识别库（它负责各个系统版本上的差异，包括退到锁屏密码）。
+    // 这个库要求页面所在的活动继承 FragmentActivity，所以 MainActivity 改继承了它
+    implementation("androidx.fragment:fragment:1.3.6")
+    implementation("androidx.biometric:biometric:1.1.0")
 }

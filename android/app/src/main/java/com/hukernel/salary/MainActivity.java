@@ -1,7 +1,6 @@
 package com.hukernel.salary;
 
 import android.Manifest;
-import android.app.BiometricPrompt;
 import android.app.DownloadManager;
 import android.app.KeyguardManager;
 import android.content.BroadcastReceiver;
@@ -14,7 +13,6 @@ import android.content.pm.PackageManager;
 import android.content.res.Configuration;
 import android.database.Cursor;
 import android.graphics.drawable.ColorDrawable;
-import android.hardware.biometrics.BiometricManager;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -38,15 +36,16 @@ import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.Toast;
 
-import androidx.activity.ComponentActivity;
 import androidx.activity.OnBackPressedCallback;
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
-import androidx.annotation.RequiresApi;
+import androidx.biometric.BiometricManager;
+import androidx.biometric.BiometricPrompt;
 import androidx.core.content.ContextCompat;
 import androidx.core.content.FileProvider;
+import androidx.fragment.app.FragmentActivity;
 import androidx.webkit.WebViewAssetLoader;
 
 import org.json.JSONObject;
@@ -63,8 +62,10 @@ import java.io.OutputStream;
  * 导出文件（备份、日历提醒）、选择导入文件、检查到新版本后下载并调起系统安装器，
  * 到点提醒的通知（{@link ReminderScheduler}），应用锁，
  * 另外让窗口底色、状态栏跟页面的浅色 / 深色一致，处理返回键和桌面快捷方式。
+ * <p>
+ * 继承 FragmentActivity（它本身继承 ComponentActivity）只是为了能用官方的生物识别库验证指纹。
  */
-public class MainActivity extends ComponentActivity {
+public class MainActivity extends FragmentActivity {
     private static final String ASSET_HOST = "appassets.androidplatform.net";
     private static final String START_URL = "https://" + ASSET_HOST + "/salary/salary.html";
     private static final String APK_MIME = "application/vnd.android.package-archive";
@@ -401,7 +402,7 @@ public class MainActivity extends ComponentActivity {
     }
 
     private void authenticate() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && BiometricUnlock.available(this)) {
+        if (BiometricUnlock.available(this)) {
             try {
                 BiometricUnlock.prompt(this);
                 return;
@@ -434,9 +435,9 @@ public class MainActivity extends ComponentActivity {
         if (ok) unlock(); else authInFlight = false;
     }
 
-    /** 这台设备能不能验证：有指纹 / 面容，或者设置了锁屏密码 */
+    /** 这台设备能不能验证：生物识别库说能验（指纹 / 面容 / 锁屏密码），或者设置了锁屏密码 */
     private boolean canLock() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && BiometricUnlock.available(this)) return true;
+        if (BiometricUnlock.available(this)) return true;
         KeyguardManager keyguard = (KeyguardManager) getSystemService(Context.KEYGUARD_SERVICE);
         return keyguard != null && keyguard.isDeviceSecure();
     }
@@ -451,15 +452,19 @@ public class MainActivity extends ComponentActivity {
         launchIsAuth = isAuth;
     }
 
-    /** Android 11 起用系统的验证界面：有指纹 / 面容就用，没有或者没认出来会自己退到锁屏密码 */
-    @RequiresApi(Build.VERSION_CODES.R)
+    /** 官方的生物识别库（androidx.biometric）：系统的验证界面，有指纹 / 面容就用，没有或者没认出来会自己退到锁屏密码 */
     private static final class BiometricUnlock {
-        private static final int AUTHENTICATORS =
-                BiometricManager.Authenticators.BIOMETRIC_STRONG | BiometricManager.Authenticators.DEVICE_CREDENTIAL;
+        // Android 11 起可以要求"强"生物识别（指纹 / 3D 面容）并允许退到锁屏密码；更早的系统只有"弱"生物识别 + 锁屏密码这一种组合
+        private static final int AUTHENTICATORS = BiometricManager.Authenticators.DEVICE_CREDENTIAL
+                | (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R
+                ? BiometricManager.Authenticators.BIOMETRIC_STRONG
+                : BiometricManager.Authenticators.BIOMETRIC_WEAK);
 
         static boolean available(Context context) {
             try {
-                return BiometricManager.from(context).canAuthenticate(AUTHENTICATORS) == BiometricManager.BIOMETRIC_SUCCESS;
+                // canAuthenticateCompat：各个系统版本上"能不能验"的判断（老系统上"弱生物识别 + 锁屏密码"这个组合要单独处理）
+                return BiometricManager.from(context).canAuthenticateCompat(AUTHENTICATORS)
+                        == BiometricManager.BIOMETRIC_SUCCESS;
             } catch (RuntimeException e) {
                 return false;
             }
@@ -471,7 +476,7 @@ public class MainActivity extends ComponentActivity {
                     .setSubtitle(activity.getString(R.string.lock_subtitle))
                     .setAllowedAuthenticators(AUTHENTICATORS)
                     .build();
-            new BiometricPrompt.Builder(activity, ContextCompat.getMainExecutor(activity),
+            new BiometricPrompt(activity, ContextCompat.getMainExecutor(activity),
                     new BiometricPrompt.AuthenticationCallback() {
                         @Override
                         public void onAuthenticationSucceeded(BiometricPrompt.AuthenticationResult result) {
@@ -483,10 +488,6 @@ public class MainActivity extends ComponentActivity {
                             activity.onUnlockResult(false);
                         }
                     })
-                    .setTitle(activity.getString(R.string.lock_title))
-                    .setSubtitle(activity.getString(R.string.lock_subtitle))
-                    .setAllowedAuthenticators(AUTHENTICATORS)
-                    .build()
                     .authenticate(info);
         }
     }

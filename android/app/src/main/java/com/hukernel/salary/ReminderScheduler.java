@@ -142,7 +142,7 @@ final class ReminderScheduler {
                 manager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pending);
             } else {
                 // 系统没给"闹钟和提醒"的权限：在设定时间之后的一刻钟内响，比不响强
-                manager.setWindow(AlarmManager.RTC_WAKEUP, at, 0L, 15 * 60_000L, pending);
+                manager.setWindow(AlarmManager.RTC_WAKEUP, 15 * 60_000L, at, pending);
             }
         } catch (Exception e) {
             try {
@@ -208,8 +208,8 @@ final class ReminderScheduler {
             String text = context.getString(daily ? R.string.reminder_daily_text : R.string.reminder_payday_text);
             NotificationCompat.Builder builder = new NotificationCompat.Builder(context, CHANNEL_ID)
                     .setSmallIcon(R.drawable.ic_stat_reminder)
-                    .setTitle(context.getString(daily ? R.string.reminder_daily_title : R.string.reminder_payday_title))
-                    .setText(text)
+                    .setContentTitle(context.getString(daily ? R.string.reminder_daily_title : R.string.reminder_payday_title))
+                    .setContentText(text)
                     .setStyle(new NotificationCompat.BigTextStyle().bigText(text))
                     .setContentIntent(content)
                     .setAutoCancel(true)
