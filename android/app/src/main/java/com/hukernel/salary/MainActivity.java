@@ -35,12 +35,14 @@ import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.Toast;
+import android.window.SplashScreen;
 
 import androidx.activity.OnBackPressedCallback;
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
+import androidx.annotation.RequiresApi;
 import androidx.biometric.BiometricManager;
 import androidx.biometric.BiometricPrompt;
 import androidx.core.content.ContextCompat;
@@ -99,6 +101,9 @@ public class MainActivity extends FragmentActivity {
     private long updateDownloadId = -1;
     private BroadcastReceiver downloadReceiver;
     private boolean pageReady = false;      // 网页加载完了（至少执行到了脚本末尾）
+    private boolean pagePainted = false;    // 网页已经画出第一帧带内容的画面
+    private View splashHold;                // Android 12 起接管过来的系统启动画面：留着它，等网页画出第一帧再撤
+    private long visualStateSeq = 0;        // postVisualStateCallback 的请求编号
     private String pendingAction = null;    // 页面还没加载完时收到的动作（如从快捷方式进入），加载完再执行
     private boolean uiDark = false;         // 窗口此刻按深色还是浅色铺底
     private int lastNightMode;              // 上一次看到的系统深浅色，变了才通知页面
@@ -143,6 +148,9 @@ public class MainActivity extends FragmentActivity {
         setContentView(R.layout.activity_main);
         webView = findViewById(R.id.web);
         applySystemBars();
+        // Android 12 起系统的启动画面在"应用画出第一帧"时就撤，而那一刻网页还没画出来，中间是一段只有底色的空白。
+        // 把启动画面留住，等网页画出第一帧（Bridge.pagePainted）再淡出
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) holdSplash();
 
         // 应用锁：开着的话先盖上遮罩，验证通过之前不露出内容
         lockOverlay = findViewById(R.id.lockOverlay);
@@ -521,6 +529,53 @@ public class MainActivity extends FragmentActivity {
         return Math.round(100 * Math.min(1.3f, fontScale));
     }
 
+    /* ---------- 启动图：留到网页画出第一帧 ---------- */
+
+    /** Android 12 起：接管系统的启动画面。系统准备撤下它的时候（应用画出了第一帧）会交给这里，不调用 remove 它就一直盖在窗口上 */
+    @RequiresApi(Build.VERSION_CODES.S)
+    private void holdSplash() {
+        getSplashScreen().setOnExitAnimationListener(splash -> {
+            splashHold = splash;
+            // 网页万一一直没有报"画出来了"（比如脚本中途出错）：过几秒也撤，不能让启动图一直留着
+            if (webView != null) webView.postDelayed(() -> { if (splashHold != null) dismissSplash(); }, 6000);
+            if (pagePainted) dismissSplash();
+        });
+    }
+
+    /** 网页画出第一帧了（网页启动后通过 SalaryApp.pagePainted 告诉我们） */
+    private void onPagePainted() {
+        pagePainted = true;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) dismissSplash();
+    }
+
+    /** 撤下启动图：等 WebView 把网页的这一帧真正画到屏幕上，再淡出 */
+    @RequiresApi(Build.VERSION_CODES.S)
+    private void dismissSplash() {
+        final SplashScreen.SplashScreenView splash = (SplashScreen.SplashScreenView) splashHold;
+        final WebView web = webView;
+        if (splash == null || web == null) return;
+        splashHold = null;
+        final Runnable fade = new Runnable() {
+            private boolean done = false;
+            @Override
+            public void run() {
+                if (done) return;
+                done = true;
+                if (splash.getParent() != null) splash.animate().alpha(0f).setDuration(220).withEndAction(splash::remove).start();
+            }
+        };
+        // postVisualStateCallback：调用那一刻的网页状态画出来之后回调（和 WebView 的绘制对上的官方办法）。
+        // 它万一不回调，稍等一会儿也淡出
+        web.postVisualStateCallback(++visualStateSeq, new WebView.VisualStateCallback() {
+            @Override
+            public void onComplete(long requestId) { fade.run(); }
+
+            @Override
+            public void onPostDraw(long requestId) { fade.run(); }
+        });
+        web.postDelayed(fade, 400);
+    }
+
     /** 状态栏 / 导航栏的底色和图标颜色、窗口底色，和页面当前的浅色 / 深色保持一致 */
     private void applySystemBars() {
         int bg = ContextCompat.getColor(this, uiDark ? R.color.app_background_dark : R.color.app_background);
@@ -588,6 +643,12 @@ public class MainActivity extends FragmentActivity {
                 uiDark = dark;
                 applySystemBars();
             });
+        }
+
+        /** 网页已经画出第一帧带内容的画面：可以撤下启动图了 */
+        @JavascriptInterface
+        public void pagePainted() {
+            runOnUiThread(MainActivity.this::onPagePainted);
         }
 
         /** 系统此刻是不是深色模式。页面用它判断"跟随系统"时该用哪种外观 */

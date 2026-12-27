@@ -174,18 +174,44 @@ jobs:
           sha256sum "${APK}" > "${APK}.sha256"
           ls -la "${APK}" "${APK}.sha256"
 
+      # 发行版正文里"这次更新了什么"：取发版那次提交的说明（提交说明里 <!-- release-notes --> 和 <!-- /release-notes -->
+      # 之间的几行，是写给用户看的），没有这一段就用整段提交说明。应用里"发现新版本"弹窗显示的就是这一段，
+      # 所以提交说明里要写清楚这次改了什么
+      - name: 整理更新说明
+        id: notes
+        shell: bash
+        run: |
+          MSG="$(git log -1 --format=%b)"
+          NOTES="$(awk '/^<!-- *release-notes *-->[[:space:]]*$/{f=1;next} /^<!-- *\/release-notes *-->[[:space:]]*$/{f=0} f' <<< "${MSG}")"
+          if [ -z "$(printf '%s' "${NOTES}" | tr -d '[:space:]')" ]; then NOTES="${MSG}"; fi
+          if [ -z "$(printf '%s' "${NOTES}" | tr -d '[:space:]')" ]; then
+            echo "::warning title=提交说明是空的::发版的那次提交没有写说明，发行版里就没法告诉用户这次更新了什么"
+            NOTES="（这个版本没有写更新说明）"
+          fi
+          {
+            echo 'text<<SALARY_NOTES_EOF'
+            printf '%s\n' "${NOTES}"
+            echo 'SALARY_NOTES_EOF'
+          } >> "${GITHUB_OUTPUT}"
+
       - name: 上传到发行版
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v${{ steps.version.outputs.name }}
           name: v${{ steps.version.outputs.name }}
-          generate_release_notes: true
           fail_on_unmatched_files: true
           files: |
             salary-app-*.apk
             salary-app-*.apk.sha256
+          # 正文分两段：先是这次更新了什么（应用里的弹窗只显示这一段），然后才是安装方法。
+          # version-code 注释放在最后：工作流靠它比较整数版本号，网页上看不到；老版本应用的弹窗会把它原样显示出来，放在最后最不碍眼
           body: |
-            <!-- version-code: ${{ steps.version.outputs.code }} -->
-            安卓安装包：下载下面的 `salary-app-…apk` 安装（系统会要求允许“安装未知应用”）。
+            ## 这次更新了什么
 
-            已经装过旧版本的话，在应用的“显示与外观 → 检查更新”里可以直接更新，数据会保留。
+            ${{ steps.notes.outputs.text }}
+
+            ## 安装
+
+            安装包：下载下面的 `salary-app-${{ steps.version.outputs.name }}.apk` 安装（系统会要求允许“安装未知应用”）。已经装过旧版本的话，在应用的“显示与外观 → 检查更新”里可以直接更新，数据会保留。
+
+            <!-- version-code: ${{ steps.version.outputs.code }} -->

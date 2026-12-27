@@ -5,6 +5,8 @@
          页面加载后外观再变化，由 MainActivity.applySystemBars 现场改 -->
     <style name="Theme.Salary" parent="android:Theme.Material.Light.NoActionBar">
         <item name="android:windowBackground">@color/app_background</item>
+        <!-- Android 12 起启动画面（中间带图标的那一屏）的底色：和窗口底色一致，启动画面换成窗口时不跳色 -->
+        <item name="android:windowSplashScreenBackground">@color/app_background</item>
         <item name="android:statusBarColor">@color/app_background</item>
         <item name="android:navigationBarColor">@color/app_background</item>
         <!-- 深色图标（状态栏 / 导航栏是浅色底） -->
@@ -15,6 +17,7 @@
 
     <style name="Theme.Salary.Dark" parent="android:Theme.Material.NoActionBar">
         <item name="android:windowBackground">@color/app_background_dark</item>
+        <item name="android:windowSplashScreenBackground">@color/app_background_dark</item>
         <item name="android:statusBarColor">@color/app_background_dark</item>
         <item name="android:navigationBarColor">@color/app_background_dark</item>
         <!-- 浅色图标（深色底） -->

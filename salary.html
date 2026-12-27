@@ -6,10 +6,10 @@
   <meta name="description" content="工资分配与收支记账：四账户比例分配、趋势图表、分类构成、月度预算">
   <!-- 版本标记：发布后用来确认线上已是新版。语义化版本号 主.次.修订（如 1.0.0）：修 bug 加修订号，加功能加次版本号，不兼容的大改加主版本号。
        发行版的标签就是它前面加个 v；发布流程见 .github/workflows/android-release.yml -->
-  <meta name="salary-app-version" content="1.3.4">
+  <meta name="salary-app-version" content="1.3.5">
   <!-- 安卓内部的整数版本号（用户看不到）：每次发版都要加大，手机才允许覆盖安装。
        最早三个版本用的是日期编号，整数版本号排到了 2026122703，从 2026122704 起接着排 -->
-  <meta name="salary-app-version-code" content="2026122708">
+  <meta name="salary-app-version-code" content="2026122709">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="apple-mobile-web-app-title" content="资产分配">
@@ -5167,7 +5167,7 @@
   const topbarTitleEl = document.getElementById('topbarTitle');
   const narrowScreen = matchMedia('(max-width: 899px)');
   const BAR_TRAVEL = 38;                           // 滚过这么多像素，大标题完全收起
-  let scrollFrame = 0, barShown = NaN, barAnim = 0, barTitle = '';
+  let barShown = NaN, barAnim = 0, barTitle = '';
 
   function paintTopbar(progress) {
     if (progress === barShown) return;
@@ -5175,19 +5175,21 @@
     topbarEl.style.setProperty('--p', progress.toFixed(3));
     topbarEl.classList.toggle('is-condensed', progress >= 0.5);
   }
-  // 正在看的那个板块：屏幕上方约三分之一处的位置落在哪张卡片里，标题就是哪一块。
-  // 不用"顶到顶栏下沿"判断——页面最后一块滚到底也顶不到顶栏，那样它永远不会成为标题
+  // 正在看的那个板块：顶边已经升到顶栏下沿的那张卡片，也就是此刻贴在标题正下方的那一块——上一块这时刚好整个走完。
+  // 以前用的是"屏幕上方约三分之一"那条线，上一块的内容还占着大半屏幕时标题就先换了，看着像换早了。
+  // 最后几块滚到底也升不到顶栏：页面快到底（还剩 160px 以内）时把这条线往下放宽，最多到可视区域的一半，它们也轮得到
   function topbarSectionTitle() {
     const page = pageEls.find(el => el.classList.contains('active'));
     const fallback = PAGE_TITLE[page ? page.dataset.page : ''] || '资产分配';
     if (!page || page.dataset.page !== 'overview') return fallback;
-    const line = Math.max(topbarEl.getBoundingClientRect().bottom + 14, window.innerHeight * 0.34);
+    const bar = topbarEl.getBoundingClientRect().bottom, view = Math.max(0, window.innerHeight - bar);
+    const left = document.documentElement.scrollHeight - window.innerHeight - window.scrollY;      // 还能往下滚多少
+    const line = bar + 14 + Math.max(0, view * 0.5 - 14) * clamp(1 - left / 160, 0, 1);
     let title = fallback;
     $$('[data-title]', page).forEach(el => { if (el.getBoundingClientRect().top <= line) title = el.dataset.title; });
     return title;
   }
   function syncTopbar() {
-    scrollFrame = 0;
     if (!topbarEl) return;
     // 宽屏的顶栏不吸顶，随页面滚走，不需要收起
     const target = narrowScreen.matches ? clamp(window.scrollY / BAR_TRAVEL, 0, 1) : 0;
@@ -5205,19 +5207,21 @@
       };
       barAnim = requestAnimationFrame(step);
     }
-    // 小标题：换了字就轻轻浮上来一下（只在看得见的时候）
+    // 小标题：换了字就轻轻浮上来一下（只在看得见的时候）。一开始就有四成多不透明、只播 180 毫秒：
+    // 原来从全透明淡入 240 毫秒，换字的那一下看着像慢了半拍
     const next = topbarSectionTitle();
     if (next !== barTitle) {
       barTitle = next;
       if (topbarTitleEl) {
         topbarTitleEl.textContent = next;
         if (topbarEl.classList.contains('is-condensed') && !reducedMotion() && topbarTitleEl.animate) {
-          topbarTitleEl.animate([{ opacity: 0, transform: 'translateY(7px)' }, { opacity: 1, transform: 'none' }], { duration: 240, easing: 'cubic-bezier(.32,.72,0,1)' });
+          topbarTitleEl.animate([{ opacity: .45, transform: 'translateY(5px)' }, { opacity: 1, transform: 'none' }], { duration: 180, easing: 'cubic-bezier(.32,.72,0,1)' });
         }
       }
     }
   }
-  document.addEventListener('scroll', () => { if (!scrollFrame) scrollFrame = requestAnimationFrame(syncTopbar); }, { passive: true });
+  // 在滚动事件里直接更新，不等下一帧：滚动的位置和标题在同一帧里对上（滚动事件本来就是每帧一次）
+  document.addEventListener('scroll', syncTopbar, { passive: true });
   narrowScreen.addEventListener('change', syncTopbar);
 
   /* ---------- 弹层：打开时锁滚动、背后的页面缩小让位、标签栏收起 ---------- */
@@ -5476,17 +5480,23 @@
     const a = parse(latest), b = parse(current);
     return !!a && !!b && (a[0] - b[0] || a[1] - b[1] || a[2] - b[2]) > 0;
   };
-  // 发行说明是 GitHub 自动生成的提交列表：去掉链接和署名，只留下每一条改动的文字
-  const releaseNotes = body => (body || '')
-    .replace(/\s+in\s+https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/commit\/[0-9a-f]+/g, '')   // 每条改动后面的提交链接
-    .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')                                             // [文字](链接) → 文字
-    .replace(/\s+by\s+@[\w-]+/g, '')                                                     // 署名
-    .replace(/^\s*\**\s*Full Changelog\b.*$/gmi, '')                          // 自动生成的"完整变更记录"那一行
-    .replace(/^\s*What's Changed\s*:?\s*$/gmi, '更新内容')                  // GitHub 自动加的英文标题
-    .replace(/\*\*/g, '')
-    .replace(/^#+\s*/gm, '')
-    .split('\n').map(l => l.trim().replace(/^\*\s+/, '· ')).filter(Boolean).join('\n')
-    .slice(0, 1500);
+  // 发行说明：发行版正文里"这次更新了什么"那一段（发版的工作流从提交说明里摘出来写进去的），
+  // 弹窗里要告诉用户的是更新了什么，不是怎么安装。没有这一段的旧发行版退回整段正文。
+  // 源码注释（<!-- version-code: … --> 是工作流记整数版本号用的）、链接、署名都去掉，只留文字
+  const releaseNotes = body => {
+    const plain = (body || '').replace(/<!--[\s\S]*?-->/g, '');
+    const section = /^#+[ \t]*这次更新了什么[^\n]*\n([\s\S]*?)(?=^#+[ \t]|(?![\s\S]))/m.exec(plain);
+    return (section ? section[1] : plain)
+      .replace(/\s+in\s+https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/commit\/[0-9a-f]+/g, '')   // 每条改动后面的提交链接
+      .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')                                             // [文字](链接) → 文字
+      .replace(/\s+by\s+@[\w-]+/g, '')                                                     // 署名
+      .replace(/^\s*\**\s*Full Changelog\b.*$/gmi, '')                          // 自动生成的"完整变更记录"那一行
+      .replace(/^#+\s*/gm, '')                                                 // 先去掉标题的 #，下一句才认得出 GitHub 自动加的英文标题
+      .replace(/^\s*What's Changed\s*:?\s*$/gmi, '更新内容')
+      .replace(/\*\*/g, '')
+      .split('\n').map(l => l.trim().replace(/^[\*\-•]\s+/, '· ')).filter(Boolean).join('\n')
+      .slice(0, 1500);
+  };
 
   function checkForUpdate(manual) {
     if (!appBridge) return Promise.resolve();
@@ -6201,8 +6211,16 @@
   updateRatioUI();
   render();
   syncPills();
-  // 首次入场的"升起"播完就把开关摘掉：之后切换标签只轻轻滑到位，不再重播
-  setTimeout(() => pagesEl.classList.remove('is-boot'), reducedMotion() ? 0 : 1500);
+  // 首次入场的"升起"播完就把开关摘掉：之后切换标签只轻轻滑到位，不再重播。
+  // 安装包里不做这个入场动画：有启动图挡着，只能看到后半截，揭开时页面还是半空的
+  const launchCover = !!(appBridge && typeof appBridge.pagePainted === 'function');
+  if (launchCover) pagesEl.classList.remove('is-boot');
+  else setTimeout(() => pagesEl.classList.remove('is-boot'), reducedMotion() ? 0 : 1500);
+  // 安装包：等第一帧带内容的画面画出来，再告诉原生撤下启动图。系统的启动图在应用画出第一帧时就撤了，
+  // 而那一刻网页还没画出来，中间会有一段只有底色的空白
+  if (launchCover) {
+    requestAnimationFrame(() => requestAnimationFrame(() => { try { appBridge.pagePainted(); } catch (e) { /* 原生壳那边出了问题就算了，它有自己的兜底 */ } }));
+  }
   if (appBridge) setTimeout(autoCheckUpdate, 6000);                      // 安装包：启动后到 GitHub 看一眼有没有新版本
   if (appBridge) setTimeout(runAutoBackup, 9000);                        // 安装包：该自动备份了就存一份
   // 地址栏伸缩、拖动窗口都会连续触发 resize：防抖后让胶囊归位并重画图表，且不带动画
