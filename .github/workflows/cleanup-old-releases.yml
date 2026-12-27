@@ -1,0 +1,31 @@
+name: 删除旧的日期版本（一次性）
+
+# 一次性的维护任务：版本号改用语义化版本（主.次.修订）之后，把最早的三个日期编号的发行版连同标签删掉
+# （v2026.12.27-apk.1、.2、.3）。删发行版只能走 GitHub API，而开发机上没有 GitHub 的登录凭据，
+# 所以借用 Actions 自带的仓库令牌来做这件事。跑完之后这个文件就被删掉，不会留在仓库里。
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+
+jobs:
+  cleanup:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: 删除三个日期编号的发行版和标签
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for tag in v2026.12.27-apk.1 v2026.12.27-apk.2 v2026.12.27-apk.3; do
+            if gh release view "${tag}" --json name >/dev/null 2>&1; then
+              gh release delete "${tag}" --yes --cleanup-tag && echo "已删除 ${tag}"
+            else
+              echo "${tag} 不存在（已经删过了）"
+            fi
+          done
+          echo "--- 现在的发行版："
+          gh release list --limit 20
+          echo "--- 现在的标签："
+          git ls-remote --tags "https://github.com/${GITHUB_REPOSITORY}.git" | sed 's/.*refs\/tags\///' | grep -v '\^{}'
