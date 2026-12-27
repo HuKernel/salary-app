@@ -6,10 +6,10 @@
   <meta name="description" content="工资分配与收支记账：四账户比例分配、趋势图表、分类构成、月度预算">
   <!-- 版本标记：发布后用来确认线上已是新版。语义化版本号 主.次.修订（如 1.0.0）：修 bug 加修订号，加功能加次版本号，不兼容的大改加主版本号。
        发行版的标签就是它前面加个 v；发布流程见 .github/workflows/android-release.yml -->
-  <meta name="salary-app-version" content="1.3.5">
+  <meta name="salary-app-version" content="1.4.0">
   <!-- 安卓内部的整数版本号（用户看不到）：每次发版都要加大，手机才允许覆盖安装。
        最早三个版本用的是日期编号，整数版本号排到了 2026122703，从 2026122704 起接着排 -->
-  <meta name="salary-app-version-code" content="2026122709">
+  <meta name="salary-app-version-code" content="2026122710">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="apple-mobile-web-app-title" content="资产分配">
@@ -322,6 +322,7 @@
     /* 当前页单独成一层合成：滚动时新露出来的卡片不必在滚动途中反复重画（带阴影的玻璃卡片画起来慢），
        这是总览页滚动掉帧的原因。只改合成方式，画面上看不出任何变化 */
     .page.active { will-change: transform; }
+    .pages__spacer { display: none; }
     /* 手机：三页横向排开，可以像翻页一样左右滑动切换（手势由脚本处理，竖向滚动仍然交给浏览器）。
        非当前页平时完全不渲染：既不占高度，也不会把文档撑出一段滚不到内容的空白（记账页比总览矮很多）；
        只在翻页动画进行中才铺到两侧，松手回弹或翻过去之后又收起。
@@ -337,13 +338,33 @@
       .pages.is-dragging, .pages.is-settling { will-change: transform; }
       .pages.is-dragging { user-select: none; -webkit-user-select: none; }
       .pages.is-dragging .rec:active { transform: none; }
+      /* 三页叠放：三页平时都排好版、叠在同一位置，只有当前页看得见——其余的透明度 0、压在当前页下面，
+         高出来的部分被容器裁掉（只裁上下：左右还得留给翻页时铺在两侧的邻页；多留 48 像素，卡片四周的阴影不被切）。
+         切换只是换一下透明度和层级，不必把新一页从头排一遍：那一遍重排是切换"先顿一下才出来"的主因
+         （cpu×4 下整次切换从约 60ms 降到约 11ms）。
+         容器的高度靠一个在文档流里的占位块撑着，高度由脚本按当前页设置（fitPages）。不直接设在容器上：
+         容器一变高，叠在里面的页就得跟着重排一遍，等于白叠。
+         .is-stale 的页（藏着的页刚被重新渲染过）先不参与排版，等主线程空闲了再展开（markStale / warmPages） */
+      @supports (overflow: clip) and (overflow-clip-margin: 0px) {
+        .pages { overflow-y: clip; overflow-clip-margin: 48px; }
+        .pages__spacer { display: block; height: 0px; }
+        .page:not(.active) { display: grid; }
+        .page, .page.active { position: absolute; top: 0; left: 0; z-index: 0; opacity: 0; }
+        .page.active { opacity: 1; z-index: 1; }
+        .page.is-stale:not(.active) { content-visibility: hidden; }
+        .pages.is-dragging > .page:not(.active), .pages.is-settling > .page:not(.active) { opacity: 1; }
+        /* 翻页途中不裁：铺在两侧的邻页可能比当前页高，让它整个露出来（和叠放之前一样），翻完了再裁 */
+        .pages.is-dragging, .pages.is-settling { overflow-y: visible; overflow-clip-margin: 0; }
+      }
     }
     /* 入场动画分两种，都挂在"用完即摘"的类上——页面收起再展开时，里面的 CSS 动画会从头重播，常驻的话每次切换都会重演一遍：
        · 第一次打开：卡片依次"升起"（.pages.is-boot，播完后由脚本摘掉）
        · 之后点标签切换：整页轻轻滑到位（.page.is-enter，只动 transform、不动 opacity——祖先一透明，
          里面带背景模糊的滑块就取样不到页面了）；从旁边滑进来的页面不加这个类，直接停在终点
        backwards 而不是 both：动画结束后把 transform 交还给 hover / 按压状态 */
-    .pages.is-boot .page.active > * { animation: rise .55s var(--ease) backwards; animation-delay: calc(var(--i, 0) * 45ms); }
+    /* 这里不能写 .page.active > *：active 出现在中间、后面又跟着通配的子元素，浏览器就得在任何元素换 active 类时
+       把它下面的子元素全部重算一遍（每页多 10–18ms）。藏着的页要么不渲染、要么透明度 0，这个动画播不播都看不见 */
+    .pages.is-boot > .page > * { animation: rise .55s var(--ease) backwards; animation-delay: calc(var(--i, 0) * 45ms); }
     @keyframes rise { from { opacity: 0; transform: translateY(14px) scale(.99); } to { opacity: 1; transform: none; } }
     .page.is-enter { animation: settle .28s var(--ease); }
     @keyframes settle { from { transform: translateY(10px); } to { transform: none; } }
@@ -543,7 +564,15 @@
     .rec-group { overflow: hidden; }
     .rec-group__head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; padding: 11px 16px 3px; font-size: 13px; font-weight: 700; color: var(--t2); }
     .rec-group__sum { font-size: 12.5px; font-weight: 650; color: var(--t3); white-space: nowrap; }
-    .rec { display: grid; grid-template-columns: 44px minmax(0, 1fr) auto; align-items: center; gap: 8px 12px; padding: 10px 14px 11px; }
+    /* 每笔一行：图标、标题、账户（提上来放在中间）、金额。编辑 / 删除垫在行底下，左滑露出来（脚本见"流水行：左滑"）：
+       .rec__swipe 是跟着手指走的前景，.rec__acts 是操作区；--sx 是前景左移的像素数，操作区按它从右边跟进 */
+    .rec { position: relative; overflow: hidden; }
+    .rec__swipe { display: grid; grid-template-columns: 44px minmax(0, 1fr) auto auto; align-items: center; gap: 8px 12px; padding: 10px 14px 11px; transform: translateX(var(--sx, 0px)); touch-action: pan-y; user-select: none; -webkit-user-select: none; }
+    .rec.is-swiping .rec__swipe { will-change: transform; }
+    .rec__acts { position: absolute; top: 0; right: 0; bottom: 0; display: flex; align-items: center; gap: 2px; padding: 0 5px 0 3px; background: var(--well); transform: translateX(calc(var(--sx, 0px) + 100%)); }
+    .rec__acct { display: flex; align-items: center; gap: 5px; max-width: 96px; font-size: 12.5px; font-weight: 600; color: var(--t3); white-space: nowrap; }
+    .rec__acct > span { overflow: hidden; text-overflow: ellipsis; }
+    .rec__acct .dot { width: 6px; height: 6px; box-shadow: none; }
     .rec + .rec { box-shadow: inset 0 1px 0 var(--divider); }
     @media (hover: hover) {
       .rec:hover { background: rgba(255, 255, 255, .26); }
@@ -556,12 +585,12 @@
     .rec__main b { font-size: 14.5px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .rec__main span { font-size: 13px; color: var(--t3); line-height: 1.35; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
     .rec__amt { font-size: 15px; font-weight: 800; white-space: nowrap; text-align: right; }
-    .rec__foot { grid-column: 2 / -1; display: flex; align-items: center; justify-content: space-between; gap: 6px 12px; flex-wrap: wrap; }
+    /* 收入那一行的四个账户标签占一行，放在第二行 */
+    .rec__foot { grid-column: 2 / -1; display: flex; align-items: center; gap: 6px 12px; flex-wrap: wrap; }
     .rec__meta { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; min-width: 0; }
-    .rec__actions { display: flex; gap: 2px; margin-left: auto; }
     /* 行里的编辑 / 删除：看着还是 32 的小圆钮（6 像素的透明边框不画出来），可点区域是 44×44——手指好点，
        两个按钮各占各的、互不重叠，删除也不会因为区域变大而误触 */
-    .rec__actions .iconbtn--xs { width: 44px; height: 44px; border: 6px solid transparent; background-clip: padding-box; box-shadow: inset 0 1px 0 var(--g-hi), inset 0 0 0 1px var(--g-lo), var(--g-shadow-tight); }
+    .rec__acts .iconbtn--xs { width: 44px; height: 44px; border: 6px solid transparent; background-clip: padding-box; box-shadow: inset 0 1px 0 var(--g-hi), inset 0 0 0 1px var(--g-lo), var(--g-shadow-tight); }
     .chip-info { display: inline-flex; align-items: center; gap: 5px; height: 26px; padding: 0 8px; border-radius: 999px; font-size: 12.5px; font-weight: 650; color: var(--t2); background: var(--well); white-space: nowrap; font-variant-numeric: tabular-nums; }
     .chip-info .dot { width: 6px; height: 6px; box-shadow: none; }
     .empty { padding: 32px 16px; text-align: center; color: var(--t2); font-size: 13.5px; }
@@ -729,6 +758,17 @@
     .list-row__main span { display: block; font-size: 12.5px; color: var(--t3); margin-top: 2px; }
     .list-row__amt { font-weight: 800; white-space: nowrap; font-size: 14px; }
     .list-empty { font-size: 13px; color: var(--t3); padding: 20px 0; text-align: center; }
+    /* 分类管理：每行右边是把手的按钮，按住上下拖动排序（脚本见"分类管理里的拖动排序"）。
+       拖动中的那一行浮在最上面，其余的行用 transform 给它让位 */
+    #categoryManageList { max-height: min(36vh, 300px); }        /* 留出地方给提示和下面的关闭按钮，不用把整个面板撑到头 */
+    .cat-hint { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 0 0 2px; font-size: 12.5px; color: var(--t3); }
+    .cat-row { padding-right: 0; transition: transform .18s var(--ease); }
+    .cat-row__base { margin-left: 6px; padding: 1px 7px; border-radius: 999px; font-size: 11px; font-style: normal; font-weight: 600; color: var(--t3); background: var(--well); vertical-align: 1px; }
+    .cat-drag { display: grid; place-items: center; flex: 0 0 auto; width: 44px; height: 44px; margin-right: -8px; border-radius: 14px; color: var(--t3); cursor: grab; touch-action: none; }
+    .cat-drag:active { color: var(--t2); background: var(--well); }
+    .cat-row.is-dragging { position: relative; z-index: 2; transition: none; background: var(--bar-fill); box-shadow: var(--g-shadow); border-radius: 14px; cursor: grabbing; }
+    .list-scroll.is-sorting { user-select: none; -webkit-user-select: none; }
+    .list-scroll.is-sorting .cat-row:not(.is-dragging) { pointer-events: none; }
     .note { font-size: 13px; color: var(--t3); line-height: 1.55; margin: 12px 0; }
     .import-result { margin-top: 12px; padding: 12px; border-radius: 16px; background: color-mix(in srgb, var(--c-income) 14%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--c-income) 30%, transparent); }
     .import-result p { font-size: 13px; line-height: 1.5; color: var(--t2); }
@@ -787,12 +827,14 @@
       .topbar .actions { gap: 3px; }
       .row2 { grid-template-columns: minmax(0, 1fr); }
     }
-    /* 宽屏的流水页和通栏的最近流水：每笔摊成一行——图标、标题、标签、金额、操作 */
+    /* 宽屏的流水页和通栏的最近流水：每笔摊成一行——图标、标题、账户 / 标签、金额、操作。
+       地方够，操作区直接摊在末尾，不用左滑（脚本读到 --rec-inline 就不藏操作区） */
     @container (min-width: 760px) {
-      :is(#pageRecords, #recentList) .rec { grid-template-columns: 44px minmax(0, 1fr) auto auto auto; }
+      :is(#pageRecords, #recentList) .rec { --rec-inline: 1; display: grid; grid-template-columns: 44px minmax(0, 1fr) auto auto auto; align-items: center; gap: 8px 12px; padding: 10px 14px 11px; }
+      :is(#pageRecords, #recentList) .rec__swipe { display: contents; }
       :is(#pageRecords, #recentList) .rec__foot { display: contents; }
-      :is(#pageRecords, #recentList) .tile { order: 0; } :is(#pageRecords, #recentList) .rec__main { order: 1; } :is(#pageRecords, #recentList) .rec__meta { order: 2; }
-      :is(#pageRecords, #recentList) .rec__amt { order: 3; min-width: 110px; } :is(#pageRecords, #recentList) .rec__actions { order: 4; }
+      :is(#pageRecords, #recentList) .tile { order: 0; } :is(#pageRecords, #recentList) .rec__main { order: 1; } :is(#pageRecords, #recentList) .rec__meta, :is(#pageRecords, #recentList) .rec__acct { order: 2; }
+      :is(#pageRecords, #recentList) .rec__amt { order: 3; min-width: 110px; } :is(#pageRecords, #recentList) .rec__acts { order: 4; position: static; transform: none; background: none; padding: 0; margin-left: auto; }
     }
     .btn--ghost.btn--danger { color: var(--c-expense-text); }
     .list-row .dot { width: 7px; height: 7px; }
@@ -1111,9 +1153,9 @@
           <div class="page-head"><h2>记一笔</h2><p>任意收入都可以自定义名称与具体入账日期，并按当前比例分配；日常消费从对应账户直接扣减。</p></div>
           <div class="entry-grid">
             <article class="card glass">
-              <div class="seg"><span class="seg__pill js-pill"></span><button id="tabSalaryBtn" class="active" onclick="switchForm('salary')">收入入账</button><button id="tabExpenseBtn" onclick="switchForm('expense')">支出扣减</button><button id="tabTransferBtn" onclick="switchForm('transfer')">账户转账</button></div>
+              <div class="seg"><span class="seg__pill js-pill"></span><button id="tabSalaryBtn" onclick="switchForm('salary')">收入入账</button><button id="tabExpenseBtn" class="active" onclick="switchForm('expense')">支出扣减</button><button id="tabTransferBtn" onclick="switchForm('transfer')">账户转账</button></div>
 
-              <div id="salaryForm" class="form">
+              <div id="salaryForm" class="form" hidden>
                 <div class="row2">
                   <div class="field"><label for="incomeName">收入名称 / 来源</label><input type="text" id="incomeName" class="control" placeholder="如：工资、奖金" autocomplete="off"></div>
                   <div class="field"><label for="salaryDateBtn">入账日期</label><button type="button" class="control pick" id="salaryDateBtn" data-pick="salaryDate" aria-haspopup="dialog"><span class="pick__value"></span><i data-icon="calendar" class="icon icon--sm"></i></button><input type="date" id="salaryDate" class="pick-native" tabindex="-1" aria-hidden="true"></div>
@@ -1140,7 +1182,7 @@
                 <div class="field__extra"><button type="button" class="link" id="salaryCancelEdit" hidden onclick="cancelEdit('salary')">取消编辑，改为记新的一笔</button></div>
               </div>
 
-              <div id="expenseForm" class="form" hidden>
+              <div id="expenseForm" class="form">
                 <div class="row2">
                   <div class="field"><label for="expenseDateBtn">支出日期</label><button type="button" class="control pick" id="expenseDateBtn" data-pick="expenseDate" aria-haspopup="dialog"><span class="pick__value"></span><i data-icon="calendar" class="icon icon--sm"></i></button><input type="date" id="expenseDate" class="pick-native" tabindex="-1" aria-hidden="true"></div>
                   <div class="field">
@@ -1177,7 +1219,7 @@
                 </div>
                 <div class="field"><label for="expenseNote">用途备注</label><input type="text" id="expenseNote" class="control" placeholder="如：超市、午饭" autocomplete="off"></div>
                 <button class="btn" id="expenseSubmitBtn" style="--tint:var(--c-expense)" onclick="addExpense()">确认支出扣减</button>
-                <div class="field__extra"><button type="button" class="link" id="expenseCancelEdit" hidden onclick="cancelEdit('expense')">取消编辑，改为记新的一笔</button><button type="button" class="link" onclick="openCategoryManageModal()">管理自定义分类</button></div>
+                <div class="field__extra"><button type="button" class="link" id="expenseCancelEdit" hidden onclick="cancelEdit('expense')">取消编辑，改为记新的一笔</button><button type="button" class="link" onclick="openCategoryManageModal()">分类管理</button></div>
               </div>
 
               <div id="transferForm" class="form" hidden>
@@ -1427,7 +1469,8 @@
   <div class="modal-overlay" id="categoryManageModal" role="dialog" aria-modal="true" aria-labelledby="categoryTitle">
     <div class="modal-box">
       <div class="grabber"></div>
-      <div class="sheet__head"><h3 id="categoryTitle">自定义分类管理</h3><button class="iconbtn iconbtn--sm glass press" data-close="categoryManageModal" aria-label="关闭"><i data-icon="close" class="icon icon--sm"></i></button></div>
+      <div class="sheet__head"><h3 id="categoryTitle">支出分类管理</h3><button class="iconbtn iconbtn--sm glass press" data-close="categoryManageModal" aria-label="关闭"><i data-icon="close" class="icon icon--sm"></i></button></div>
+      <p class="cat-hint"><span>按住把手上下拖动可调整顺序</span><button type="button" class="link" onclick="resetCategoryOrder()">恢复默认顺序</button></p>
       <div class="list-scroll" id="categoryManageList"></div>
       <button class="btn btn--ghost mt" data-close="categoryManageModal">关闭</button>
     </div>
@@ -1718,13 +1761,14 @@
   function backupPayload() {
     return {
       app: 'salary-book',
-      version: 3,
+      version: 4,                              // 4：多了分类的顺序（categoryOrder）
       exportedAt: new Date().toISOString(),
       ratios,
       salaryRecords,
       expenseRecords,
       transferRecords,
       customCategories,
+      categoryOrder: sortedCategories(),
       budget: getBudget()
     };
   }
@@ -1856,7 +1900,7 @@
       if (!ok) return;
 
       // 覆盖前留一份当前数据，导入后可一键撤销
-      preImportSnapshot = { ratios, salaryRecords, expenseRecords, transferRecords, customCategories, hasBudget: true, budget: getBudget() };
+      preImportSnapshot = { ratios, salaryRecords, expenseRecords, transferRecords, customCategories, categoryOrder: categoryOrderList, hasBudget: true, budget: getBudget() };
 
       ratios = clean.ratios || { ...defaultRatios };
       tempEditRatios = { ...ratios };
@@ -1867,6 +1911,11 @@
       if (clean.hasCategories) {
         customCategories = clean.customCategories;
         localStorage.setItem(CUSTOM_CATEGORY_KEY, JSON.stringify(customCategories));
+      }
+      // 备份里带了分类的顺序就用它的（只留现在还存在的分类）；旧备份没有这一项，保持现在的顺序
+      if (clean.hasCategoryOrder) {
+        categoryOrderList = clean.categoryOrder.filter(n => baseCategories.includes(n) || customCategories.includes(n));
+        saveCategoryOrder();
       }
       // 备份里有预算这一项才动预算（旧版本的备份没有这一项，不动现在的）
       if (clean.hasBudget) {
@@ -1962,10 +2011,15 @@
     const customCategories = hasCategories
       ? [...new Set(data.customCategories.filter(c => typeof c === 'string').map(c => c.trim().slice(0, 10)).filter(c => c && !baseCategories.includes(c)))].slice(0, 50)
       : [];
+    // 分类的顺序：只要字符串，去掉重名的、空白的和过长的（只留现在存在的分类这一步，等分类名单定下来再做）
+    const hasCategoryOrder = Array.isArray(data.categoryOrder);
+    const categoryOrder = hasCategoryOrder
+      ? [...new Set(data.categoryOrder.filter(c => typeof c === 'string').map(c => c.trim().slice(0, 10)).filter(Boolean))]
+      : [];
     const hasBudget = Object.prototype.hasOwnProperty.call(data, 'budget');
     const budgetNum = numOf(data.budget);
     const budget = budgetNum !== null && budgetNum > 0 ? budgetNum : null;
-    return { ratios, salaryRecords: salaries, expenseRecords: expenses, transferRecords: transfers, hasCategories, customCategories, hasBudget, budget, skipped };
+    return { ratios, salaryRecords: salaries, expenseRecords: expenses, transferRecords: transfers, hasCategories, customCategories, hasCategoryOrder, categoryOrder, hasBudget, budget, skipped };
   }
 
   // 撤销刚完成的导入，回到导入前的数据
@@ -1978,6 +2032,7 @@
     expenseRecords = snapshot.expenseRecords;
     transferRecords = snapshot.transferRecords;
     customCategories = snapshot.customCategories;
+    categoryOrderList = snapshot.categoryOrder || [];
     if (snapshot.hasBudget) {
       if (snapshot.budget) localStorage.setItem('monthly_budget', String(snapshot.budget));
       else localStorage.removeItem('monthly_budget');
@@ -1986,6 +2041,7 @@
 
     saveTransferStorage();
     localStorage.setItem(CUSTOM_CATEGORY_KEY, JSON.stringify(customCategories));
+    saveCategoryOrder();
     editingSalaryId = null;
     editingExpenseId = null;
     refreshCategoryOptions();
@@ -2234,13 +2290,23 @@
     const wasOverview = isPageActive('overview');
     const changed = !target.classList.contains('active');
 
+    // 手机上三页叠放（见样式表"三页叠放"）：切到刚重新渲染过的页时，先让它重新参与排版，下面的量尺寸才量得到
+    target.classList.remove('is-stale');
     $$('.page').forEach(el => {
       el.classList.toggle('active', el === target);
       if (el !== target) el.classList.remove('is-enter');           // 下次切进来时重新播一遍"滑到位"
+      // 叠放的页靠透明度藏起来，读屏软件读得到透明的内容：藏起来的页明确标成不可见
+      if (el === target) { if (el.hasAttribute('aria-hidden')) el.removeAttribute('aria-hidden'); }
+      else {
+        if (el.getAttribute('aria-hidden') !== 'true') el.setAttribute('aria-hidden', 'true');
+        markStale(el);                                                    // 刚离开的页先收起：否则它透明度 0 还要被整页重画一遍
+      }
     });
     $$('[data-nav]').forEach(el => el.classList.toggle('active', el.dataset.nav === page));
     $$('.title-page').forEach(el => { el.textContent = PAGE_TITLE[page] || '资产分配'; });
 
+    closeRecOutside(target);                                              // 离开的页上如果有一行滑开着，直接收起
+    fitPages();                                                          // 占位块的高度换成新一页的（见"三页叠放"）
     // 刚显示出来的页面，里面的胶囊这时才量得到尺寸
     syncPills();
     // 入场（动画定义在样式表"页面与入场动效"里）：
@@ -2257,9 +2323,11 @@
 
     // 回到总览：它不在前台时数据可能改过，画布的尺寸也可能变了（宽屏下收起时量不到宽度）。
     // 都没变就不重画——画布上的内容还在，直接沿用。要重画也不带"画出来"的动画（原来每次回到总览都会
-    // 先闪一下旧图、再花半秒重绘一遍），并且放到下一帧：先让页面本身出来，图表紧接着补上，不挡切换的第一帧
+    // 先闪一下旧图、再花半秒重绘一遍），并且等页面滑进来（.is-enter，约 0.28 秒）之后再画：
+    // 紧挨着第一帧画的话，重画图表那几十毫秒正好压在页面进场的路上
     if (page === 'overview' && !wasOverview && !opts.initial && (chartsDirty || !chartsFit())) {
-      requestAnimationFrame(() => { if (isPageActive('overview')) renderCharts(false); });
+      clearTimeout(chartRedrawTimer);
+      chartRedrawTimer = setTimeout(() => { chartRedrawTimer = 0; if (isPageActive('overview')) renderCharts(false); }, reducedMotion() ? 0 : 320);
     }
 
     // 换了页面：直接落到顶部（内容整个换掉了，再让它慢慢滚上去只会显得拖沓）；点的本来就是当前页：平滑滚回顶部
@@ -2267,7 +2335,57 @@
     syncTopbar();
   }
 
-  let currentFormType = 'salary';
+  /* ===== 手机：三页叠放（样式见"三页叠放"）=====
+     三页都排好版叠在同一位置，切换只换透明度和层级。容器的高度由占位块撑着，跟着当前页走（fitPages）。
+     藏着的页重新渲染之后（render 等会把它们标成 .is-stale）先不参与排版，等主线程空闲了再展开：
+     "记一笔之后整页重排"的代价既不落在保存那一刻，也不落在下一次切换上 */
+  const pagesSpacer = document.createElement('div');
+  pagesSpacer.className = 'pages__spacer';
+  document.querySelector('.pages')?.prepend(pagesSpacer);        // 这一段在脚本顶部执行，$ / $$ 这时还没定义
+  const stackedScreen = matchMedia('(max-width: 899px)');
+  const stackedOn = () => stackedScreen.matches && CSS.supports('overflow: clip') && CSS.supports('overflow-clip-margin: 0px');
+  let pagesHeight = '';
+  function fitPages() {
+    if (!stackedOn()) return;
+    const act = [...document.querySelectorAll('.page')].find(el => el.classList.contains('active'));
+    const h = act ? act.offsetHeight : 0;                               // 读高度：这一页还没排过版的话，排版就发生在这里
+    if (h + 'px' === pagesHeight) return;
+    pagesHeight = h + 'px';
+    pagesSpacer.style.height = pagesHeight;
+  }
+  // 当前页的内容变高变矮（列表翻页、筛选、输入框提示换了行）时占位块跟着变；跨过 900 像素时清掉重来
+  if ('ResizeObserver' in window) {
+    const pagesRO = new ResizeObserver(() => fitPages());
+    document.querySelectorAll('.page').forEach(pg => pagesRO.observe(pg));
+  }
+  stackedScreen.addEventListener?.('change', () => { pagesHeight = ''; fitPages(); });
+  let warmTimer = 0;
+  function markStale(page) {
+    if (!page || page.classList.contains('active') || page.classList.contains('is-stale')) return;
+    page.classList.add('is-stale');
+    // 展开（把它重新排一遍）放到闲的时候做：先缓 0.4 秒避开切换和保存之后的动画，再等主线程真的空闲
+    if (warmTimer) return;
+    warmTimer = setTimeout(() => {
+      warmTimer = 'requestIdleCallback' in window
+        ? requestIdleCallback(() => { warmTimer = 0; warmPages(); }, { timeout: 2500 })
+        : 0;
+      if (!warmTimer) warmPages();
+    }, 400);
+  }
+  function warmPages() {
+    const pages = document.querySelectorAll('.page');
+    if (![...pages].some(el => el.classList.contains('is-stale'))) return;
+    pages.forEach(el => el.classList.remove('is-stale'));
+    fitPages();
+    syncPills();                                                        // 展开之前量不到尺寸的胶囊，这时再量一遍
+  }
+  // 键盘 Tab 不会跳进藏起来的页里
+  document.addEventListener('focusin', e => {
+    const pg = e.target.closest && e.target.closest('.page');
+    if (pg && stackedOn() && !pg.classList.contains('active')) e.target.blur();
+  });
+
+  let currentFormType = 'expense';
   function switchForm(type) {
     currentFormType = type;
     const buttons = { salary: 'tabSalaryBtn', expense: 'tabExpenseBtn', transfer: 'tabTransferBtn' };
@@ -2299,26 +2417,30 @@
 
   const baseCategories = ['餐饮', '交通', '购物', '居住', '娱乐', '医疗', '教育', '其他'];
 
+  /* 分类的顺序：基础分类和自定义分类一起排（在"分类管理"里按住把手拖动），记在本地，备份时一起带走。
+     顺序用在记账的分类选择、流水的分类筛选和支出分布图上 */
+  const CATEGORY_ORDER_KEY = 'expense_category_order';
+  let categoryOrderList = safeParse(localStorage.getItem(CATEGORY_ORDER_KEY), []);
+  if (!Array.isArray(categoryOrderList)) categoryOrderList = [];
+  const saveCategoryOrder = () => localStorage.setItem(CATEGORY_ORDER_KEY, JSON.stringify(categoryOrderList));
+  // 现有的分类按用户排的顺序排好：还没排过位的新分类跟在后面，已经删掉的分类不留着
+  function sortedCategories() {
+    const all = [...baseCategories, ...customCategories];
+    const ordered = [...new Set(categoryOrderList)].filter(n => all.includes(n));
+    return [...ordered, ...all.filter(n => !ordered.includes(n))];
+  }
+
   function refreshCategoryOptions() {
     const select = document.getElementById('expenseCategory');
     if (!select) return;
-    // 自定义 option = 非基础、非 __custom__、非空；不在最新列表里的移除（处理删除分类后的残留）
-    select.querySelectorAll('option').forEach(opt => {
-      if (!opt.value || opt.value === '__custom__' || baseCategories.includes(opt.value)) return;
-      if (!customCategories.includes(opt.value)) opt.remove();
-    });
-    const customOpt = select.querySelector('option[value="__custom__"]');
-    customCategories.forEach(name => {
-      if (select.querySelector(`option[value="${CSS.escape(name)}"]`)) return;
-      const opt = document.createElement('option');
-      opt.value = name;
-      opt.innerText = name;
-      select.insertBefore(opt, customOpt);
-    });
-    // 当前选中值可能刚被删除，回退到"不分类"
-    if (select.value !== '__custom__' && !select.querySelector(`option[value="${CSS.escape(select.value)}"]`)) {
-      select.value = '';
-    }
+    // 整个重建：选项按用户排好的顺序来（sortedCategories），"不分类"在最前、"＋ 自定义分类…"在最后。
+    // 以前是在旧选项上增增删删，顺序就改不了
+    const keep = select.value;
+    select.innerHTML = '<option value="">不分类</option>'
+      + sortedCategories().map(name => `<option value="${escapeHTML(name)}">${escapeHTML(name)}</option>`).join('')
+      + '<option value="__custom__">＋ 自定义分类…</option>';
+    // 当前选中的分类可能刚被删掉，回退到"不分类"
+    select.value = [...select.options].some(opt => opt.value === keep) ? keep : '';
   }
 
   /* ===== 通用输入弹窗（替代原生 prompt） ===== */
@@ -2573,24 +2695,116 @@
   function renderCategoryManageList() {
     const listEl = document.getElementById('categoryManageList');
     if (!listEl) return;
-    if (!customCategories.length) {
-      listEl.innerHTML = '<div class="list-empty">还没有自定义分类<br><span class="t3">在支出分类里选"＋ 自定义分类…"即可新建</span></div>';
-      return;
-    }
     const usageCount = name => expenseRecords.filter(r => r.category === name).length;
-    // 按索引传参：分类名会拼进 onclick，名字里带引号时整段 JS 都会坏掉
-    listEl.innerHTML = customCategories.map((name, index) => {
+    // 基础分类和自定义分类一起列出来，按排好的顺序；每行右边是把手的按钮。
+    // 删除按钮按索引传参：分类名会拼进 onclick，名字里带引号时整段 JS 都会坏掉
+    listEl.innerHTML = sortedCategories().map(name => {
+      const index = customCategories.indexOf(name);                  // -1：基础分类，不能删
       const used = usageCount(name);
-      const tint = categoryColor(name);
       return `
-        <div class="list-row">
+        <div class="list-row cat-row">
           <div class="list-row__main">
-            <b><i class="dot" style="--tint:${tint}; display:inline-block; margin-right:6px; vertical-align:1px;"></i>${escapeHTML(name)}</b>
-            <span>已被 ${used} 笔支出使用</span>
+            <b><i class="dot" style="--tint:${categoryColor(name)}; display:inline-block; margin-right:6px; vertical-align:1px;"></i>${escapeHTML(name)}${index < 0 ? '<em class="cat-row__base">内置</em>' : ''}</b>
+            <span>${used ? `已被 ${used} 笔支出使用` : '还没用过'}</span>
           </div>
-          <button class="btn btn--ghost btn--danger btn--compact" onclick="deleteCustomCategory(${index})">删除</button>
+          ${index < 0 ? '' : `<button class="btn btn--ghost btn--danger btn--compact" onclick="deleteCustomCategory(${index})">删除</button>`}
+          <button type="button" class="cat-drag" aria-label="拖动调整顺序">${icon('grip', 'icon icon--sm')}</button>
         </div>`;
     }).join('');
+  }
+
+  /* ---------- 分类管理里的拖动排序：按住一行右边的把手上下拖，其余的行给它让位；松手后保存顺序 ----------
+     把手上 touch-action: none，拖动途中列表不会被滚走；手指拖到列表上、下边缘时列表自己滚 */
+  let catDrag = null;
+  function initCategoryDrag() {
+    const listEl = document.getElementById('categoryManageList');
+    if (!listEl) return;
+    // 被拖的行此刻该落在第几项：拿它的中心去比其余各行（扣掉被拖的那一行）让位之后的中心
+    const layout = () => {
+      const d = catDrag; if (!d) return;
+      const dy = d.pointerY - d.y0;                                     // 被拖的行相对原位移动了多少（视口坐标，列表滚动不影响它）
+      d.row.style.transform = `translateY(${dy.toFixed(1)}px)`;
+      const scrolled = listEl.scrollTop - d.scroll0;
+      const centre = d.tops[d.start] + d.h / 2 + dy;
+      let target = 0;
+      d.rows.forEach((r, j) => {
+        if (j === d.start) return;
+        if (d.tops[j] - scrolled + d.heights[j] / 2 - (j > d.start ? d.h : 0) < centre) target++;
+      });
+      target = clamp(target, 0, d.rows.length - 1);
+      if (target === d.index) return;
+      d.index = target;
+      // 往下拖：路过的行往上让一格；往上拖：路过的行往下让一格
+      d.rows.forEach((r, j) => {
+        if (j === d.start) return;
+        r.style.transform = `translateY(${(j > d.start ? (j <= target ? -d.h : 0) : (j >= target ? d.h : 0)).toFixed(1)}px)`;
+      });
+    };
+    const tick = () => {
+      const d = catDrag; if (!d || !d.active) return;
+      const box = listEl.getBoundingClientRect();
+      if (d.pointerY < box.top + 48 && listEl.scrollTop > 0) listEl.scrollTop -= 7;
+      else if (d.pointerY > box.bottom - 48 && listEl.scrollTop < listEl.scrollHeight - listEl.clientHeight - 1) listEl.scrollTop += 7;
+      layout();
+      d.raf = requestAnimationFrame(tick);
+    };
+    listEl.addEventListener('pointerdown', e => {
+      const handle = e.target.closest('.cat-drag');
+      if (!handle || (e.pointerType === 'mouse' && e.button !== 0)) return;
+      const row = handle.closest('.cat-row');
+      const rows = [...listEl.querySelectorAll('.cat-row')];
+      const start = rows.indexOf(row);
+      if (start < 0) return;
+      const rects = rows.map(r => r.getBoundingClientRect());
+      catDrag = { id: e.pointerId, row, rows, start, index: start, y0: e.clientY, pointerY: e.clientY, scroll0: listEl.scrollTop, h: rects[start].height, tops: rects.map(r => r.top), heights: rects.map(r => r.height), active: false, raf: 0 };
+      try { handle.setPointerCapture(e.pointerId); } catch (err) { /* 指针已经抬起时忽略 */ }
+      e.preventDefault();                                              // 不选中文字、不抢焦点
+    });
+    listEl.addEventListener('pointermove', e => {
+      const d = catDrag; if (!d || e.pointerId !== d.id) return;
+      d.pointerY = e.clientY;
+      if (!d.active) {
+        if (Math.abs(d.pointerY - d.y0) < 6) return;                   // 没怎么动：不算拖，点在把手上什么都不发生
+        d.active = true;
+        d.row.classList.add('is-dragging');
+        listEl.classList.add('is-sorting');
+        d.raf = requestAnimationFrame(tick);
+      }
+      layout();
+    });
+    const end = e => {
+      const d = catDrag; if (!d || e.pointerId !== d.id) return;
+      catDrag = null;
+      cancelAnimationFrame(d.raf);
+      if (!d.active) return;
+      d.rows.forEach(r => { r.style.transform = ''; });
+      d.row.classList.remove('is-dragging');
+      listEl.classList.remove('is-sorting');
+      if (e.type !== 'pointercancel' && d.index !== d.start) {
+        // 列表里的行是按 sortedCategories() 的顺序排的：下标就对得上分类
+        const order = sortedCategories();
+        order.splice(d.index, 0, order.splice(d.start, 1)[0]);
+        categoryOrderList = order;
+        saveCategoryOrder();
+        refreshCategoryOptions();
+        render();                                                      // 分类筛选和支出分布图跟着换顺序
+        showToast('分类顺序已更新');
+      }
+      renderCategoryManageList();
+    };
+    listEl.addEventListener('pointerup', end);
+    listEl.addEventListener('pointercancel', end);
+    // 拖到一半窗口失去了焦点（切窗口等），抬起事件不会再送进来：当作取消
+    window.addEventListener('blur', () => { if (catDrag) end({ pointerId: catDrag.id, type: 'pointercancel' }); });
+  }
+  // 恢复默认顺序：基础分类在前、自定义的按添加的先后排在后面
+  function resetCategoryOrder() {
+    categoryOrderList = [...baseCategories, ...customCategories];
+    saveCategoryOrder();
+    renderCategoryManageList();
+    refreshCategoryOptions();
+    render();
+    showToast('已恢复默认顺序');
   }
 
   async function deleteCustomCategory(index) {
@@ -2602,6 +2816,8 @@
     }
     customCategories = customCategories.filter(c => c !== name);
     localStorage.setItem(CUSTOM_CATEGORY_KEY, JSON.stringify(customCategories));
+    categoryOrderList = categoryOrderList.filter(c => c !== name);
+    saveCategoryOrder();
     // 与确认框的说明保持一致：这些记录确实归为"不分类"，否则图表和筛选里这个分类还会继续存在
     expenseRecords = expenseRecords.map(r => r.category === name ? { ...r, category: '' } : r);
     saveStorage();
@@ -2624,12 +2840,15 @@
     if (!customCategories.includes(trimmed) && !baseCategories.includes(trimmed)) {
       customCategories.push(trimmed);
       localStorage.setItem(CUSTOM_CATEGORY_KEY, JSON.stringify(customCategories));
+      categoryOrderList = sortedCategories();                         // 顺序里原本没有它：补全之后排到最后
+      saveCategoryOrder();
     }
     refreshCategoryOptions();
     select.value = trimmed;
   }
 
   refreshCategoryOptions();
+  initCategoryDrag();
 
   /* ===== 收入分配：按配比 或 手动指定各分类金额 ===== */
   let allocMode = 'ratio';
@@ -2977,7 +3196,10 @@
         values = orderKeys.filter(k => used.has(k));
         labelOf = k => accountNames[k] || k;
       } else {
-        values = Array.from(new Set(expenseRecords.map(r => r.category).filter(Boolean))).sort();
+        // 支出分类按用户排好的顺序列；记录里出现过、但已经不在分类列表里的名字排在后面
+        const used = new Set(expenseRecords.map(r => r.category).filter(Boolean));
+        const all = sortedCategories();
+        values = [...all.filter(c => used.has(c)), ...[...used].filter(c => !all.includes(c)).sort()];
       }
       let categoryOptions = `<option value="all">${allLabel}</option>`;
       values.forEach(c => {
@@ -3351,10 +3573,14 @@
       });
     }
 
+    // 支出：分类按用户排好的顺序（和记账的分类选择一致）；不是分类的名字（按备注、账户归类的）排在后面，它们之间按金额从大到小。
+    // 收入：按金额从大到小
+    const order = breakdownMode === 'expense' ? sortedCategories() : null;
+    const rank = name => { const i = order ? order.indexOf(name) : -1; return i < 0 ? 1e9 : i; };
     const data = Array.from(map.entries())
       .map(([name, value]) => ({ name, value }))
       .filter(item => item.value > 0)
-      .sort((a, b) => b.value - a.value);
+      .sort((a, b) => rank(a.name) - rank(b.name) || b.value - a.value);
 
     return { data, label };
   }
@@ -4376,6 +4602,7 @@
   // 宽屏上总览收起时画布宽度为 0，画了也看不见，切回来时 switchPage 会重画。
   // 事件流在这里只算一次，折线图和环形图共用
   let chartsDirty = true;                       // 总览不在前台时数据变了：下次回到总览要重画
+  let chartRedrawTimer = 0;                     // 回到总览后等入场动画播完再重画（见 switchPage）
   function renderCharts(animateChart = true) {
     if (!isPageActive('overview')) { chartsDirty = true; return; }
     chartsDirty = false;
@@ -4385,6 +4612,7 @@
   }
 
   function render() {
+    markStale(pageOf('overview')); markStale(pageOf('entry')); markStale(pageOf('records'));   // 手机上三页叠放：没在前台的页先不重排，见 markStale
     renderSummary();
     updateAccountBalanceHint();
     renderCharts();
@@ -4395,6 +4623,7 @@
 
   // 只刷新流水列表：搜索、筛选、翻页不必重算汇总和图表
   function renderRecords() {
+    markStale(pageOf('records'));                                  // 手机上三页叠放：流水页不在前台时先不重排
     populateFilters();
 
     const yearFilter = document.getElementById('yearFilter').value;
@@ -4506,6 +4735,7 @@
     bell: '<path d="M6.2 16.2V11a5.8 5.8 0 0 1 11.6 0v5.2l1.5 2.1H4.7z"/><path d="M10 20.6a2 2 0 0 0 4 0"/>',
     sliders: '<path d="M4 7h3.4M11.2 7H20M4 12h8.2M15.8 12H20M4 17h2.4M10.2 17H20"/><circle cx="9.3" cy="7" r="2.3"/><circle cx="14" cy="12" r="2.3"/><circle cx="8.3" cy="17" r="2.3"/>',
     archive: '<rect x="4" y="4" width="16" height="5" rx="1.8"/><path d="M6 9v8.4A2.6 2.6 0 0 0 8.6 20h6.8a2.6 2.6 0 0 0 2.6-2.6V9"/><path d="M12 12.4v4.6M10 14.6l2 2.2 2-2.2"/>',
+    grip: '<circle cx="9" cy="6.5" r="1.5"/><circle cx="15" cy="6.5" r="1.5"/><circle cx="9" cy="12" r="1.5"/><circle cx="15" cy="12" r="1.5"/><circle cx="9" cy="17.5" r="1.5"/><circle cx="15" cy="17.5" r="1.5"/>',
     dots: '<circle cx="6" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="18" cy="12" r="1.5"/>',
     close: '<path d="M6.8 6.8l10.4 10.4M17.2 6.8L6.8 17.2"/>',
     search: '<circle cx="11" cy="11" r="6.4"/><path d="M15.8 15.8L20 20"/>',
@@ -4568,7 +4798,7 @@
 
   const recordSortKey = r => r.date || (r.month ? `${r.month}-01` : '');
   function recordCardHTML(r, index, withDay) {
-    let tint, ico, title, sub, chips = '', amount, amountCls = '', canEdit = false;
+    let tint, ico, title, sub, chips = '', account = '', amount, amountCls = '', canEdit = false;
     if (r.type === 'salary') {
       const snap = r.ratioSnapshot || ratios;
       tint = 'var(--c-income)'; ico = 'income';
@@ -4587,11 +4817,11 @@
       const category = r.category || '';
       tint = category ? categoryColor(category) : 'var(--t3)';
       ico = CAT_ICON[category] || (category ? 'tag' : 'dots');          // 自定义分类用标签图标
-      // 标题、副标题、标签各说各的，同一件事不出现两次：有备注时备注是标题、分类是副标题；
-      // 没备注时分类直接当标题（副标题留空）。账户只在标签里出现，标题已经是账户名时连标签也省了
+      // 标题、副标题、账户各说各的，同一件事不出现两次：有备注时备注是标题、分类是副标题；
+      // 没备注时分类直接当标题（副标题留空）。账户从下面一行提上来，放在行的中间；标题已经是账户名时连它也省了
       title = note || category || accountName;
       sub = note && category ? category : '';
-      chips = title === accountName ? '' : `<span class="chip-info" style="--tint:${ACCOUNT_COLOR[r.account] || 'var(--t3)'}"><i class="dot"></i>${escapeHTML(accountName)}</span>`;
+      account = title === accountName ? '' : `<span class="rec__acct" style="--tint:${ACCOUNT_COLOR[r.account] || 'var(--t3)'}"><i class="dot"></i><span>${escapeHTML(accountName)}</span></span>`;
       amount = `−${formatMoney(r.amount)}`; amountCls = 'out'; canEdit = true;
     }
     // 没有日期标签的场合（总览的最近流水）把日期写进副标题
@@ -4601,17 +4831,95 @@
     const editBtn = canEdit
       ? `<button class="iconbtn iconbtn--xs glass press" aria-label="编辑" onclick="${{ salary: 'editSalary', transfer: 'editTransfer', expense: 'editExpense' }[r.type]}(${r.id})">${icon('edit', 'icon icon--sm')}</button>`
       : '';
+    // 收入的四个账户标签占一行，放在第二行；支出 / 转账的账户名放在行中间
+    const mid = chips ? `<div class="rec__foot"><div class="rec__meta">${chips}</div></div>` : account;
     return `
-      <article class="rec" style="--i:${index};--tint:${tint}">
-        <span class="tile">${icon(ico)}</span>
-        <div class="rec__main"><b>${escapeHTML(title)}</b>${sub ? `<span>${escapeHTML(sub)}</span>` : ''}</div>
-        <div class="rec__amt num ${amountCls}">${amount}</div>
-        <div class="rec__foot">
-          <div class="rec__meta">${chips}</div>
-          <div class="rec__actions">${editBtn}<button class="iconbtn iconbtn--xs glass press" aria-label="删除" onclick="triggerDelete(${r.id}, '${r.type}')">${icon('trash', 'icon icon--sm')}</button></div>
+      <article class="rec${canEdit ? '' : ' is-static'}" style="--i:${index};--tint:${tint}">
+        <div class="rec__swipe">
+          <span class="tile">${icon(ico)}</span>
+          <div class="rec__main"><b>${escapeHTML(title)}</b>${sub ? `<span>${escapeHTML(sub)}</span>` : ''}</div>
+          ${mid}
+          <div class="rec__amt num ${amountCls}">${amount}</div>
         </div>
+        ${canEdit ? `<div class="rec__acts">${editBtn}<button class="iconbtn iconbtn--xs glass press" aria-label="删除" onclick="triggerDelete(${r.id}, '${r.type}')">${icon('trash', 'icon icon--sm')}</button></div>` : ''}
       </article>`;
   }
+
+  /* ---------- 流水行：左滑露出编辑 / 删除 ----------
+     行分两层：.rec__swipe 是跟着手指走的前景，.rec__acts 是垫在它下面的操作区。前景左移 --sx 像素，操作区跟着从右边露出来。
+     松手时露出来超过一半、或者带着速度甩出去，就停在外面；否则弹回。同一时刻只开一行：在开着的行上再点一下、点别处，都关上。
+     行上只把竖向滚动交给浏览器（touch-action: pan-y），横向的移动归这里；从行上起手的滑动也不再当成翻页（SWIPE_IGNORE） */
+  let openRec = null, recDrag = null, recAnim = null;
+  const recActs = row => row.querySelector('.rec__acts');
+  const recActsWidth = row => { const a = recActs(row); if (!a) return 0; if (!a._w) a._w = a.offsetWidth; return a._w; };
+  const recX = row => parseFloat(row.style.getPropertyValue('--sx')) || 0;
+  const paintRec = (row, x) => row.style.setProperty('--sx', x.toFixed(2) + 'px');
+  // 只停某一行自己的动画（不传 row 时全停）：滑开别的行时，上一行正在关上的动画不能被半路取消
+  function stopRecAnim(row) { if (recAnim && (!row || recAnim.row === row)) { recAnim.anim.cancel(); recAnim = null; } }
+  // 藏在右边的操作区：行关着时既不在 Tab 顺序里、读屏也读不到（宽屏上操作区是摊开的，见样式表里的 --rec-inline）
+  function syncRecActsInert() {
+    const first = $('.rec');
+    const inline = !!first && getComputedStyle(first).getPropertyValue('--rec-inline').trim() === '1';
+    $$('.rec').forEach(row => {
+      const acts = recActs(row); if (!acts) return;
+      if (inline || row === openRec) acts.removeAttribute('inert'); else acts.setAttribute('inert', '');
+    });
+  }
+  // 把一行滑到开 / 关。instant：不等动画直接落位（换页、列表重新渲染时）
+  function settleRec(row, open, v0 = 0, instant = false) {
+    stopRecAnim(row);
+    if (openRec && openRec !== row) settleRec(openRec, false);          // 同一时刻只开一行
+    openRec = open ? row : (openRec === row ? null : openRec);
+    if (instant || reducedMotion()) { paintRec(row, open ? -recActsWidth(row) : 0); syncRecActsInert(); return; }
+    const anim = spring(recX(row), v0, open ? -recActsWidth(row) : 0, x => paintRec(row, x), 520, 46, () => { if (recAnim && recAnim.anim === anim) recAnim = null; syncRecActsInert(); });
+    recAnim = { row, anim };
+  }
+  const closeRec = (instant = false) => { if (openRec) settleRec(openRec, false, 0, instant); };
+  // 换页、列表重新渲染：开着的行直接收起，不带着动画
+  function closeRecOutside(host) { if (openRec && !host.contains(openRec)) closeRec(true); }
+  function resetRecSwipe(listEl) {
+    if (recAnim && listEl.contains(recAnim.row)) stopRecAnim(recAnim.row);
+    if (openRec && listEl.contains(openRec)) openRec = null;
+  }
+  document.addEventListener('pointerdown', e => {
+    if (openRec && !openRec.contains(e.target)) closeRec();              // 点在别处：关掉开着的行
+    const swipe = e.target.closest('.rec__swipe');
+    if (!swipe || e.pointerType === 'mouse' && e.button !== 0) return;
+    const row = swipe.parentElement;
+    if (!recActs(row) || getComputedStyle(row).getPropertyValue('--rec-inline').trim() === '1') return;   // 宽屏上操作区是摊开的，不用滑
+    recDrag = { id: e.pointerId, row, x0: e.clientX, y0: e.clientY, start: recX(row), lastX: e.clientX, lastT: e.timeStamp, v: 0, active: false, wasOpen: openRec === row };
+  });
+  document.addEventListener('pointermove', e => {
+    const d = recDrag; if (!d || e.pointerId !== d.id) return;
+    const dx = e.clientX - d.x0, dy = e.clientY - d.y0;
+    if (!d.active) {
+      // 横向移动超过 8 像素、并且比竖向移动大，才算在滑这一行（竖向的交给浏览器滚动，它接手后会送来 pointercancel）
+      if (Math.abs(dx) < 8 || Math.abs(dx) < Math.abs(dy)) return;
+      d.active = true;
+      stopRecAnim(d.row);
+      d.row.classList.add('is-swiping');
+      try { e.target.setPointerCapture(e.pointerId); } catch (err) { /* 指针已经抬起时忽略 */ }
+    }
+    const w = recActsWidth(d.row);
+    let x = d.start + dx;                                               // 向左滑为负：负得越多，操作区露出来越多
+    if (x > 0) x *= 0.25;                                               // 关着的时候还向右拽：给一点阻尼
+    if (x < -w) x = -w + (x + w) * 0.25;                                // 全露出来之后还向左拽：同样给一点阻尼
+    paintRec(d.row, x);
+    const dt = Math.max(1, e.timeStamp - d.lastT);
+    d.v = d.v * 0.7 + ((e.clientX - d.lastX) / dt * 1000) * 0.3;       // 平滑后的手速（px/s），松手时带着它甩出去
+    d.lastX = e.clientX; d.lastT = e.timeStamp;
+  });
+  const endRecDrag = e => {
+    const d = recDrag; if (!d || e.pointerId !== d.id) return;
+    recDrag = null;
+    if (!d.active) { if (d.wasOpen && e.type !== 'pointercancel') closeRec(); return; }   // 在开着的行上点了一下：关上
+    d.row.classList.remove('is-swiping');
+    if (e.type === 'pointercancel') { settleRec(d.row, d.wasOpen); return; }               // 被竖向滚动打断：回到滑之前的样子
+    const x = recX(d.row), w = recActsWidth(d.row);
+    settleRec(d.row, x < -w * 0.5 || (x < -12 && d.v < -260), d.v);     // 露出来超过一半、或者带着速度往左甩：停在外面；否则弹回
+  };
+  document.addEventListener('pointerup', endRecDrag);
+  document.addEventListener('pointercancel', endRecDrag);
 
   // 把一串已排好序的记录按天分组：每天一张卡片，标题是日期；行与行之间是细线，卡片之间才有间隔。
   // totals：在日期右侧显示这一天的收 / 支合计（流水页用。总览只显示最后几笔，算合计没有意义）
@@ -4640,17 +4948,22 @@
   function renderRecent() {
     const listEl = document.getElementById('recentList');
     if (!listEl) return;
+    markStale(pageOf('overview'));
     const recent = [...salaryRecords, ...expenseRecords, ...transferRecords]
       .sort((a, b) => recordSortKey(b).localeCompare(recordSortKey(a)) || (Number(b.id) || 0) - (Number(a.id) || 0))
       .slice(0, 4);
     if (recent.length) paintList(listEl, recordGroupsHTML(recent));
-    else listEl.innerHTML = '<div class="empty glass">还没有记录<br><span class="t3">记下第一笔收支，这里就会显示</span></div>';
+    else {
+      listEl.innerHTML = '<div class="empty glass">还没有记录<br><span class="t3">记下第一笔收支，这里就会显示</span></div>';
+      resetRecSwipe(listEl);                                              // 列表空了：之前滑开着的那一行也没了
+    }
   }
 
   // 记账页的预览：按当前表单里填的内容，实时显示四个账户操作后的余额
   function renderAllocPreview() {
     const rowsEl = document.getElementById('allocRows');
     if (!rowsEl) return;
+    markStale(pageOf('entry'));
     const type = currentFormType;
     const amountOf = id => parseFloat(document.getElementById(id)?.value) || 0;
     const valueOf = id => document.getElementById(id)?.value || '';
@@ -4762,6 +5075,8 @@
   // 列表换了内容：播一次行滑入，播完把类摘掉（之后切页回来不会重播）
   function paintList(listEl, html) {
     listEl.innerHTML = html;
+    resetRecSwipe(listEl);                                                // 重新渲染出来的行都从关着的状态开始（见"流水行：左滑"）
+    syncRecActsInert();
     listEl.classList.add('is-anim');
     clearTimeout(listEl._animTimer);
     listEl._animTimer = setTimeout(() => listEl.classList.remove('is-anim'), 1100);
@@ -4970,7 +5285,15 @@
       paintPill(pill, x, v, vertical);
       return x;
     };
-    let drag = null, holdRaf = 0;
+    let drag = null, holdRaf = 0, dropTimer = 0;
+    // 水珠出现：按住超过一小会儿，或者开始拖动（见 pointerdown 里为什么不一按下去就出）
+    const showDrop = () => {
+      dropTimer = 0;
+      const d = drag; if (!d || !pill || !pill.offsetWidth) return;
+      if (!dropShow(pill)) return;
+      dropFollow(pill); host.classList.add('is-dropping');
+      if (!d.active && d.start !== selected(items())) dropGlide(pill);      // 按在别的项上：水滴跟滑块一起滑到手指下
+    };
     // 手指停住不动时不会再有移动事件，速度和差量得自己按时间衰减：否则停住后滑块还一直拉伸着，松手时更会带着"过期的速度"弹过头
     const holdTick = now => {
       const d = drag;
@@ -4994,10 +5317,11 @@
       drag = { id: e.pointerId, x0: at(e), start, index: start, off: 0, f: start, v: 0, lastX: at(e), lastT: e.timeStamp, active: false };
       // 按下去：滑块化成一颗玻璃水滴（轻轻按住不动也是"在摸它"）。
       // 不支持折射 / 关掉了折射时水滴不出现，滑块照常留着——只在它真的被接替时才淡出让位
-      if (pill && pill.offsetWidth && dropShow(pill)) {
-        dropFollow(pill); host.classList.add('is-dropping');
-        if (start !== selected(list)) dropGlide(pill);                    // 按在别的项上：水滴跟滑块一起滑到手指下
-      }
+      // 但不一按下去就出：水珠要每帧追着滑块跑，松手之后还得再追一小段（dropSettle），这段时间每帧都在重算样式、
+      // 逼着排版——点底部标签切页时正好压在页面进场的路上。普通点按从按下到松开不到 100 毫秒，
+      // 所以水珠等一等：很快松手的点按不出水珠，按住不动或者拖动时才化出来
+      clearTimeout(dropTimer);
+      dropTimer = setTimeout(showDrop, 110);
     });
     host.addEventListener('pointermove', e => {
       const d = drag; if (!d || e.pointerId !== d.id) return;
@@ -5006,6 +5330,7 @@
       if (!d.active) {
         if (Math.abs(p - d.x0) < 8) return;
         d.active = true; host.classList.add('is-dragging'); stopAnim(); dropStopGlide();   // 从这里起水滴跟手，不再追滑块
+        if (dropTimer) { clearTimeout(dropTimer); showDrop(); }             // 还没到出水珠的时候就开始拖了：现在出
         if (!holdRaf) holdRaf = requestAnimationFrame(holdTick);
         try { host.setPointerCapture(e.pointerId); } catch (err) { /* 指针已经抬起时忽略 */ }
         // 按下后胶囊可能正朝按下的那一项弹、还没到位：记下差量，在拖动中逐渐追平，不突然跳一下
@@ -5024,6 +5349,7 @@
     const finish = e => {
       const d = drag; if (!d || e.pointerId !== d.id) return;
       drag = null;
+      if (dropTimer) { clearTimeout(dropTimer); dropTimer = 0; }
       if (holdRaf) { cancelAnimationFrame(holdRaf); holdRaf = 0; }
       dropStopGlide();
       // 水珠还在时先别露出滑块：落回动画会在水珠缩到滑块尺寸的那一刻放它出来
@@ -5063,7 +5389,7 @@
   const tabHost = $('.tabbar__list'), tabPill = tabHost?.querySelector('.js-pill');
   const tabs = () => [...(tabHost?.children || [])].filter(el => el.tagName === 'BUTTON');
   const wideScreen = matchMedia('(min-width: 900px)');
-  const SWIPE_IGNORE = 'button, a, input, select, textarea, label, .chiprow, .seg, [contenteditable]';
+  const SWIPE_IGNORE = 'button, a, input, select, textarea, label, .chiprow, .seg, .rec, [contenteditable]';   // .rec：行上的左滑是露出编辑 / 删除
   let pageDrag = null, pageSettle = null, pagesX = 0, lastSwipeAt = -1e9;
 
   function paintPages(x, v, index) {
@@ -5091,7 +5417,8 @@
       pg.style.setProperty('--peek-top', top + 'px');
       pg.style.setProperty('--peek-left', (i - d.index) * 100 + '%');    // 按相对位置排开，拖动时只有紧邻的一页会露出来
     });
-    syncPills();                                                          // 邻页刚从 display:none 变成可见，里面的胶囊这时才量得到尺寸
+    pageEls.forEach(pg => pg.classList.remove('is-stale'));               // 邻页刚被重新渲染过的话先让它参与排版（手机上三页叠放，见 markStale）
+    syncPills();                                                          // 邻页刚从藏着的页变成可见，里面的胶囊这时才量得到尺寸
     resetTrendPointer();                                                  // 手指按在图表上起手的滑动不算点按
     const st = pillMotion.get(tabHost); if (st && st.anim) { st.anim.cancel(); st.anim = null; }
     if (selectedTrendDay) closeTrendDetail();
@@ -6229,7 +6556,7 @@
     cancelPager();
     clearTimeout(resizeTimer);
     // 换页时文档高度变了，桌面浏览器的滚动条会跟着出现或消失，也会走到这里：画布尺寸没变就不必重画
-    resizeTimer = setTimeout(() => { resetPills(); if (!chartsFit()) renderCharts(false); }, 150);
+    resizeTimer = setTimeout(() => { resetPills(); syncRecActsInert(); if (!chartsFit()) renderCharts(false); }, 150);
   });
 
   // 回到前台时如果已经跨天，把"还停在旧默认值"的日期带到今天；用户手动选过的日期不动
