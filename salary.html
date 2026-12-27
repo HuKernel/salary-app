@@ -6,10 +6,10 @@
   <meta name="description" content="工资分配与收支记账：四账户比例分配、趋势图表、分类构成、月度预算">
   <!-- 版本标记：发布后用来确认线上已是新版。语义化版本号 主.次.修订（如 1.0.0）：修 bug 加修订号，加功能加次版本号，不兼容的大改加主版本号。
        发行版的标签就是它前面加个 v；发布流程见 .github/workflows/android-release.yml -->
-  <meta name="salary-app-version" content="1.3.2">
+  <meta name="salary-app-version" content="1.3.3">
   <!-- 安卓内部的整数版本号（用户看不到）：每次发版都要加大，手机才允许覆盖安装。
        最早三个版本用的是日期编号，整数版本号排到了 2026122703，从 2026122704 起接着排 -->
-  <meta name="salary-app-version-code" content="2026122706">
+  <meta name="salary-app-version-code" content="2026122707">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="apple-mobile-web-app-title" content="资产分配">
@@ -1450,6 +1450,8 @@
         <button class="switch js-applock" role="switch" aria-checked="false" aria-label="应用锁" onclick="toggleAppLock()"></button>
       </div>
       <p class="note">版本 <span class="num" id="appVersion"></span> · 手机上可以左右滑动切换页面，按住选项拖动也可以切换</p>
+      <!-- 诊断：切换外观时页面位置要是变了（见 script.js 的 watchThemeSwitch），在这里显示一行；平时藏着 -->
+      <p class="note set--app" id="themeDiag" hidden></p>
     </div>
   </div>
 
@@ -5331,6 +5333,8 @@
      全屏的玻璃模糊就得跟着重算小半秒；换主题的那一帧又要同步重算全部样式、重画图表。
      所以这里改成：颜色一步换完（换主题期间关掉颜色过渡，见 style.css 的 is-retheming），整次重绘交给浏览器的
      "交叉淡入"盖住——绘制慢的机器上看到的是停一下、然后平滑地变过去，而不是连续掉帧。
+     安卓安装包里不做交叉淡入、直接换：有反馈说安装包里切换时页面会被"顶起来"，电脑上的浏览器里复现不出来，
+     怀疑和手机系统的 WebView 有关，先关掉；watchThemeSwitch 会把切换时的视口变化记下来，方便查。
      redraw 为 false 是启动时的那一次：直接换，不做动画 */
   let rethemeSeq = 0;
   const themeSeg = root.querySelector('.js-theme-seg');
@@ -5355,6 +5359,7 @@
     };
     // 外观没变（比如从"深色"改选"跟随系统"，而系统本来就是深色）：只更新选项和原生那边的记录，页面不重绘
     if (!redraw || root.dataset.theme === t) { apply(); notifyNative(); return; }
+    watchThemeSwitch();
 
     // 中途又切了一次的话，上一次的收尾不能把这一次的过渡再打开
     const seq = ++rethemeSeq;
@@ -5374,7 +5379,7 @@
       if (dropMotion.on && dropMotion.host === themeSeg) dropHide();
       apply();
     };
-    if (!reducedMotion() && typeof document.startViewTransition === 'function') {
+    if (!appBridge && !reducedMotion() && typeof document.startViewTransition === 'function') {
       let view = null;
       try {
         // 交叉淡入期间滑块不走弹簧：上面已经换了高亮，它要在拍"旧画面"之前就落到新的位置上
@@ -5394,9 +5399,37 @@
         return;
       }
     }
-    // 浏览器不支持交叉淡入（或者系统设了"减少动态效果"）：直接换完。图表、原生、收尾放到下一帧，先让换了颜色的这一帧出来
+    // 安装包、浏览器不支持交叉淡入、或者系统设了"减少动态效果"：直接换完。图表、原生、收尾放到下一帧，先让换了颜色的这一帧出来
     update();
     requestAnimationFrame(() => requestAnimationFrame(finish));
+  }
+  /* ---------- 诊断（只在安装包里）：切换外观之后的一个半秒里，如果视口大小或滚动位置变了，把经过记下来、
+     显示在"显示与外观"里。正常情况下什么都不显示；哪一次切换没有变化，就把上次的记录清掉 ---------- */
+  const THEME_DIAG_KEY = 'salary_app_theme_diag';
+  function watchThemeSwitch() {
+    if (!appBridge) return;
+    const vv = window.visualViewport, t0 = performance.now(), seen = [];
+    let last = null;
+    const tick = () => {
+      const state = '视口 ' + innerWidth + '×' + innerHeight + '，可视 ' + (vv ? Math.round(vv.width) + '×' + Math.round(vv.height) + '（上移 ' + Math.round(vv.offsetTop) + '）' : '?') + '，滚动 ' + Math.round(scrollY);
+      const t = Math.round(performance.now() - t0);
+      if (state !== last) { seen.push(t + 'ms ' + state); last = state; }
+      if (t < 1500) { requestAnimationFrame(tick); return; }
+      try {
+        if (seen.length > 1) localStorage.setItem(THEME_DIAG_KEY, JSON.stringify({ at: Date.now(), webview: (/Chrome\/(\d+)/.exec(navigator.userAgent) || [])[1] || '?', seen }));
+        else localStorage.removeItem(THEME_DIAG_KEY);
+      } catch (e) { /* 隐私模式等场景下忽略 */ }
+      syncThemeDiag();
+    };
+    requestAnimationFrame(tick);
+  }
+  function syncThemeDiag() {
+    const el = document.getElementById('themeDiag');
+    if (!el) return;
+    let record = null;
+    try { record = JSON.parse(localStorage.getItem(THEME_DIAG_KEY) || 'null'); } catch (e) { record = null; }
+    el.hidden = !record || !Array.isArray(record.seen);
+    if (!el.hidden) el.textContent = `上次切换外观时页面位置变了（${new Date(record.at).toLocaleString()} · 系统 WebView ${record.webview}）：${record.seen.join(' → ')}`;
   }
   function setThemeMode(mode, redraw = true) {
     themeMode = THEME_MODES.includes(mode) ? mode : 'auto';
@@ -5407,7 +5440,7 @@
   darkQuery.addEventListener('change', onSystemThemeChange);
   // 安装包：系统切换深浅色时，原生壳调用这里
   window.__salarySystemTheme = onSystemThemeChange;
-  function openEffectsModal() { document.getElementById('effectsModal').classList.add('active'); }
+  function openEffectsModal() { syncThemeDiag(); document.getElementById('effectsModal').classList.add('active'); }
   function closeEffectsModal() { document.getElementById('effectsModal').classList.remove('active'); }
 
   /* ---------- 安卓安装包：通过 GitHub 发行版检查更新 ----------
@@ -6106,6 +6139,7 @@
     if (versionEl) versionEl.textContent = document.querySelector('meta[name="salary-app-version"]')?.content || '';
     // "检查更新""自动备份"这些行只在安卓安装包里有意义
     if (appBridge) $$('.set--app').forEach(row => row.classList.add('is-in-app'));
+    syncThemeDiag();
     syncAutoBackupUI();
     syncReminderUI();
     syncAppLockUI();

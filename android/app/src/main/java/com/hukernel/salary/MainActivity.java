@@ -540,8 +540,13 @@ public class MainActivity extends FragmentActivity {
                 controller.setSystemBarsAppearance(uiDark ? 0 : all, all);
             }
         }
-        window.setStatusBarColor(bg);
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) window.setNavigationBarColor(bg);
+        // Android 15 起系统栏是透明的（内容铺到屏幕边），这两个设置不再生效，就不再调用：
+        // 运行时调用会让系统重新分发系统栏的边距，嵌在里面的网页视图可能跟着重排一下
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.VANILLA_ICE_CREAM) {
+            window.setStatusBarColor(bg);
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) window.setNavigationBarColor(bg);
+        }
+        // Android 15 起系统栏透出来的就是窗口底色
         window.setBackgroundDrawable(new ColorDrawable(bg));
     }
 
