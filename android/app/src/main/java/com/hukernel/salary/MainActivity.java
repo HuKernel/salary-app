@@ -1,15 +1,20 @@
 package com.hukernel.salary;
 
+import android.Manifest;
+import android.app.BiometricPrompt;
 import android.app.DownloadManager;
+import android.app.KeyguardManager;
 import android.content.BroadcastReceiver;
 import android.content.ContentValues;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
 import android.content.SharedPreferences;
+import android.content.pm.PackageManager;
 import android.content.res.Configuration;
 import android.database.Cursor;
 import android.graphics.drawable.ColorDrawable;
+import android.hardware.biometrics.BiometricManager;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -20,6 +25,7 @@ import android.util.Base64;
 import android.view.View;
 import android.view.Window;
 import android.view.WindowInsetsController;
+import android.view.WindowManager;
 import android.webkit.DownloadListener;
 import android.webkit.JavascriptInterface;
 import android.webkit.URLUtil;
@@ -38,9 +44,12 @@ import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
+import androidx.annotation.RequiresApi;
 import androidx.core.content.ContextCompat;
 import androidx.core.content.FileProvider;
 import androidx.webkit.WebViewAssetLoader;
+
+import org.json.JSONObject;
 
 import java.io.File;
 import java.io.FileOutputStream;
@@ -52,6 +61,7 @@ import java.io.OutputStream;
  * 网页通过 {@link WebViewAssetLoader} 以固定地址加载，所以应用有一块自己独立的本地存储，
  * 覆盖安装新版本不会丢数据。壳只做网页自己做不了的事：
  * 导出文件（备份、日历提醒）、选择导入文件、检查到新版本后下载并调起系统安装器，
+ * 到点提醒的通知（{@link ReminderScheduler}），应用锁，
  * 另外让窗口底色、状态栏跟页面的浅色 / 深色一致，处理返回键和桌面快捷方式。
  */
 public class MainActivity extends ComponentActivity {
@@ -62,8 +72,8 @@ public class MainActivity extends ComponentActivity {
     /** 只允许打开 / 安装本项目 GitHub 发行版里的东西 */
     private static final String RELEASE_PAGE_PREFIX = "https://github.com/HuKernel/salary-app/releases";
     private static final String RELEASE_DOWNLOAD_PREFIX = RELEASE_PAGE_PREFIX + "/download/";
-    /** 长按图标"记一笔"的快捷方式带着这个动作启动（见 res/xml-v25/shortcuts.xml） */
-    private static final String ACTION_ENTRY = "com.hukernel.salary.action.ENTRY";
+    /** 长按图标"记一笔"的快捷方式带着这个动作启动（见 res/xml-v25/shortcuts.xml），点开每日记账的通知也是 */
+    static final String ACTION_ENTRY = "com.hukernel.salary.action.ENTRY";
     private static final String JS_BACK =
             "(function(){try{return !!(window.SalaryAppBack&&window.SalaryAppBack());}catch(e){return false;}})()";
     private static final String JS_ENTRY =
@@ -76,6 +86,9 @@ public class MainActivity extends ComponentActivity {
     /** 用户在页面里选的外观：auto（跟随系统）/ light / dark */
     private static final String KEY_THEME_MODE = "theme_mode";
     private static final String KEY_AUTO_BACKUP_URI = "auto_backup_uri";
+    /** 应用锁的开关 */
+    private static final String PREFS_SECURITY = "security";
+    private static final String KEY_APP_LOCK = "app_lock";
 
     private WebView webView;
     /** 这次存文件用的是哪一条 MediaStore 记录（自动备份下次直接写回同一条） */
@@ -88,6 +101,15 @@ public class MainActivity extends ComponentActivity {
     private String pendingAction = null;    // 页面还没加载完时收到的动作（如从快捷方式进入），加载完再执行
     private boolean uiDark = false;         // 窗口此刻按深色还是浅色铺底
     private int lastNightMode;              // 上一次看到的系统深浅色，变了才通知页面
+    private String pendingReminderKind;     // 正在等通知权限的那个提醒（daily / payday）
+
+    private View lockOverlay;               // 应用锁的遮罩
+    private boolean lockEnabled;            // 开着应用锁
+    private boolean locked;                 // 现在锁着：遮罩盖着，等验证通过
+    private boolean authInFlight;           // 正在验证
+    private boolean internalLaunch;         // 刚发起了自己人的跳转（选文件、问权限、系统安装器、锁屏密码的验证界面），回来时不用重新验证
+    private boolean pausedSinceLaunch;      // 发起那次跳转之后确实离开过
+    private boolean launchIsAuth;           // 那次跳转是锁屏密码的验证界面
 
     /** "导入备份"用的文件选择器 */
     private final ActivityResultLauncher<Intent> filePicker =
@@ -97,6 +119,16 @@ public class MainActivity extends ComponentActivity {
                         result.getResultCode(), result.getData()));
                 fileCallback = null;
             });
+
+    /** 应用锁在没有指纹可用（或者系统太旧）时，用系统的锁屏密码界面验证 */
+    private final ActivityResultLauncher<Intent> credentialLauncher =
+            registerForActivityResult(new ActivityResultContracts.StartActivityForResult(), result -> {
+                if (result.getResultCode() == RESULT_OK) unlock(); else authInFlight = false;
+            });
+
+    /** Android 13 起发通知要先问用户 */
+    private final ActivityResultLauncher<String> notificationPermission =
+            registerForActivityResult(new ActivityResultContracts.RequestPermission(), this::onNotificationPermission);
 
     @Override
     protected void onCreate(@Nullable Bundle savedInstanceState) {
@@ -110,6 +142,12 @@ public class MainActivity extends ComponentActivity {
         setContentView(R.layout.activity_main);
         webView = findViewById(R.id.web);
         applySystemBars();
+
+        // 应用锁：开着的话先盖上遮罩，验证通过之前不露出内容
+        lockOverlay = findViewById(R.id.lockOverlay);
+        lockEnabled = getSharedPreferences(PREFS_SECURITY, MODE_PRIVATE).getBoolean(KEY_APP_LOCK, false);
+        findViewById(R.id.lockUnlockBtn).setOnClickListener(v -> startUnlock());
+        if (lockEnabled) showLock();
 
         WebSettings settings = webView.getSettings();
         settings.setJavaScriptEnabled(true);
@@ -142,8 +180,10 @@ public class MainActivity extends ComponentActivity {
                 // 安装包之外的链接交给系统浏览器，不在应用里打开
                 if ("http".equals(uri.getScheme()) || "https".equals(uri.getScheme())) {
                     try {
+                        leavingInternally(false);
                         startActivity(new Intent(Intent.ACTION_VIEW, uri));
-                    } catch (Exception ignored) {
+                    } catch (Exception e) {
+                        internalLaunch = false;
                         // 没有能打开的应用
                     }
                 }
@@ -166,9 +206,11 @@ public class MainActivity extends ComponentActivity {
                 }
                 fileCallback = callback;
                 try {
+                    leavingInternally(false);
                     filePicker.launch(params.createIntent());
                 } catch (Exception e) {
                     fileCallback = null;
+                    internalLaunch = false;
                     return false;
                 }
                 return true;
@@ -204,7 +246,8 @@ public class MainActivity extends ComponentActivity {
         getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
             @Override
             public void handleOnBackPressed() {
-                if (webView == null || !pageReady) {
+                // 锁着的时候不碰页面（遮罩下面可能有弹层），直接退到桌面
+                if (locked || webView == null || !pageReady) {
                     moveTaskToBack(true);
                     return;
                 }
@@ -272,6 +315,25 @@ public class MainActivity extends ComponentActivity {
     @Override
     protected void onResume() {
         super.onResume();
+        if (lockEnabled) {
+            // 回到前台：去掉"最近任务里不显示内容"的标记，再看要不要验证
+            getWindow().clearFlags(WindowManager.LayoutParams.FLAG_SECURE);
+            if (internalLaunch && pausedSinceLaunch) {
+                // 刚才是我们自己跳出去的（选文件、问权限、系统安装器）：回来不算"离开过"，不用重新验证。
+                // 是锁屏密码的验证界面的话，结果由它的回调处理：通过了遮罩已经揭开，没通过就继续锁着
+                internalLaunch = false;
+                pausedSinceLaunch = false;
+                if (launchIsAuth) launchIsAuth = false;
+                else unlock();
+            } else {
+                // 第一次打开，或者从别的应用回来。刚才没验完的已经作废（离开应用时系统会把验证界面收掉）
+                internalLaunch = false;
+                pausedSinceLaunch = false;
+                launchIsAuth = false;
+                authInFlight = false;
+                lockNow();
+            }
+        }
         // 刚才去系统设置里允许了"安装未知应用"：回来接着装
         if (pendingInstall != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
                 && getPackageManager().canRequestPackageInstalls()) {
@@ -279,6 +341,20 @@ public class MainActivity extends ComponentActivity {
             pendingInstall = null;
             installApk(uri);
         }
+        // 提醒的闹钟按设置再对一遍（开机、权限变了之后可能已经被系统清掉了）
+        ReminderScheduler.ensure(this);
+    }
+
+    @Override
+    protected void onPause() {
+        if (internalLaunch) pausedSinceLaunch = true;
+        if (lockEnabled) {
+            // 要离开应用了：先盖上遮罩，并且不让系统把内容截进"最近任务"
+            locked = true;
+            showLock();
+            getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+        }
+        super.onPause();
     }
 
     @Override
@@ -293,6 +369,147 @@ public class MainActivity extends ComponentActivity {
             webView = null;
         }
         super.onDestroy();
+    }
+
+    /* ---------- 应用锁 ---------- */
+
+    private void showLock() {
+        if (lockOverlay != null) lockOverlay.setVisibility(View.VISIBLE);
+    }
+
+    private void unlock() {
+        locked = false;
+        authInFlight = false;
+        if (lockOverlay != null) lockOverlay.setVisibility(View.GONE);
+    }
+
+    /** 锁上，并马上开始验证 */
+    private void lockNow() {
+        locked = true;
+        showLock();
+        startUnlock();
+    }
+
+    private void startUnlock() {
+        if (authInFlight || isFinishing()) return;
+        authInFlight = true;
+        // 验证界面要等本应用真正回到前台之后才能弹出来，稍等一下再弹
+        getWindow().getDecorView().postDelayed(() -> {
+            if (!authInFlight || isFinishing()) return;
+            authenticate();
+        }, 250);
+    }
+
+    private void authenticate() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && BiometricUnlock.available(this)) {
+            try {
+                BiometricUnlock.prompt(this);
+                return;
+            } catch (RuntimeException e) {
+                // 系统的验证界面没弹出来：退到锁屏密码的界面
+            }
+        }
+        // 没有指纹 / 面容可用（或者系统太旧）：让系统弹锁屏密码的界面
+        KeyguardManager keyguard = (KeyguardManager) getSystemService(Context.KEYGUARD_SERVICE);
+        Intent intent = keyguard != null && keyguard.isDeviceSecure()
+                ? keyguard.createConfirmDeviceCredentialIntent(getString(R.string.lock_title), getString(R.string.lock_subtitle))
+                : null;
+        if (intent == null) {
+            // 这台设备已经没有锁屏密码可验证了（比如开着应用锁之后又把系统里的锁屏密码去掉了）
+            unlock();
+            return;
+        }
+        leavingInternally(true);
+        try {
+            credentialLauncher.launch(intent);
+        } catch (Exception e) {
+            internalLaunch = false;
+            launchIsAuth = false;
+            authInFlight = false;
+        }
+    }
+
+    /** 系统的验证界面给出的结果：通过了就揭开遮罩；没通过（取消、按了返回）就继续锁着，等用户点"解锁"再试 */
+    private void onUnlockResult(boolean ok) {
+        if (ok) unlock(); else authInFlight = false;
+    }
+
+    /** 这台设备能不能验证：有指纹 / 面容，或者设置了锁屏密码 */
+    private boolean canLock() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && BiometricUnlock.available(this)) return true;
+        KeyguardManager keyguard = (KeyguardManager) getSystemService(Context.KEYGUARD_SERVICE);
+        return keyguard != null && keyguard.isDeviceSecure();
+    }
+
+    /**
+     * 接下来要跳到别的界面去（选文件、问权限、系统安装器、锁屏密码的验证界面）。
+     * 这是我们自己发起的，回来的时候不算"离开过应用"，不用重新验证
+     */
+    private void leavingInternally(boolean isAuth) {
+        internalLaunch = true;
+        pausedSinceLaunch = false;
+        launchIsAuth = isAuth;
+    }
+
+    /** Android 11 起用系统的验证界面：有指纹 / 面容就用，没有或者没认出来会自己退到锁屏密码 */
+    @RequiresApi(Build.VERSION_CODES.R)
+    private static final class BiometricUnlock {
+        private static final int AUTHENTICATORS =
+                BiometricManager.Authenticators.BIOMETRIC_STRONG | BiometricManager.Authenticators.DEVICE_CREDENTIAL;
+
+        static boolean available(Context context) {
+            try {
+                return BiometricManager.from(context).canAuthenticate(AUTHENTICATORS) == BiometricManager.BIOMETRIC_SUCCESS;
+            } catch (RuntimeException e) {
+                return false;
+            }
+        }
+
+        static void prompt(MainActivity activity) {
+            BiometricPrompt.PromptInfo info = new BiometricPrompt.PromptInfo.Builder()
+                    .setTitle(activity.getString(R.string.lock_title))
+                    .setSubtitle(activity.getString(R.string.lock_subtitle))
+                    .setAllowedAuthenticators(AUTHENTICATORS)
+                    .build();
+            new BiometricPrompt.Builder(activity, ContextCompat.getMainExecutor(activity),
+                    new BiometricPrompt.AuthenticationCallback() {
+                        @Override
+                        public void onAuthenticationSucceeded(BiometricPrompt.AuthenticationResult result) {
+                            activity.onUnlockResult(true);
+                        }
+
+                        @Override
+                        public void onAuthenticationError(int errorCode, CharSequence errString) {
+                            activity.onUnlockResult(false);
+                        }
+                    })
+                    .setTitle(activity.getString(R.string.lock_title))
+                    .setSubtitle(activity.getString(R.string.lock_subtitle))
+                    .setAllowedAuthenticators(AUTHENTICATORS)
+                    .build()
+                    .authenticate(info);
+        }
+    }
+
+    /* ---------- 到点提醒 ---------- */
+
+    /** 问完通知权限：给了就把这个提醒的闹钟定上，没给就当没开，并告诉页面结果 */
+    private void onNotificationPermission(boolean granted) {
+        String kind = pendingReminderKind;
+        pendingReminderKind = null;
+        if (kind == null) return;
+        if (granted) ReminderScheduler.schedule(this, kind);
+        else ReminderScheduler.setSetting(this, kind, "");
+        reportToPage("reminder:" + kind, granted, granted ? "" : "permission");
+    }
+
+    /** 原生这边的事情办完了（多半是问完权限之后），把结果告诉页面 */
+    private void reportToPage(String action, boolean ok, String reason) {
+        WebView view = webView;
+        if (view == null || !pageReady) return;
+        view.evaluateJavascript("(function(){try{window.__salaryNativeResult&&window.__salaryNativeResult("
+                + JSONObject.quote(action) + "," + ok + "," + JSONObject.quote(reason == null ? "" : reason)
+                + ")}catch(e){}})()", null);
     }
 
     private boolean isSystemDarkMode() {
@@ -374,6 +591,87 @@ public class MainActivity extends ComponentActivity {
             return MainActivity.this.isSystemDarkMode();
         }
 
+        @JavascriptInterface
+        public boolean isAppLockEnabled() {
+            return getSharedPreferences(PREFS_SECURITY, MODE_PRIVATE).getBoolean(KEY_APP_LOCK, false);
+        }
+
+        /** 开关应用锁。这台设备既没有指纹也没有锁屏密码时开不了，返回 false。开着的时候马上让用户验证一次 */
+        @JavascriptInterface
+        public boolean setAppLock(boolean enabled) {
+            if (enabled && !canLock()) return false;
+            getSharedPreferences(PREFS_SECURITY, MODE_PRIVATE).edit().putBoolean(KEY_APP_LOCK, enabled).commit();
+            runOnUiThread(() -> {
+                lockEnabled = enabled;
+                if (enabled) lockNow(); else unlock();
+            });
+            return true;
+        }
+
+        /** 两个到点提醒的现状（JSON，见 ReminderScheduler.stateJson） */
+        @JavascriptInterface
+        public String getReminders() {
+            return ReminderScheduler.stateJson(MainActivity.this);
+        }
+
+        /**
+         * 到点通知的开关。hour / minute 是提醒时间，day 是发薪日（每天的提醒传 0）。
+         * 返回 "done"（已经办好）、"pending"（正在问通知权限，结果稍后由页面上的 __salaryNativeResult 接收）或 "error"
+         */
+        @JavascriptInterface
+        public String setReminder(String kind, boolean enabled, int hour, int minute, int day) {
+            boolean daily = ReminderScheduler.KIND_DAILY.equals(kind);
+            if (!daily && !ReminderScheduler.KIND_PAYDAY.equals(kind)) return "error";
+            if (enabled && (hour < 0 || hour > 23 || minute < 0 || minute > 59 || (!daily && (day < 1 || day > 31)))) {
+                return "error";
+            }
+            Context context = MainActivity.this;
+            ReminderScheduler.setSetting(context, kind,
+                    enabled ? ReminderScheduler.formatSetting(hour, minute, daily ? 0 : day) : "");
+            if (!enabled) {
+                ReminderScheduler.cancel(context, kind);
+                return "done";
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+                    && ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS)
+                    != PackageManager.PERMISSION_GRANTED) {
+                pendingReminderKind = kind;
+                runOnUiThread(() -> {
+                    try {
+                        leavingInternally(false);
+                        notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS);
+                    } catch (Exception e) {
+                        pendingReminderKind = null;
+                        internalLaunch = false;
+                    }
+                });
+                return "pending";
+            }
+            ReminderScheduler.schedule(context, kind);
+            return "done";
+        }
+
+        /** 打开系统里本应用的通知设置（用户把通知关了的时候，页面上的提示条可以带用户过去） */
+        @JavascriptInterface
+        public void openAppSettings() {
+            runOnUiThread(() -> {
+                leavingInternally(false);
+                try {
+                    Intent intent = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
+                            ? new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, getPackageName())
+                            : new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + getPackageName()));
+                    startActivity(intent);
+                } catch (Exception e) {
+                    try {
+                        startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + getPackageName())));
+                    } catch (Exception ignored) {
+                        internalLaunch = false;
+                        // 连应用详情页也打不开（个别系统）
+                    }
+                }
+            });
+        }
+
         /** 下载发行版里的新安装包，下载完调起系统安装器 */
         @JavascriptInterface
         public void downloadUpdate(String url) {
@@ -387,8 +685,10 @@ public class MainActivity extends ComponentActivity {
             if (url == null || !url.startsWith(RELEASE_PAGE_PREFIX)) return;
             runOnUiThread(() -> {
                 try {
+                    leavingInternally(false);
                     startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url)));
-                } catch (Exception ignored) {
+                } catch (Exception e) {
+                    internalLaunch = false;
                     // 没有浏览器
                 }
             });
@@ -541,9 +841,11 @@ public class MainActivity extends ComponentActivity {
             pendingInstall = uri;
             toast(R.string.update_allow_install);
             try {
+                leavingInternally(false);
                 startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
                         Uri.parse("package:" + getPackageName())));
-            } catch (Exception ignored) {
+            } catch (Exception e) {
+                internalLaunch = false;
                 // 个别系统没有这个设置页
             }
             return;
@@ -552,8 +854,10 @@ public class MainActivity extends ComponentActivity {
         intent.setDataAndType(uri, APK_MIME);
         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_GRANT_READ_URI_PERMISSION);
         try {
+            leavingInternally(false);
             startActivity(intent);
         } catch (Exception e) {
+            internalLaunch = false;
             toast(R.string.update_download_failed);
         }
     }

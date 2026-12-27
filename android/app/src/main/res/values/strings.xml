@@ -13,4 +13,17 @@
     <!-- 长按桌面图标出现的"记一笔"快捷方式 -->
     <string name="shortcut_entry_short">记一笔</string>
     <string name="shortcut_entry_long">记一笔收支</string>
+
+    <!-- 到点提醒（每日记账 / 发薪日）发出来的通知 -->
+    <string name="reminder_channel">记账提醒</string>
+    <string name="reminder_channel_desc">每日记账提醒、发薪日提醒</string>
+    <string name="reminder_daily_title">每日记账提醒</string>
+    <string name="reminder_daily_text">记录今天的开支了吗？随手记一笔</string>
+    <string name="reminder_payday_title">发薪日提醒</string>
+    <string name="reminder_payday_text">发工资了，记得把这个月的工资分配到各个账户</string>
+
+    <!-- 应用锁：盖在网页上的那一层 -->
+    <string name="lock_title">资产分配已锁定</string>
+    <string name="lock_subtitle">验证锁屏密码或指纹后继续</string>
+    <string name="lock_unlock">解锁</string>
 </resources>

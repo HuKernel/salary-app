@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <meta name="description" content="工资分配与收支记账：四账户比例分配、趋势图表、分类构成、月度预算">
   <!-- 版本标记：发布后用来确认线上已是新版 -->
-  <meta name="salary-app-version" content="2026.12.27-apk.2">
+  <meta name="salary-app-version" content="2026.12.27-apk.3">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="apple-mobile-web-app-title" content="资产分配">
@@ -685,6 +685,9 @@
     .set.set--app { display: none; }
     .set.set--app.is-in-app { display: flex; }
     .set--app .btn--compact { flex: 0 0 auto; }
+    /* 只在安装包里显示的一段说明 */
+    .note.set--app { display: none; }
+    .note.set--app.is-in-app { display: block; }
     /* "发现新版本"里的发行说明：GitHub 自动生成的改动列表，纯文本显示 */
     .update-notes { max-height: 34vh; overflow-y: auto; margin-top: 10px; padding: 10px 12px; border-radius: 14px; background: var(--g-fill); box-shadow: inset 0 0 0 1px var(--g-lo); font-size: 13px; line-height: 1.6; color: var(--t2); white-space: pre-wrap; overflow-wrap: anywhere; }
     .update-notes[hidden] { display: none; }
@@ -1247,6 +1250,11 @@
           <div class="field"><label for="dailyRemindTimeBtn">每天提醒时间</label><button type="button" class="control pick" id="dailyRemindTimeBtn" data-pick="dailyRemindTime" aria-haspopup="dialog"><span class="pick__value"></span><i data-icon="clock" class="icon icon--sm"></i></button><input type="time" id="dailyRemindTime" class="pick-native" value="21:30" tabindex="-1" aria-hidden="true"></div>
         </div>
         <button class="btn" style="--tint:var(--c-life)" onclick="exportDailyCalendar()">导入系统日历，每天准时提醒</button>
+        <!-- 只在安卓安装包里显示：由系统到点发通知，不用导入日历 -->
+        <div class="set set--app" id="dailyNotifyRow">
+          <div><b>到点通知</b><p>到提醒时间时由系统发一条通知</p></div>
+          <button class="switch js-notify" data-remind="daily" role="switch" aria-checked="false" aria-label="每日提醒通知" onclick="toggleNativeReminder('daily')"></button>
+        </div>
       </div>
 
       <div id="remindSalaryPanel" class="sheet__body" hidden>
@@ -1279,9 +1287,14 @@
           </div>
         </div>
         <button class="btn" style="--tint:var(--c-life)" onclick="exportSalaryCalendar()">导入手机日历准时响铃</button>
+        <div class="set set--app" id="paydayNotifyRow">
+          <div><b>到点通知</b><p>到发薪日那天由系统发一条通知</p></div>
+          <button class="switch js-notify" data-remind="payday" role="switch" aria-checked="false" aria-label="发薪日提醒通知" onclick="toggleNativeReminder('payday')"></button>
+        </div>
       </div>
 
-      <p class="note">提醒通过导入系统日历实现，到点由日历响铃。网页应用无法在后台定时推送通知。</p>
+      <p class="note" id="remindWebNote">提醒通过导入系统日历实现，到点由日历响铃。网页应用无法在后台定时推送通知。</p>
+      <p class="note set--app" id="remindAppNote">安装包里可以直接打开上面的「到点通知」，由系统到点提醒，不用导入日历。</p>
       <button class="btn btn--ghost" data-close="reminderModal">关闭</button>
     </div>
   </div>
@@ -1331,6 +1344,7 @@
       <div class="sheet__body">
         <button class="btn" style="--tint:var(--c-life)" onclick="exportBackup()">导出备份文件 (.json)</button>
         <button class="btn btn--ghost" onclick="document.getElementById('backupFileInput').click()">从备份文件恢复</button>
+        <button class="btn btn--ghost" onclick="exportCSV()">导出明细表格 (.csv)</button>
         <!-- 只在安卓安装包里显示：有改动时每天自动往"下载 / 资产分配"里存一份备份 -->
         <div class="set set--app" id="autoBackupRow">
           <div><b>自动备份</b><p id="autoBackupNote">每天有改动时自动存一份到「下载 / 资产分配」，只保留最新的一份</p></div>
@@ -1420,6 +1434,11 @@
       <div class="set set--app" id="appUpdateRow">
         <div><b>安装包更新</b><p id="appUpdateNote">有新版本时会提示你</p></div>
         <button class="btn btn--compact" id="appUpdateBtn" onclick="checkForUpdate(true)">检查更新</button>
+      </div>
+      <!-- 只在安卓安装包里显示：应用锁 -->
+      <div class="set set--app" id="appLockRow">
+        <div><b>应用锁</b><p>打开应用时要验证指纹或锁屏密码；离开应用后内容会被遮住</p></div>
+        <button class="switch js-applock" role="switch" aria-checked="false" aria-label="应用锁" onclick="toggleAppLock()"></button>
       </div>
       <p class="note">版本 <span class="num" id="appVersion"></span> · 手机上可以左右滑动切换页面，按住选项拖动也可以切换</p>
     </div>
@@ -1556,9 +1575,78 @@
 
   function openReminderModal() {
     document.getElementById('reminderModal').classList.add('active');
+    syncReminderUI();
   }
   function closeReminderModal() {
     document.getElementById('reminderModal').classList.remove('active');
+    updateNativeReminders();
+  }
+
+  /* ---------- 安装包：到点通知（原生壳定闹钟、发系统通知，不用导入日历） ---------- */
+  // 原生壳那边的现状：{ daily: '21:30' | '', payday: '10 09:00' | '', exact: 能不能用精确闹钟, notifications: 通知有没有被关 }
+  let reminderState = null;
+  const reminderBridge = () => (appBridge && typeof appBridge.getReminders === 'function' ? appBridge : null);
+  // 页面上选的提醒时间。setting 是交给原生壳存的写法：每天 "时:分"，发薪日 "日 时:分"
+  function readReminder(kind) {
+    const daily = kind === 'daily';
+    const two = n => String(n).padStart(2, '0');
+    const [hour, minute] = (document.getElementById(daily ? 'dailyRemindTime' : 'remindTime').value || '21:30').split(':').map(Number);
+    const day = daily ? 0 : parseInt(document.getElementById('remindDay').value, 10) || 1;
+    return { hour, minute, day, setting: daily ? `${two(hour)}:${two(minute)}` : `${day} ${two(hour)}:${two(minute)}` };
+  }
+  function syncReminderUI() {
+    const bridge = reminderBridge();
+    if (!bridge) return;
+    try { reminderState = JSON.parse(bridge.getReminders() || '{}'); } catch (e) { reminderState = {}; }
+    $$('.js-notify').forEach(b => b.setAttribute('aria-checked', String(!!reminderState[b.dataset.remind])));
+    const note = document.getElementById('remindAppNote');
+    if (note) note.textContent = reminderState.exact === false
+      ? '系统没有允许「精确闹钟」，通知可能比设定的时间晚十几分钟'
+      : '安装包里可以直接打开上面的「到点通知」，由系统到点提醒，不用导入日历';
+  }
+  const openAppSettings = () => { if (appBridge && typeof appBridge.openAppSettings === 'function') appBridge.openAppSettings(); };
+  function toggleNativeReminder(kind) {
+    const bridge = reminderBridge();
+    if (!bridge) return;
+    const on = !(reminderState && reminderState[kind]);
+    const t = readReminder(kind);
+    let state;
+    try { state = bridge.setReminder(kind, on, t.hour, t.minute, t.day); } catch (e) { state = 'error'; }
+    if (state === 'pending') showToast('请在系统弹出的窗口里允许发送通知', 3200);
+    else if (state !== 'done') { showToast('通知设置失败，请重试', 2600); syncReminderUI(); }
+    else afterNativeReminder(kind, on, true, '');
+  }
+  // 原生壳办完一件事（多半是问完通知权限之后）把结果送回来
+  window.__salaryNativeResult = (kind, ok, reason) => {
+    if (kind !== 'reminder:daily' && kind !== 'reminder:payday') return;
+    // 走到这里只可能是刚才要打开（关闭不需要问权限）
+    afterNativeReminder(kind.slice(9), true, !!ok, reason || '');
+  };
+  // wantedOn 是用户想要的（开 / 关），ok 是原生壳有没有办成
+  function afterNativeReminder(kind, wantedOn, ok, reason) {
+    syncReminderUI();
+    if (!wantedOn) { showToast('已关闭到点通知'); return; }
+    if (!ok) {
+      const noPermission = reason === 'permission';
+      showToast(noPermission ? '没有通知权限，提醒发不出来' : '通知设置失败，请重试', noPermission ? 5000 : 2600, noPermission ? { label: '去设置', fn: openAppSettings } : undefined);
+      return;
+    }
+    if (reminderState.notifications === false) showToast('系统把「资产分配」的通知关了，提醒发不出来', 5000, { label: '去设置', fn: openAppSettings });
+    else showToast(reminderState.exact === false ? '已开启到点通知（可能晚十几分钟）' : '已开启到点通知');
+  }
+  // 提醒开着的时候改了时间 / 日期：关弹层时同步给原生壳
+  function updateNativeReminders() {
+    const bridge = reminderBridge();
+    if (!bridge || !reminderState) return;
+    let changed = 0;
+    ['daily', 'payday'].forEach(kind => {
+      if (!reminderState[kind]) return;
+      const t = readReminder(kind);
+      if (t.setting === reminderState[kind]) return;
+      try { if (bridge.setReminder(kind, true, t.hour, t.minute, t.day) === 'done') changed++; } catch (e) { /* 原生壳那边没改成：下次打开再同步 */ }
+    });
+    syncReminderUI();
+    if (changed) showToast('提醒时间已更新');
   }
 
   /* ===== 数据备份 / 恢复 ===== */
@@ -1667,6 +1755,24 @@
     // false = 交给浏览器下载了；字符串 = 安装包里存到了这个位置；null = 安装包里保存失败
     if (savedTo === null) showToast('备份导出失败，请重试', 2800);
     else showToast(savedTo ? `备份已保存到 ${savedTo}` : '备份文件已导出，请妥善保存', savedTo ? 3600 : 1800);
+  }
+
+  /* ---------- 导出明细表格（CSV）：给 Excel / 表格软件看。开头带 BOM，Excel 直接双击打开不乱码 ---------- */
+  function exportCSV() {
+    const esc = v => { const s = String(v == null ? '' : v); return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
+    const rows = [];
+    // 收入按分到的四个账户各占一行
+    salaryRecords.forEach(r => orderKeys.forEach(k => { if (r[k] > 0) rows.push(['收入', r.date, accountNames[k], '', r[k].toFixed(2), r.incomeName || '', r.createdAt || '']); }));
+    expenseRecords.forEach(r => rows.push(['支出', r.date, accountNames[r.account] || r.account || '', r.category || '不分类', r.amount.toFixed(2), r.note || '', r.createdAt || '']));
+    transferRecords.forEach(r => rows.push(['转账', r.date, `${accountNames[r.from] || r.from} → ${accountNames[r.to] || r.to}`, '', r.amount.toFixed(2), r.note || '', r.createdAt || '']));
+    if (!rows.length) { showToast('还没有记录可以导出'); return; }
+    rows.sort((a, b) => (a[1] < b[1] ? -1 : a[1] > b[1] ? 1 : 0) || (a[6] < b[6] ? -1 : a[6] > b[6] ? 1 : 0));
+    // 记录时间写成 2026-10-10 09:00:00（Excel 认这个格式）
+    const csv = '\uFEFF' + [['类型', '日期', '账户', '分类', '金额', '备注', '记录时间'], ...rows]
+      .map(r => r.map((v, i) => esc(i === 6 ? String(v).replace('T', ' ') : v)).join(',')).join('\r\n');
+    const savedTo = saveFile(`账本明细-${todayStr()}.csv`, 'text/csv;charset=utf-8', csv);
+    if (savedTo === null) showToast('导出失败，请重试', 2800);
+    else showToast(savedTo ? `已保存到 ${savedTo}` : '表格已导出，可以用 Excel 或其他表格软件打开', savedTo ? 3600 : 2200);
   }
 
   /* ---------- 保存文件：浏览器里走下载；安卓安装包里交给原生存到"下载"文件夹 ---------- */
@@ -5185,6 +5291,23 @@
     return true;
   };
 
+  /* ---------- 安装包：应用锁（打开或回到应用时要验证指纹 / 锁屏密码，由原生壳负责） ---------- */
+  function syncAppLockUI() {
+    const on = !!(appBridge && typeof appBridge.isAppLockEnabled === 'function' && appBridge.isAppLockEnabled());
+    $$('.js-applock').forEach(b => b.setAttribute('aria-checked', String(on)));
+    return on;
+  }
+  function toggleAppLock() {
+    if (!appBridge || typeof appBridge.setAppLock !== 'function') return;
+    const on = document.querySelector('.js-applock').getAttribute('aria-checked') !== 'true';
+    let ok = false;
+    try { ok = !!appBridge.setAppLock(on); } catch (e) { ok = false; }
+    if (!ok) { showToast('这台设备还没有设置锁屏密码或指纹，请先在系统设置里添加', 3600); return; }
+    syncAppLockUI();
+    if (on) closeEffectsModal();                  // 原生壳会马上让验证一次，先把弹层收起来
+    else showToast('应用锁已关闭');
+  }
+
   /* ---------- 主题与折射 ---------- */
   const metaTheme = document.querySelector('meta[name="theme-color"]');
   const darkQuery = window.matchMedia('(prefers-color-scheme: dark)');
@@ -5911,6 +6034,9 @@
     // "检查更新""自动备份"这些行只在安卓安装包里有意义
     if (appBridge) $$('.set--app').forEach(row => row.classList.add('is-in-app'));
     syncAutoBackupUI();
+    syncReminderUI();
+    syncAppLockUI();
+    if (appBridge) { const webNote = document.getElementById('remindWebNote'); if (webNote) webNote.style.display = 'none'; }
 
     $$('.seg').forEach(host => makeSlidable(host));
     makeSlidable(tabHost);

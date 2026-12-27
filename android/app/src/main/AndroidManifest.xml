@@ -5,6 +5,13 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- 安装更新包：Android 8 起需要用户在系统设置里允许"安装未知应用" -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <!-- 到点提醒：发通知（Android 13 起要问用户）、开机后把闹钟恢复回来 -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <!-- 提醒要"准时"需要这个权限（Android 12 起）。系统不给的话退而求其次：在设定时间之后的一刻钟内响 -->
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
+    <!-- 应用锁：用系统的指纹验证界面 -->
+    <uses-permission android:name="android.permission.USE_BIOMETRIC" />
 
     <application
         android:allowBackup="true"
@@ -30,6 +37,22 @@
                 android:name="android.app.shortcuts"
                 android:resource="@xml/shortcuts" />
         </activity>
+
+        <!-- 到点提醒的闹钟响了：发通知（只由本应用自己定下的闹钟触发） -->
+        <receiver
+            android:name=".AlarmReceiver"
+            android:exported="false" />
+
+        <!-- 开机、装完更新、"闹钟和提醒"权限变了之后，把提醒的闹钟重新对一遍 -->
+        <receiver
+            android:name=".BootReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <action android:name="android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED" />
+            </intent-filter>
+        </receiver>
 
         <!-- 把应用自己目录里的文件（下载好的更新包）以 content:// 形式交给系统安装器 -->
         <provider
