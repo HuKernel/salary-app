@@ -6,10 +6,10 @@
   <meta name="description" content="工资分配与收支记账：四账户比例分配、趋势图表、分类构成、月度预算">
   <!-- 版本标记：发布后用来确认线上已是新版。语义化版本号 主.次.修订（如 1.0.0）：修 bug 加修订号，加功能加次版本号，不兼容的大改加主版本号。
        发行版的标签就是它前面加个 v；发布流程见 .github/workflows/android-release.yml -->
-  <meta name="salary-app-version" content="1.3.3">
+  <meta name="salary-app-version" content="1.3.4">
   <!-- 安卓内部的整数版本号（用户看不到）：每次发版都要加大，手机才允许覆盖安装。
        最早三个版本用的是日期编号，整数版本号排到了 2026122703，从 2026122704 起接着排 -->
-  <meta name="salary-app-version-code" content="2026122707">
+  <meta name="salary-app-version-code" content="2026122708">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="apple-mobile-web-app-title" content="资产分配">
@@ -670,6 +670,13 @@
       .modal-overlay.active .modal-box { opacity: 1; transition: transform .55s var(--pop), opacity .25s var(--ease); }
       .grabber { display: none; }
     }
+    /* 关着的弹层：收起动画播完之后就不再参与样式重算和布局（content-visibility: hidden）。
+       换外观时整页都要重算一遍，十来个关着的弹层占其中约四分之一，这块省得掉。
+       "播完之后"靠一段 0 秒、延迟 .7 秒的动画把 content-visibility 压下去（收起动画最长 .65 秒）：
+       这条规则只在弹层不是 active 时成立，重新打开的那一帧规则不再匹配、动画取消，弹层立刻恢复渲染，不用脚本插手。
+       系统设了"减少动态效果"时动画延迟被清成 0，弹层一关就收起——那时本来也没有收起动画可看 */
+    .modal-overlay:not(.active) { animation: sheet-stow 0s .7s forwards; }
+    @keyframes sheet-stow { to { content-visibility: hidden; } }
     .grabber { width: 40px; height: 5px; border-radius: 999px; background: var(--t3); margin: 4px auto 14px; }
     .sheet__head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
     .sheet__head h3 { font-size: 18px; }
@@ -4730,6 +4737,9 @@
     const items = [...host.children].filter(el => el.tagName === 'BUTTON');
     // 不传 index 时胶囊去选中项；拖动逻辑会指定去"手指按住的那一项"
     const on = items[index] || items.find(el => el.classList.contains('active')) || items[0]; if (!on) return;
+    // 宿主在关着的弹层里时不量：弹层收起之后不再参与布局（见 style.css 的 sheet-stow），这时去读尺寸会逼着浏览器
+    // 把整个弹层重算一遍。等它打开时 syncSheets 会再量
+    if (host.closest('.modal-overlay:not(.active)')) return;
     // 宿主还藏着时（display:none 的页面、手机上的侧栏）量到的尺寸全是 0，等它显示后再量
     if (!on.offsetWidth) return;
     const vertical = host.dataset.pill === 'y';
@@ -5212,13 +5222,13 @@
 
   /* ---------- 弹层：打开时锁滚动、背后的页面缩小让位、标签栏收起 ---------- */
   const sheetStack = [];
-  let sheetsWereOpen = false;
   const syncSheets = () => {
     const active = $$('.modal-overlay.active');
     for (let i = sheetStack.length - 1; i >= 0; i--) {
       if (!active.some(el => el.id === sheetStack[i])) sheetStack.splice(i, 1);
     }
-    active.forEach(el => { if (!sheetStack.includes(el.id)) sheetStack.push(el.id); });
+    let opened = false;                                                   // 这一轮有没有刚打开的弹层
+    active.forEach(el => { if (!sheetStack.includes(el.id)) { sheetStack.push(el.id); opened = true; } });
     // 叠放顺序跟着打开顺序走：后打开的盖在上面。确认框在 HTML 里排在备份、分类管理等弹层的前面，
     // 层级又都一样，不抬起来的话，这些弹层里弹出的确认框会被盖在下面，看不到也点不到
     sheetStack.forEach((id, i) => {
@@ -5227,8 +5237,8 @@
     });
     const open = active.length > 0;
     document.body.classList.toggle('sheet-open', open);
-    if (open && !sheetsWereOpen) syncPills();                             // 弹层里的胶囊（如提醒页的切换）刚打开时归位
-    sheetsWereOpen = open;
+    // 刚打开的弹层里的胶囊归位（关着的弹层不量尺寸，见 movePill）；叠在别的弹层上面打开的也要量
+    if (opened) syncPills();
   };
   new MutationObserver(syncSheets).observe(document.body, { subtree: true, attributes: true, attributeFilter: ['class'] });
 
@@ -5335,6 +5345,7 @@
      "交叉淡入"盖住——绘制慢的机器上看到的是停一下、然后平滑地变过去，而不是连续掉帧。
      安卓安装包里不做交叉淡入、直接换：有反馈说安装包里切换时页面会被"顶起来"，电脑上的浏览器里复现不出来，
      怀疑和手机系统的 WebView 有关，先关掉；watchThemeSwitch 会把切换时的视口变化记下来，方便查。
+     直接换的时候颜色、图表、收尾都在同一帧里做完（见函数末尾）：换完就是换完，不会先变色、顿一下、图表再变。
      redraw 为 false 是启动时的那一次：直接换，不做动画 */
   let rethemeSeq = 0;
   const themeSeg = root.querySelector('.js-theme-seg');
@@ -5399,9 +5410,17 @@
         return;
       }
     }
-    // 安装包、浏览器不支持交叉淡入、或者系统设了"减少动态效果"：直接换完。图表、原生、收尾放到下一帧，先让换了颜色的这一帧出来
+    // 安装包、浏览器不支持交叉淡入、或者系统设了"减少动态效果"：直接换。
+    // 这几件事都放在同一帧里做完，换完之后页面立刻可以响应，不会再卡第二下：
+    // · 图表和颜色一起换——分两帧的话，图表那一帧又要把弹层背后的全屏模糊重画一遍，看到的是"先变色、顿一下、图表再变"
+    // · is-retheming 也在这里去掉，不等主线程空下来：先把这次换色的样式重算做完，再去掉它。
+    //   颜色已经换完，同一帧里再算一遍样式也不会触发过渡
     update();
-    requestAnimationFrame(() => requestAnimationFrame(finish));
+    drawCharts();
+    // 总览页在前台时，上面画图表量画布尺寸已经把整页的样式和布局算完了；不在前台时还没算，这里补上
+    void root.offsetHeight;
+    root.classList.remove('is-retheming');
+    notifyNative();
   }
   /* ---------- 诊断（只在安装包里）：切换外观之后的一个半秒里，如果视口大小或滚动位置变了，把经过记下来、
      显示在"显示与外观"里。正常情况下什么都不显示；哪一次切换没有变化，就把上次的记录清掉 ---------- */

@@ -1,6 +1,6 @@
 // 离线缓存：网络优先但限时，超时或断网先用缓存；网络成功后更新缓存，保证下次离线可用的是新页面
 // 改版后记得同步升级版本号：新旧缓存名不同，旧缓存会被整体清掉
-const CACHE_NAME = 'salary-book-v9';
+const CACHE_NAME = 'salary-book-v10';
 const NETWORK_TIMEOUT_MS = 2500;
 const CACHE_URLS = [
   './',
