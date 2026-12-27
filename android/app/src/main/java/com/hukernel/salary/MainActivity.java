@@ -35,7 +35,7 @@ import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.Toast;
-import android.window.SplashScreen;
+import android.window.SplashScreenView;
 
 import androidx.activity.OnBackPressedCallback;
 import androidx.activity.result.ActivityResultLauncher;
@@ -551,7 +551,7 @@ public class MainActivity extends FragmentActivity {
     /** 撤下启动图：等 WebView 把网页的这一帧真正画到屏幕上，再淡出 */
     @RequiresApi(Build.VERSION_CODES.S)
     private void dismissSplash() {
-        final SplashScreen.SplashScreenView splash = (SplashScreen.SplashScreenView) splashHold;
+        final SplashScreenView splash = (SplashScreenView) splashHold;
         final WebView web = webView;
         if (splash == null || web == null) return;
         splashHold = null;
@@ -564,14 +564,11 @@ public class MainActivity extends FragmentActivity {
                 if (splash.getParent() != null) splash.animate().alpha(0f).setDuration(220).withEndAction(splash::remove).start();
             }
         };
-        // postVisualStateCallback：调用那一刻的网页状态画出来之后回调（和 WebView 的绘制对上的官方办法）。
+        // postVisualStateCallback：调用那一刻的网页状态可以画出来的时候回调（和 WebView 的绘制对上的官方办法）。
         // 它万一不回调，稍等一会儿也淡出
         web.postVisualStateCallback(++visualStateSeq, new WebView.VisualStateCallback() {
             @Override
             public void onComplete(long requestId) { fade.run(); }
-
-            @Override
-            public void onPostDraw(long requestId) { fade.run(); }
         });
         web.postDelayed(fade, 400);
     }
