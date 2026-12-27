@@ -6,10 +6,10 @@
   <meta name="description" content="工资分配与收支记账：四账户比例分配、趋势图表、分类构成、月度预算">
   <!-- 版本标记：发布后用来确认线上已是新版。语义化版本号 主.次.修订（如 1.0.0）：修 bug 加修订号，加功能加次版本号，不兼容的大改加主版本号。
        发行版的标签就是它前面加个 v；发布流程见 .github/workflows/android-release.yml -->
-  <meta name="salary-app-version" content="1.3.1">
+  <meta name="salary-app-version" content="1.3.2">
   <!-- 安卓内部的整数版本号（用户看不到）：每次发版都要加大，手机才允许覆盖安装。
        最早三个版本用的是日期编号，整数版本号排到了 2026122703，从 2026122704 起接着排 -->
-  <meta name="salary-app-version-code" content="2026122705">
+  <meta name="salary-app-version-code" content="2026122706">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="apple-mobile-web-app-title" content="资产分配">
@@ -195,10 +195,11 @@
     }
     .glass--sheen.is-lit::after { opacity: 1; }
     @supports (corner-shape: superellipse(1)) {
-      /* 超椭圆（方圆）只用在"方的"东西上：卡片、输入框、圆形按钮。
-         胶囊形的东西——底部导航栏、按钮、开关、日期胶囊、提示条——必须保持正圆弧，否则两端会被拉出尖角 */
-      .glass, .tile, .control, .iconbtn { corner-shape: superellipse(.8); }
-      .tabbar, .btn, .switch, .step, .chipwrap, .toast, .pager__btn { corner-shape: round; }
+      /* 超椭圆（方圆）只用在"方的"东西上：卡片、输入框。
+         圆形和胶囊形的东西必须保持正圆弧：图标按钮会被拉成圆角方块，胶囊形的东西——底部导航栏、按钮、
+         开关、日期胶囊、提示条——两端会被拉出尖角。图标按钮多半同时带着 glass，所以写在后面才盖得住 */
+      .glass, .tile, .control { corner-shape: superellipse(.8); }
+      .tabbar, .btn, .switch, .step, .chipwrap, .toast, .pager__btn, .iconbtn { corner-shape: round; }
     }
 
     /* 按压 / 悬停：只动 transform，弹簧回弹 */
