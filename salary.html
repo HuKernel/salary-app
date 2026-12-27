@@ -6,10 +6,10 @@
   <meta name="description" content="工资分配与收支记账：四账户比例分配、趋势图表、分类构成、月度预算">
   <!-- 版本标记：发布后用来确认线上已是新版。语义化版本号 主.次.修订（如 1.0.0）：修 bug 加修订号，加功能加次版本号，不兼容的大改加主版本号。
        发行版的标签就是它前面加个 v；发布流程见 .github/workflows/android-release.yml -->
-  <meta name="salary-app-version" content="1.3.0">
+  <meta name="salary-app-version" content="1.3.1">
   <!-- 安卓内部的整数版本号（用户看不到）：每次发版都要加大，手机才允许覆盖安装。
        最早三个版本用的是日期编号，整数版本号排到了 2026122703，从 2026122704 起接着排 -->
-  <meta name="salary-app-version-code" content="2026122704">
+  <meta name="salary-app-version-code" content="2026122705">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="apple-mobile-web-app-title" content="资产分配">
@@ -737,6 +737,10 @@
     .toast.show { transform: translate(-50%, 0) scale(1); opacity: 1; }
     /* 带操作按钮的提示条（如"撤销删除"）：按钮可以点，提示条其余部分仍然点不进去 */
     .toast.has-action { pointer-events: auto; display: flex; align-items: center; gap: 4px; padding: 6px 8px 6px 18px; }
+
+    /* 换主题的那一下（脚本在这期间给 <html> 加 is-retheming）：颜色一步换完，不过渡。
+       整页的颜色过渡会让弹层背后每一帧都在变，全屏的玻璃模糊就得跟着重算小半秒——中低端手机上切外观的卡顿主要来自这里 */
+    html.is-retheming, html.is-retheming *, html.is-retheming *::before, html.is-retheming *::after { transition: none !important; }
     .toast__action { flex: 0 0 auto; min-height: 40px; padding: 0 14px; border-radius: 999px; font-size: 14px; font-weight: 750; color: var(--c-life-text); transition: opacity .2s; }
     .toast__action:active { opacity: .5; }
     .toast__action[hidden] { display: none; }
@@ -4710,6 +4714,7 @@
 
   /* ---------- 滑动胶囊：分段控件、底部标签栏、侧栏共用 ---------- */
   const pillMotion = new WeakMap();
+  let pillInstant = false;                  // 换主题的交叉淡入期间滑块不走弹簧，直接落位（见 setTheme）
   const paintPill = (pill, x, v, vertical) => {
     const stretch = Math.max(-0.22, Math.min(0.32, v / 2800));      // 速度越快，沿运动方向拉得越长
     pill.style.transform = vertical
@@ -4731,7 +4736,7 @@
     let st = pillMotion.get(host);
     if (!st) { st = { x: target, v: 0, anim: null }; pillMotion.set(host, st); }
     if (st.anim) { st.anim.cancel(); st.anim = null; }
-    if (reducedMotion() || (st.x === target && !st.v)) { st.x = target; st.v = 0; paintPill(pill, target, 0, vertical); return; }
+    if (reducedMotion() || pillInstant || (st.x === target && !st.v)) { st.x = target; st.v = 0; paintPill(pill, target, 0, vertical); return; }
     st.anim = spring(st.x, st.v, target, (x, v) => { st.x = x; st.v = v; paintPill(pill, x, v, vertical); });
   }
   const syncPills = () => $$('.js-pill').forEach(p => movePill(p.parentElement));
@@ -5320,14 +5325,77 @@
   const THEME_MODES = ['auto', 'light', 'dark'];
   // 没选过就跟随系统。页面画出来之前，文件开头的那段小程序已经按同一个存储键把外观写到 <html> 上了（不闪白），这里接着管之后的切换
   let themeMode = THEME_MODES.includes(store.get('theme')) ? store.get('theme') : 'auto';
-  // 应用一种外观（light / dark）。调用它的只有三处：启动、用户选择、系统深浅色变化
+  /* ---------- 应用一种外观（light / dark）。调用它的只有三处：启动、用户选择、系统深浅色变化 ----------
+     用户切换 / 系统切换时的卡顿（中低端手机上尤其明显）来自两处：整页的颜色过渡让弹层背后每一帧都在变，
+     全屏的玻璃模糊就得跟着重算小半秒；换主题的那一帧又要同步重算全部样式、重画图表。
+     所以这里改成：颜色一步换完（换主题期间关掉颜色过渡，见 style.css 的 is-retheming），整次重绘交给浏览器的
+     "交叉淡入"盖住——绘制慢的机器上看到的是停一下、然后平滑地变过去，而不是连续掉帧。
+     redraw 为 false 是启动时的那一次：直接换，不做动画 */
+  let rethemeSeq = 0;
+  const themeSeg = root.querySelector('.js-theme-seg');
+  // 等主线程空下来再做的事；浏览器不支持 requestIdleCallback 时稍等一会儿
+  const whenIdle = fn => (window.requestIdleCallback ? requestIdleCallback(fn, { timeout: 400 }) : setTimeout(fn, 50));
   function setTheme(t, redraw = true) {
-    root.dataset.theme = t;
-    if (metaTheme) metaTheme.content = t === 'dark' ? '#080b14' : '#e8edf6';
+    // 选项的高亮先换：点下去下一帧就有反馈，不用等整页重算样式
     $$('.js-theme-seg button').forEach(b => b.classList.toggle('active', b.dataset.themeMode === themeMode));
-    // 安装包：窗口底色和状态栏图标的颜色跟着页面一起变（原生壳记下外观模式，下次冷启动直接按它铺底色）
-    if (appBridge && typeof appBridge.setUiTheme === 'function') appBridge.setUiTheme(t === 'dark', themeMode);
-    if (redraw) renderCharts(false);
+    const apply = () => {
+      root.dataset.theme = t;
+      if (metaTheme) metaTheme.content = t === 'dark' ? '#080b14' : '#e8edf6';
+    };
+    // 安装包：窗口底色和状态栏图标的颜色跟着页面一起变（原生壳记下外观模式，下次冷启动直接按它铺底色）。
+    // 等页面真的开始变的时候再通知：状态栏图标比页面先变的话，会在还没变色的页面顶上"消失"一会儿
+    let nativeSent = false;
+    const notifyNative = () => {
+      if (nativeSent) return;
+      nativeSent = true;
+      requestAnimationFrame(() => {
+        if (appBridge && typeof appBridge.setUiTheme === 'function') appBridge.setUiTheme(t === 'dark', themeMode);
+      });
+    };
+    // 外观没变（比如从"深色"改选"跟随系统"，而系统本来就是深色）：只更新选项和原生那边的记录，页面不重绘
+    if (!redraw || root.dataset.theme === t) { apply(); notifyNative(); return; }
+
+    // 中途又切了一次的话，上一次的收尾不能把这一次的过渡再打开
+    const seq = ++rethemeSeq;
+    let chartsDrawn = false;
+    const drawCharts = () => { if (chartsDrawn) return; chartsDrawn = true; renderCharts(false); };
+    const finish = () => {
+      if (seq !== rethemeSeq) return;
+      drawCharts();
+      notifyNative();
+      pillInstant = false;
+      // 去掉 is-retheming 要把整页的样式重算一遍：淡入刚结束的那一帧主线程正忙，等空下来再做（画面不会变）
+      whenIdle(() => { if (seq === rethemeSeq) root.classList.remove('is-retheming'); });
+    };
+    const update = () => {
+      root.classList.add('is-retheming');
+      // 手指按在外观选项上带出的水珠在这里直接收起：换颜色和它的落回动画撞在一起，两边都卡
+      if (dropMotion.on && dropMotion.host === themeSeg) dropHide();
+      apply();
+    };
+    if (!reducedMotion() && typeof document.startViewTransition === 'function') {
+      let view = null;
+      try {
+        // 交叉淡入期间滑块不走弹簧：上面已经换了高亮，它要在拍"旧画面"之前就落到新的位置上
+        pillInstant = true;
+        view = document.startViewTransition(update);
+      } catch (e) {
+        view = null;
+      }
+      if (view) {
+        // 淡入开始的那一刻：图表重画（这时页面还被两张快照盖着，这一次重绘看不到——图表在弹层背后本来就是
+        // 模糊的，快照里留着旧颜色也看不出来；不排在拍"新画面"之前，新画面能早出来）、通知原生
+        const onStart = () => { drawCharts(); notifyNative(); };
+        view.ready.then(onStart, onStart);
+        view.finished.then(finish, finish);
+        // 万一过渡没有结束的时候（比如中途切到了后台），也不能让颜色过渡一直关着
+        setTimeout(finish, 2000);
+        return;
+      }
+    }
+    // 浏览器不支持交叉淡入（或者系统设了"减少动态效果"）：直接换完。图表、原生、收尾放到下一帧，先让换了颜色的这一帧出来
+    update();
+    requestAnimationFrame(() => requestAnimationFrame(finish));
   }
   function setThemeMode(mode, redraw = true) {
     themeMode = THEME_MODES.includes(mode) ? mode : 'auto';
