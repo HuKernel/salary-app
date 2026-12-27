@@ -63,6 +63,9 @@ jobs:
             exit 1
           fi
           KEYFILE="${RUNNER_TEMP}/salary-release.p12"
+          # 从文件里复制密码时容易带上换行：去掉首尾的换行符再用
+          KEYSTORE_PASSWORD="$(printf '%s' "${KEYSTORE_PASSWORD}" | tr -d '\r\n')"
+          KEY_ALIAS="$(printf '%s' "${KEY_ALIAS}" | tr -d '\r\n')"
           # 粘贴时可能混进换行或空格：去掉空白再解码
           if ! printf '%s' "${KEYSTORE_BASE64}" | tr -d '[:space:]' | base64 -d > "${KEYFILE}"; then
             echo "::error title=签名密钥的内容不对::ANDROID_KEYSTORE_BASE64 应该是 salary-release.p12.base64.txt 的全部内容（一整行 base64）"
@@ -86,6 +89,10 @@ jobs:
           SALARY_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           set -o pipefail
+          # 密码和别名可能是复制时带着换行粘贴的：去掉再交给 Gradle（和上一步的 keytool 检查保持一致）
+          export SALARY_KEYSTORE_PASSWORD="$(printf '%s' "${SALARY_KEYSTORE_PASSWORD}" | tr -d '\r\n')"
+          export SALARY_KEY_ALIAS="$(printf '%s' "${SALARY_KEY_ALIAS}" | tr -d '\r\n')"
+          export SALARY_KEY_PASSWORD="$(printf '%s' "${SALARY_KEY_PASSWORD}" | tr -d '\r\n')"
           if ! gradle assembleRelease --no-daemon --console=plain \
               -Psalary.versionName="${{ steps.version.outputs.name }}" \
               -Psalary.versionCode="${{ steps.version.outputs.code }}" \
