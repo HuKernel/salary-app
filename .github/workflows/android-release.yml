@@ -91,6 +91,22 @@ jobs:
         run: |
           APK="salary-app-${{ steps.version.outputs.name }}.apk"
           cp android/app/build/outputs/apk/release/app-release.apk "${APK}"
+          # 发出去之前确认两件事：网页在包里、签名有效（没有有效签名的包手机上装不了）
+          if ! unzip -l "${APK}" | grep -q 'assets/salary.html'; then
+            echo "::error title=安装包里没有网页::包里找不到 assets/salary.html; 请检查 android/app/build.gradle.kts 里的 syncWeb 任务"
+            exit 1
+          fi
+          # SDK 的位置各台机器不一样，挨个找一下
+          SDK=""
+          for base in "${ANDROID_HOME:-}" "${ANDROID_SDK_ROOT:-}" "$HOME/.android/sdk" "/usr/local/lib/android/sdk"; do
+            if [ -d "${base}/build-tools" ]; then SDK="${base}"; break; fi
+          done
+          APKSIGNER="$(ls -d "${SDK}"/build-tools/*/apksigner 2>/dev/null | sort -V | tail -1)"
+          if [ -z "${APKSIGNER}" ]; then
+            echo "::error title=找不到 apksigner::ANDROID_HOME=${ANDROID_HOME:-未设置}; ANDROID_SDK_ROOT=${ANDROID_SDK_ROOT:-未设置}"
+            exit 1
+          fi
+          "${APKSIGNER}" verify --print-certs "${APK}"
           sha256sum "${APK}" > "${APK}.sha256"
           ls -la "${APK}" "${APK}.sha256"
 

@@ -58,21 +58,44 @@ android {
     }
 }
 
-// 网页文件和启动图标都在仓库根目录：构建时拷进安装包，仓库里不留副本，网页改了重新构建就是新的
+// 各个依赖自带的 Kotlin 标准库版本不一样：1.8 起标准库已经并入了旧的 jdk7 / jdk8 两个包，
+// 但旧版本的那两个包还会被带进来，打包时会报"类重复"。统一到同一个版本。
+configurations.all {
+    resolutionStrategy {
+        force("org.jetbrains.kotlin:kotlin-stdlib:1.8.22")
+        force("org.jetbrains.kotlin:kotlin-stdlib-jdk7:1.8.22")
+        force("org.jetbrains.kotlin:kotlin-stdlib-jdk8:1.8.22")
+    }
+}
+
+// 网页文件和启动图标都在仓库根目录（本工程的上一级）：构建时拷进安装包，仓库里不留副本，网页改了重新构建就是新的
+val repoRoot = rootProject.projectDir.parentFile
+val webFiles = listOf("salary.html", "manifest.json", "icon-192.png", "icon-512.png", "icon-512-maskable.png")
 val webDir = layout.buildDirectory.dir("generated/salaryWeb")
 val iconResDir = layout.buildDirectory.dir("generated/salaryIcons")
 
-val syncWeb by tasks.registering(Copy::class) {
-    from(rootProject.file(".")) {
-        include("salary.html", "manifest.json", "icon-192.png", "icon-512.png", "icon-512-maskable.png")
+// Copy 对不存在的源文件是静默跳过的：不检查的话，路径写错也"构建成功"，只是打出一个没有网页的安装包。
+// （SkipWhenEmpty 的任务在没有源文件时整个被跳过，所以检查要放在单独一个任务里）
+val verifyWebFiles by tasks.registering {
+    doLast {
+        val missing = webFiles.filter { !repoRoot.resolve(it).isFile }
+        if (missing.isNotEmpty()) {
+            throw GradleException("仓库根目录（${repoRoot}）里找不到要打进安装包的文件：${missing.joinToString()}")
+        }
     }
+}
+
+val syncWeb by tasks.registering(Copy::class) {
+    dependsOn(verifyWebFiles)
+    from(repoRoot) { include(webFiles) }
     into(webDir)
 }
 
 val syncIcons by tasks.registering(Copy::class) {
-    from(rootProject.file("icon-512.png")) { rename { "ic_launcher.png" } }
-    from(rootProject.file("icon-512.png")) { rename { "ic_launcher_round.png" } }
-    from(rootProject.file("icon-512-maskable.png")) { rename { "ic_launcher_foreground.png" } }
+    dependsOn(verifyWebFiles)
+    from(repoRoot.resolve("icon-512.png")) { rename { "ic_launcher.png" } }
+    from(repoRoot.resolve("icon-512.png")) { rename { "ic_launcher_round.png" } }
+    from(repoRoot.resolve("icon-512-maskable.png")) { rename { "ic_launcher_foreground.png" } }
     into(iconResDir.map { it.dir("mipmap-xxxhdpi") })
 }
 
