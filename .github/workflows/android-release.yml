@@ -1,8 +1,9 @@
 name: Android 发行版
 
 # 构建签名过的安装包并上传到 GitHub 发行版；应用里"显示与外观 → 检查更新"读的就是这里。
-# 触发方式：推送 v<版本号> 标签（如 v2026.12.27-apk.1），或在 Actions 页面手动运行。
-# 版本号只有一个来源：salary.html 里的 <meta name="salary-app-version">。
+# 触发方式：推送 v<版本号> 标签（如 v1.0.0），或在 Actions 页面手动运行。
+# 版本号只有一个来源：salary.html 里的 <meta name="salary-app-version">（语义化版本：主.次.修订），
+# 同一个文件里的 <meta name="salary-app-version-code"> 是安卓要求的整数版本号。
 on:
   push:
     tags: ["v*"]
@@ -34,18 +35,55 @@ jobs:
         with:
           gradle-version: "8.10.2"
 
-      # 版本号形如 2026.12.27-apk.1；安卓要求的整数版本号由它推算：年月日拼起来再接两位序号 → 2026122701
+      # 版本号是语义化版本：主.次.修订（如 1.0.0），写在 salary.html 的 <meta name="salary-app-version">。
+      # 安卓还要求一个整数版本号（versionCode），写在同一个文件的 <meta name="salary-app-version-code">：每次发版都要比已经发布过的大，
+      # 否则手机上装不上去（系统只允许整数版本号不小于已装版本的包覆盖安装）。最早三个版本用的是日期编号 2026.12.27-apk.N，
+      # 整数版本号是 2026122701–03，所以新的整数版本号从 2026122704 起接着排。之后每个版本发布时的整数版本号记在发行说明里
+      # （<!-- version-code: N -->），这里拿来比较，防止忘了加大。
       - name: 读取版本号
         id: version
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          VERSION="$(grep -o 'salary-app-version" content="[^"]*"' salary.html | head -1 | sed 's/.*content="//; s/"$//')"
-          if ! [[ "${VERSION}" =~ ^([0-9]{4})\.([0-9]{2})\.([0-9]{2})-[A-Za-z0-9]+\.([0-9]{1,2})$ ]]; then
-            echo "::error title=版本号格式不对::salary.html 里的版本号是「${VERSION}」，应该是 年.月.日-名称.序号，例如 2026.12.27-apk.1"
+          # （grep 找不到时整条管道的退出码不为 0，加 || true 让空值走到下面去报清楚的错）
+          VERSION="$(grep -o 'salary-app-version" content="[^"]*"' salary.html | head -1 | sed 's/.*content="//; s/"$//' || true)"
+          CODE="$(grep -o 'salary-app-version-code" content="[^"]*"' salary.html | head -1 | sed 's/.*content="//; s/"$//' || true)"
+          if ! [[ "${VERSION}" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error title=版本号格式不对::salary.html 里的版本号是「${VERSION}」，应该是 主版本号.次版本号.修订号，例如 1.0.0"
             exit 1
           fi
-          CODE="${BASH_REMATCH[1]}${BASH_REMATCH[2]}${BASH_REMATCH[3]}$(printf '%02d' "$((10#${BASH_REMATCH[4]}))")"
+          if ! [[ "${CODE}" =~ ^[1-9][0-9]{0,9}$ ]]; then
+            echo "::error title=整数版本号不对::salary.html 里的 salary-app-version-code 是「${CODE}」，应该是 1 到 2100000000 之间的整数，每次发版都要比上一个版本大"
+            exit 1
+          fi
+          if [ "${CODE}" -gt 2100000000 ]; then
+            echo "::error title=整数版本号太大::整数版本号最大只能是 2100000000（应用商店的上限），现在是 ${CODE}。早期版本排到了 2026122703，从 2026122704 起每次加 1 就行"
+            exit 1
+          fi
           if [[ "${GITHUB_REF}" == refs/tags/* && "${GITHUB_REF_NAME}" != "v${VERSION}" ]]; then
             echo "::error title=标签和版本号不一致::标签是 ${GITHUB_REF_NAME}，salary.html 里的版本号是 ${VERSION}，标签必须是 v 加上这个版本号"
+            exit 1
+          fi
+          # 已经发布过的最大的整数版本号：日期编号的老版本按"年月日 + 两位序号"折算，之后的版本从发行说明里读。
+          # 同一个标签重新发布时，它自己那一条不算（否则永远过不了"必须更大"）
+          PUBLISHED=0
+          RELEASES="$(gh api "repos/${GITHUB_REPOSITORY}/releases?per_page=100" --paginate \
+            --jq '.[] | select(.tag_name != "v'"${VERSION}"'") | .tag_name + " " + ((.body // "") | gsub("[\r\n]+"; " "))')" || {
+            echo "::error title=查不到已经发布过的版本::读取发行版列表失败，没法确认整数版本号比之前的大，请稍后重新运行。gh 的原话：${RELEASES}"
+            exit 1
+          }
+          while IFS= read -r line; do
+            [ -z "${line}" ] && continue
+            TAG="${line%% *}"
+            if [[ "${TAG}" =~ ^v([0-9]{4})\.([0-9]{2})\.([0-9]{2})-[A-Za-z0-9]+\.([0-9]{1,2})$ ]]; then
+              C="${BASH_REMATCH[1]}${BASH_REMATCH[2]}${BASH_REMATCH[3]}$(printf '%02d' "$((10#${BASH_REMATCH[4]}))")"
+            else
+              C="$(grep -oE '<!-- *version-code: *[0-9]+ *-->' <<< "${line}" | grep -oE '[0-9]+' | head -1 || true)"
+            fi
+            if [[ "${C}" =~ ^[1-9][0-9]{0,9}$ ]] && [ "${C}" -gt "${PUBLISHED}" ]; then PUBLISHED="${C}"; fi
+          done <<< "${RELEASES}"
+          if [ "${PUBLISHED}" -gt 0 ] && [ "${CODE}" -le "${PUBLISHED}" ]; then
+            echo "::error title=整数版本号没有变大::这次的整数版本号是 ${CODE}，但已经发布过的最大是 ${PUBLISHED}。请把 salary.html 里的 salary-app-version-code 改成比 ${PUBLISHED} 大的整数"
             exit 1
           fi
           echo "name=${VERSION}" >> "${GITHUB_OUTPUT}"
@@ -147,6 +185,7 @@ jobs:
             salary-app-*.apk
             salary-app-*.apk.sha256
           body: |
+            <!-- version-code: ${{ steps.version.outputs.code }} -->
             安卓安装包：下载下面的 `salary-app-…apk` 安装（系统会要求允许“安装未知应用”）。
 
             已经装过旧版本的话，在应用的“显示与外观 → 检查更新”里可以直接更新，数据会保留。

@@ -4,8 +4,12 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <meta name="description" content="工资分配与收支记账：四账户比例分配、趋势图表、分类构成、月度预算">
-  <!-- 版本标记：发布后用来确认线上已是新版 -->
-  <meta name="salary-app-version" content="2026.12.27-apk.3">
+  <!-- 版本标记：发布后用来确认线上已是新版。语义化版本号 主.次.修订（如 1.0.0）：修 bug 加修订号，加功能加次版本号，不兼容的大改加主版本号。
+       发行版的标签就是它前面加个 v；发布流程见 .github/workflows/android-release.yml -->
+  <meta name="salary-app-version" content="1.3.0">
+  <!-- 安卓内部的整数版本号（用户看不到）：每次发版都要加大，手机才允许覆盖安装。
+       最早三个版本用的是日期编号，整数版本号排到了 2026122703，从 2026122704 起接着排 -->
+  <meta name="salary-app-version-code" content="2026122704">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="apple-mobile-web-app-title" content="资产分配">
@@ -5345,10 +5349,11 @@
   const RELEASE_API = 'https://api.github.com/repos/HuKernel/salary-app/releases/latest';
   const UPDATE_CHECK_KEY = 'salary_app_update_checked_at';
   let pendingUpdate = null;                                               // 待下载的新版本 { version, url }
-  // 和构建工作流同一个算法：2026.12.27-apk.1 → 2026122701，用来比较新旧
-  const versionCodeOf = version => {
-    const m = /^(\d{4})\.(\d{2})\.(\d{2})-[A-Za-z0-9]+\.(\d{1,2})$/.exec(version || '');
-    return m ? Number(`${m[1]}${m[2]}${m[3]}${String(Number(m[4])).padStart(2, '0')}`) : 0;
+  // 版本号是 主.次.修订（如 1.0.0），按数字逐段比较新旧。不是这种写法的（比如早期 2026.12.27-apk.1 这样的日期编号）当作认不出来，不提示更新
+  const isNewerVersion = (latest, current) => {
+    const parse = v => { const m = /^(\d+)\.(\d+)\.(\d+)$/.exec(v || ''); return m ? m.slice(1).map(Number) : null; };
+    const a = parse(latest), b = parse(current);
+    return !!a && !!b && (a[0] - b[0] || a[1] - b[1] || a[2] - b[2]) > 0;
   };
   // 发行说明是 GitHub 自动生成的提交列表：去掉链接和署名，只留下每一条改动的文字
   const releaseNotes = body => (body || '')
@@ -5377,10 +5382,9 @@
       .then(res => { clearTimeout(timer); if (res.status === 404) return null; if (!res.ok) throw new Error(String(res.status)); return res.json(); })
       .then(release => {
         const tag = release && typeof release.tag_name === 'string' ? release.tag_name.replace(/^v/, '') : '';
-        const latestCode = versionCodeOf(tag);
-        const currentCode = Number(appBridge.getVersionCode()) || versionCodeOf(document.querySelector('meta[name="salary-app-version"]')?.content);
-        if (note) note.textContent = latestCode > currentCode ? `有新版本 ${tag}` : '已是最新版本';
-        if (!latestCode || latestCode <= currentCode) { if (manual) showToast('已是最新版本'); return; }
+        const newer = isNewerVersion(tag, document.querySelector('meta[name="salary-app-version"]')?.content);
+        if (note) note.textContent = newer ? `有新版本 ${tag}` : '已是最新版本';
+        if (!newer) { if (manual) showToast('已是最新版本'); return; }
         const apk = release && Array.isArray(release.assets) ? release.assets.find(a => /\.apk$/i.test(a.name || '')) : null;
         pendingUpdate = { version: tag, url: apk ? apk.browser_download_url : (release.html_url || '') };
         if (manual || !document.body.classList.contains('sheet-open')) openUpdateModal(release, tag);
