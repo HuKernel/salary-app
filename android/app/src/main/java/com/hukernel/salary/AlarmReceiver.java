@@ -10,6 +10,6 @@ public class AlarmReceiver extends BroadcastReceiver {
     public void onReceive(Context context, Intent intent) {
         if (!ReminderScheduler.ACTION_FIRE.equals(intent.getAction())) return;
         String kind = intent.getStringExtra("kind");
-        if (kind != null) ReminderScheduler.fire(context, kind);
+        if (kind != null) ReminderScheduler.fire(context, kind, ReminderScheduler.scheduledAt(intent));
     }
 }

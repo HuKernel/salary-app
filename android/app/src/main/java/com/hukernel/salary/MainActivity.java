@@ -12,6 +12,7 @@ import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.content.res.Configuration;
 import android.database.Cursor;
+import android.graphics.Color;
 import android.graphics.drawable.ColorDrawable;
 import android.net.Uri;
 import android.os.Build;
@@ -47,6 +48,9 @@ import androidx.biometric.BiometricManager;
 import androidx.biometric.BiometricPrompt;
 import androidx.core.content.ContextCompat;
 import androidx.core.content.FileProvider;
+import androidx.core.graphics.Insets;
+import androidx.core.view.ViewCompat;
+import androidx.core.view.WindowInsetsCompat;
 import androidx.fragment.app.FragmentActivity;
 import androidx.webkit.WebViewAssetLoader;
 
@@ -108,6 +112,7 @@ public class MainActivity extends FragmentActivity {
     private boolean uiDark = false;         // 窗口此刻按深色还是浅色铺底
     private int lastNightMode;              // 上一次看到的系统深浅色，变了才通知页面
     private String pendingReminderKind;     // 正在等通知权限的那个提醒（daily / payday）
+    private final int[] lastInsets = {0, 0, 0, 0};   // 系统栏让页面让开多少（像素）：上、左、右、下
 
     private View lockOverlay;               // 应用锁的遮罩
     private boolean lockEnabled;            // 开着应用锁
@@ -147,6 +152,7 @@ public class MainActivity extends FragmentActivity {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_main);
         webView = findViewById(R.id.web);
+        setupWindowInsets();
         applySystemBars();
         // Android 12 起系统的启动画面在"应用画出第一帧"时就撤，而那一刻网页还没画出来，中间是一段只有底色的空白。
         // 把启动画面留住，等网页画出第一帧（Bridge.pagePainted）再淡出
@@ -582,6 +588,10 @@ public class MainActivity extends FragmentActivity {
         if (!uiDark && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             flags |= View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
         }
+        // 网页铺到屏幕边：状态栏透明，透出来的是页面自己的渐变——原来状态栏是一块纯色，和页面顶上的渐变对不上，有一道接缝。
+        // Android 15 起系统本来就强制这样铺。系统栏的留白由 setupWindowInsets 交给页面处理
+        flags |= View.SYSTEM_UI_FLAG_LAYOUT_STABLE | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) flags |= View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION;
         decor.setSystemUiVisibility(flags);
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             // Android 11 起用这个设置状态栏 / 导航栏图标的颜色（上面的旧写法在新的系统上不一定生效）
@@ -592,14 +602,52 @@ public class MainActivity extends FragmentActivity {
                 controller.setSystemBarsAppearance(uiDark ? 0 : all, all);
             }
         }
-        // Android 15 起系统栏是透明的（内容铺到屏幕边），这两个设置不再生效，就不再调用：
+        // Android 15 起系统栏是透明的（内容铺到屏幕边），下面两个设置不再生效，就不再调用：
         // 运行时调用会让系统重新分发系统栏的边距，嵌在里面的网页视图可能跟着重排一下
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.VANILLA_ICE_CREAM) {
-            window.setStatusBarColor(bg);
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) window.setNavigationBarColor(bg);
+            if (window.getStatusBarColor() != Color.TRANSPARENT) window.setStatusBarColor(Color.TRANSPARENT);
+            // Android 10 起导航栏透明，页面自己的背景一直铺到屏幕底边；
+            // 之前的系统导航栏还是一块不透明的纯色（透明的话浅色的导航键出不来），和窗口底色一致
+            int nav = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q ? Color.TRANSPARENT : bg;
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && window.getNavigationBarColor() != nav) window.setNavigationBarColor(nav);
         }
-        // Android 15 起系统栏透出来的就是窗口底色
+        // 页面画出来之前（以及页面透明的地方）露出来的是窗口底色
         window.setBackgroundDrawable(new ColorDrawable(bg));
+    }
+
+    /**
+     * 系统栏的留白。网页铺到屏幕边，状态栏 / 导航栏的区域由页面自己让开：这里量好了告诉页面
+     * （Bridge.getInsets；之后变了再调页面上的 __salaryInsets）。键盘弹出时把网页的底边抬到键盘上面
+     */
+    private void setupWindowInsets() {
+        View root = findViewById(R.id.mainRoot);
+        ViewCompat.setOnApplyWindowInsetsListener(root, (v, insets) -> {
+            Insets bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout());
+            Insets ime = insets.getInsets(WindowInsetsCompat.Type.ime());
+            int padBottom = 0;
+            int bottom = bars.bottom;
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+                // Android 10 之前导航栏是不透明的纯色：内容只让导航栏（和以前一样），页面不用留这个地方
+                padBottom = bottom;
+                bottom = 0;
+            } else if (ime.bottom > bars.bottom) {
+                // 键盘露出来了：网页的底边抬到键盘上面，页面就不必再给导航栏留地方
+                padBottom = ime.bottom;
+                bottom = 0;
+            }
+            v.setPadding(bars.left, 0, bars.right, padBottom);
+            boolean changed = lastInsets[0] != bars.top || lastInsets[1] != bars.left
+                    || lastInsets[2] != bars.right || lastInsets[3] != bottom;
+            lastInsets[0] = bars.top;
+            lastInsets[1] = bars.left;
+            lastInsets[2] = bars.right;
+            lastInsets[3] = bottom;
+            if (changed && webView != null) {
+                webView.evaluateJavascript("window.__salaryInsets&&window.__salaryInsets("
+                        + bars.top + "," + bars.left + "," + bars.right + "," + bottom + ")", null);
+            }
+            return insets;
+        });
     }
 
     /** 网页通过 window.SalaryApp 调用的方法。除注明外都在 WebView 的后台线程里执行 */
@@ -669,6 +717,12 @@ public class MainActivity extends FragmentActivity {
                 if (enabled) lockNow(); else unlock();
             });
             return true;
+        }
+
+        /** 系统栏让页面让开多少（像素）："上,左,右,下"。页面除以 devicePixelRatio 换成 CSS 像素 */
+        @JavascriptInterface
+        public String getInsets() {
+            return lastInsets[0] + "," + lastInsets[1] + "," + lastInsets[2] + "," + lastInsets[3];
         }
 
         /** 两个到点提醒的现状（JSON，见 ReminderScheduler.stateJson） */

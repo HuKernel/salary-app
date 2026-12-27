@@ -6,10 +6,10 @@
   <meta name="description" content="工资分配与收支记账：四账户比例分配、趋势图表、分类构成、月度预算">
   <!-- 版本标记：发布后用来确认线上已是新版。语义化版本号 主.次.修订（如 1.0.0）：修 bug 加修订号，加功能加次版本号，不兼容的大改加主版本号。
        发行版的标签就是它前面加个 v；发布流程见 .github/workflows/android-release.yml -->
-  <meta name="salary-app-version" content="1.4.0">
+  <meta name="salary-app-version" content="1.4.1">
   <!-- 安卓内部的整数版本号（用户看不到）：每次发版都要加大，手机才允许覆盖安装。
        最早三个版本用的是日期编号，整数版本号排到了 2026122703，从 2026122704 起接着排 -->
-  <meta name="salary-app-version-code" content="2026122710">
+  <meta name="salary-app-version-code" content="2026122711">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="apple-mobile-web-app-title" content="资产分配">
@@ -210,11 +210,16 @@
       .lift:active { transform: translateY(0) scale(.985); }
     }
 
+    /* 系统栏让开的尺寸（状态栏 / 导航栏 / 刘海），由脚本写进来（见脚本里的 syncSafeInsets）：
+       安装包里网页铺到屏幕边，状态栏透明，透出来的是页面自己的渐变；贴着屏幕边的元素都用它们让一让 */
+    :root { --sat: 0px; --sar: 0px; --sab: 0px; --sal: 0px; }
+
     /* ===== 外层骨架：手机单列；宽屏变成 侧栏 + 内容 两列 ===== */
     .shell {
       position: relative; z-index: 1; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--gap);
       max-width: 1520px; min-height: 100dvh; margin: 0 auto;
-      padding: calc(env(safe-area-inset-top, 0px) + 10px) clamp(12px, 2.2vw, 20px) calc(env(safe-area-inset-bottom, 0px) + 106px);
+      /* 顶上的系统栏由顶栏自己让（见 .topbar）；这里只留原来的 10px */
+      padding: 10px calc(var(--sar) + clamp(12px, 2.2vw, 20px)) calc(var(--sab) + 106px) calc(var(--sal) + clamp(12px, 2.2vw, 20px));
       transform-origin: 50% 0; border-radius: 28px;
       transition: transform .6s var(--pop), border-radius .6s var(--pop);
     }
@@ -224,16 +229,16 @@
     /* 侧栏（≥900px 显示；900–1179px 收成图标） */
     .side { display: none; }
     @media (min-width: 900px) {
-      .shell { grid-template-columns: 248px minmax(0, 1fr); gap: clamp(16px, 2vw, 28px); padding: 22px 22px 22px; }
+      .shell { grid-template-columns: 248px minmax(0, 1fr); gap: clamp(16px, 2vw, 28px); padding: calc(22px + var(--sat)) calc(22px + var(--sar)) calc(22px + var(--sab)) calc(22px + var(--sal)); }
       body.sheet-open .shell { transform: scale(.965) translateY(8px); }
       .side {
-        display: flex; flex-direction: column; gap: 6px; position: sticky; top: 22px; height: calc(100dvh - 44px);
+        display: flex; flex-direction: column; gap: 6px; position: sticky; top: calc(22px + var(--sat)); height: calc(100dvh - 44px - var(--sat) - var(--sab));
         padding: 14px; border-radius: var(--r-xl);
       }
     }
     @media (min-width: 900px) and (max-width: 1179px) {
-      .shell { grid-template-columns: 88px minmax(0, 1fr); gap: 16px; padding: 16px; }
-      .side { top: 16px; height: calc(100dvh - 32px); padding: 10px; align-items: stretch; }
+      .shell { grid-template-columns: 88px minmax(0, 1fr); gap: 16px; padding: calc(16px + var(--sat)) calc(16px + var(--sar)) calc(16px + var(--sab)) calc(16px + var(--sal)); }
+      .side { top: calc(16px + var(--sat)); height: calc(100dvh - 32px - var(--sat) - var(--sab)); padding: 10px; align-items: stretch; }
       .side__brand { justify-content: center; padding: 8px 0 12px; }
       .side__brand b, .side__item .label { display: none; }
       .side__item { justify-content: center; padding: 0; }
@@ -257,7 +262,8 @@
     /* 顶栏：透明的大标题，滚动时跟手收成一条磨砂玻璃（进度由脚本写进 --p），小标题显示当前所在的板块 */
     .topbar {
       position: sticky; top: 0; z-index: 30; display: flex; align-items: center; justify-content: space-between; gap: 12px;
-      height: 56px; padding: 0 10px; margin: 0 -10px; border-radius: 22px;
+      /* 顶上多出状态栏那么高的一截：吸顶时玻璃背景一直铺到屏幕最上沿，内容（标题和按钮）让在状态栏下面 */
+      height: calc(56px + var(--sat)); padding: var(--sat) 10px 0; margin: 0 -10px; border-radius: 22px;
     }
     .topbar::before {
       content: ""; position: absolute; inset: 0; z-index: -1; border-radius: inherit;
@@ -282,6 +288,8 @@
     @media (max-width: 899px) {
       .titles .large { opacity: calc(1 - var(--p, 0)); transform: translateY(calc(var(--p, 0) * -14px)) scale(calc(1 - var(--p, 0) * .14)); }
       .titles .compact { opacity: var(--p, 0); transform: translateY(calc((1 - var(--p, 0)) * 10px)) scale(calc(.9 + var(--p, 0) * .1)); }
+      /* 顶上让了状态栏的时候（安装包），吸顶后顶栏贴着屏幕最上沿：上面两个角不再留圆角，免得屏幕两个角上透出两个小缺口 */
+      .topbar { border-top-left-radius: max(0px, calc(22px - var(--sat))); border-top-right-radius: max(0px, calc(22px - var(--sat))); }
     }
     .title-page { display: none; }
     @media (min-width: 900px) { .title-app { display: none; } .title-page { display: inline; } }
@@ -298,7 +306,7 @@
 
     /* ===== 底部标签栏（手机）：悬浮胶囊，真实折射 ===== */
     .tabbar {
-      position: fixed; z-index: 40; left: 50%; bottom: calc(env(safe-area-inset-bottom, 0px) + 12px);
+      position: fixed; z-index: 40; left: 50%; bottom: calc(var(--sab) + 12px);
       width: min(420px, calc(100% - 24px)); height: 66px; border-radius: 999px; background: var(--bar-fill);
       transform: translateX(-50%); transition: transform .55s var(--pop), opacity .3s var(--ease), background-color .45s var(--ease);
     }
@@ -560,7 +568,7 @@
 
     /* 记录列表：总览的"最近流水"和流水页共用。按天分组——同一天的记录装在同一张卡片里（行与行之间是一条细线），
        不同天之间留间隔 */
-    .rec-list { display: grid; gap: 10px; scroll-margin-top: 68px; }
+    .rec-list { display: grid; gap: 10px; scroll-margin-top: calc(68px + var(--sat)); }
     .rec-group { overflow: hidden; }
     .rec-group__head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; padding: 11px 16px 3px; font-size: 13px; font-weight: 700; color: var(--t2); }
     .rec-group__sum { font-size: 12.5px; font-weight: 650; color: var(--t3); white-space: nowrap; }
@@ -683,7 +691,7 @@
     .modal-overlay.active::before { opacity: 1; }
     .modal-box {
       position: relative; width: min(560px, 100%); max-height: min(86dvh, 760px); overflow-y: auto; overscroll-behavior: contain;
-      padding: 10px 18px calc(env(safe-area-inset-bottom, 0px) + 18px); border-radius: 32px 32px 0 0; text-align: left;
+      padding: 10px 18px calc(var(--sab) + 18px); border-radius: 32px 32px 0 0; text-align: left;
       background: var(--g-live-fill); -webkit-backdrop-filter: blur(30px) saturate(1.9); backdrop-filter: blur(30px) saturate(1.9);
       box-shadow: inset 0 1px 0 var(--g-hi), inset 0 0 0 1px var(--g-lo), 0 -20px 60px -20px rgba(10, 16, 30, .45);
       transform: translate3d(0, 105%, 0); transition: transform .65s var(--pop);
@@ -775,7 +783,7 @@
     .status { font-size: 13px; color: var(--t3); line-height: 1.55; margin-top: 12px; }
 
     .toast {
-      position: fixed; z-index: 2000; left: 50%; bottom: calc(env(safe-area-inset-bottom, 0px) + 96px); width: max-content; max-width: min(calc(100vw - 32px), 440px);
+      position: fixed; z-index: 2000; left: 50%; bottom: calc(var(--sab) + 96px); width: max-content; max-width: min(calc(100vw - 32px), 440px);
       padding: 11px 18px; border-radius: 999px; font-size: 13.5px; font-weight: 650; color: var(--t1); text-align: center;
       background: var(--g-live-fill); -webkit-backdrop-filter: blur(24px) saturate(1.8); backdrop-filter: blur(24px) saturate(1.8);
       box-shadow: inset 0 1px 0 var(--g-hi), inset 0 0 0 1px var(--g-lo), 0 14px 34px -10px rgba(10, 16, 30, .4);
@@ -794,7 +802,7 @@
     .toast__action[hidden] { display: none; }
     @media (min-width: 900px) { .toast { bottom: 28px; } }
     /* 有弹层打开时挪到顶部：弹层是从底部升起来的，底部的位置正好压在弹层的按钮上 */
-    body.sheet-open .toast { bottom: auto; top: calc(env(safe-area-inset-top, 0px) + 16px); z-index: 3000; transform: translate(-50%, -14px) scale(.92); }
+    body.sheet-open .toast { bottom: auto; top: calc(var(--sat) + 16px); z-index: 3000; transform: translate(-50%, -14px) scale(.92); }
     body.sheet-open .toast.show { transform: translate(-50%, 0) scale(1); }
 
     /* 数值变化时的轻微弹动 */
@@ -1662,7 +1670,7 @@
     $$('.js-notify').forEach(b => b.setAttribute('aria-checked', String(!!reminderState[b.dataset.remind])));
     const note = document.getElementById('remindAppNote');
     if (note) note.textContent = reminderState.exact === false
-      ? '系统没有允许「精确闹钟」，通知可能比设定的时间晚十几分钟'
+      ? '系统没有允许「精确闹钟」，提醒改用系统闹钟的方式到点就响（状态栏上会多一个闹钟图标）'
       : '安装包里可以直接打开上面的「到点通知」，由系统到点提醒，不用导入日历';
   }
   const openAppSettings = () => { if (appBridge && typeof appBridge.openAppSettings === 'function') appBridge.openAppSettings(); };
@@ -1693,7 +1701,7 @@
       return;
     }
     if (reminderState.notifications === false) showToast('系统把「资产分配」的通知关了，提醒发不出来', 5000, { label: '去设置', fn: openAppSettings });
-    else showToast(reminderState.exact === false ? '已开启到点通知（可能晚十几分钟）' : '已开启到点通知');
+    else showToast(reminderState.exact === false ? '已开启到点通知（按系统闹钟到点提醒）' : '已开启到点通知');
   }
   // 提醒开着的时候改了时间 / 日期：关弹层时同步给原生壳
   function updateNativeReminders() {
@@ -5489,6 +5497,40 @@
   wideScreen.addEventListener('change', cancelPager);
   reducedMotionQuery.addEventListener('change', resetPills);
 
+  /* ---------- 系统栏让开的尺寸（状态栏 / 导航栏 / 刘海）----------
+     安装包里网页铺到屏幕边：状态栏透明，透出来的是页面自己的渐变——原来状态栏是一块纯色，和页面顶上的渐变对不上，有一道接缝。
+     让开多少由原生壳量好告诉页面（SalaryApp.getInsets，之后变了再调页面上的 __salaryInsets）；
+     网页版来自 env(safe-area-inset-*)（iPhone 添加到主屏幕时的刘海和底部横条）。
+     换算成 CSS 像素写进 --sat / --sar / --sab / --sal，样式表里凡是贴着屏幕边的元素都用它们 */
+  const safeProbe = document.createElement('div');
+  safeProbe.style.cssText = 'position:fixed;left:0;top:0;visibility:hidden;pointer-events:none;'
+    + 'padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px)';
+  document.body.appendChild(safeProbe);
+  let nativeInsets = [0, 0, 0, 0];              // 上、右、下、左（CSS 像素，和下面 env 的顺序一致）
+  const safePx = { top: 0, right: 0, bottom: 0, left: 0 };
+  function syncSafeInsets() {
+    const cs = getComputedStyle(safeProbe);
+    const env = [cs.paddingTop, cs.paddingRight, cs.paddingBottom, cs.paddingLeft].map(v => parseFloat(v) || 0);
+    ['top', 'right', 'bottom', 'left'].forEach((k, i) => {
+      safePx[k] = Math.max(env[i], nativeInsets[i]);
+      document.documentElement.style.setProperty('--sa' + k[0], safePx[k] + 'px');
+    });
+  }
+  // 原生壳把系统栏的尺寸送过来（物理像素）。live：页面跑起来之后尺寸又变了（转屏、换导航方式），已经排好版的要重新对一遍
+  function setSafeInsets(top, left, right, bottom, live) {
+    const dpr = window.devicePixelRatio || 1;
+    nativeInsets = [top, right, bottom, left].map(v => (Number(v) || 0) / dpr);   // 原生壳给的顺序是 上、左、右、下
+    syncSafeInsets();
+    if (live) { fitPages(); syncTopbar(); }
+  }
+  window.__salaryInsets = (top, left, right, bottom) => setSafeInsets(top, left, right, bottom, true);
+  syncSafeInsets();
+  // 页面刚打开时系统栏的尺寸早就有了，只是那时脚本还没跑：先问一遍。（这时 appBridge 还没建好，直接看 window.SalaryApp）
+  if (window.SalaryApp && typeof window.SalaryApp.getInsets === 'function') {
+    const v = String(window.SalaryApp.getInsets() || '').split(',').map(Number);
+    if (v.length === 4 && v.every(n => Number.isFinite(n))) setSafeInsets(v[0], v[1], v[2], v[3], false);
+  }
+
   /* ---------- 顶栏：大标题随滚动距离连续收起（进度写进 --p），收起后的小标题显示当前所在的板块 ---------- */
   const topbarEl = document.getElementById('topbar');
   const topbarTitleEl = document.getElementById('topbarTitle');
@@ -5504,16 +5546,27 @@
   }
   // 正在看的那个板块：顶边已经升到顶栏下沿的那张卡片，也就是此刻贴在标题正下方的那一块——上一块这时刚好整个走完。
   // 以前用的是"屏幕上方约三分之一"那条线，上一块的内容还占着大半屏幕时标题就先换了，看着像换早了。
-  // 最后几块滚到底也升不到顶栏：页面快到底（还剩 160px 以内）时把这条线往下放宽，最多到可视区域的一半，它们也轮得到
+  // 最后一块怎么滚也升不到顶栏下沿：快滚到底时把这条线往下放宽，落到它滚到底时的位置——滚到底时标题一定是最后一块的
   function topbarSectionTitle() {
     const page = pageEls.find(el => el.classList.contains('active'));
     const fallback = PAGE_TITLE[page ? page.dataset.page : ''] || '资产分配';
     if (!page || page.dataset.page !== 'overview') return fallback;
     const bar = topbarEl.getBoundingClientRect().bottom, view = Math.max(0, window.innerHeight - bar);
     const left = document.documentElement.scrollHeight - window.innerHeight - window.scrollY;      // 还能往下滚多少
-    const line = bar + 14 + Math.max(0, view * 0.5 - 14) * clamp(1 - left / 160, 0, 1);
+    // 放宽到哪儿：最后一块滚到底时离顶栏下沿多远（它现在的位置减去还能往下滚的距离），再多一点余量（卡片高的六成，24–160 像素：
+    // 这样不用等到最后一像素才换），但不小于可视区域的一半。
+    // 线从"贴着下沿"到这个位置，随剩余的滚动距离线性走完（至少在最后 160 像素里走完，不显得突然）。
+    // 以前最多只放宽到可视区域的一半：最后一张卡片矮一点（比如最近流水只有一两笔）时滚到底也够不着，标题停在上一块。
+    // 放宽的线只给最后一块用：中间的块照旧顶边升到顶栏下沿才换，不然最后一段里它们会跟着换早了
+    const sections = $$('[data-title]', page);
+    const last = sections[sections.length - 1];
+    const end = last ? Math.max(view * 0.5, last.getBoundingClientRect().top - left - bar + clamp(last.offsetHeight * 0.6, 24, 160)) : view * 0.5;
+    const line = bar + 14 + Math.max(0, end - 14) * clamp(1 - left / Math.max(160, end - 14), 0, 1);
     let title = fallback;
-    $$('[data-title]', page).forEach(el => { if (el.getBoundingClientRect().top <= line) title = el.dataset.title; });
+    sections.forEach(el => {
+      const top = el.getBoundingClientRect().top;
+      if (top <= bar + 14 || (el === last && top <= line)) title = el.dataset.title;
+    });
     return title;
   }
   function syncTopbar() {
@@ -6074,7 +6127,8 @@
   function placePick(ctx) {
     const { trigger, pop } = ctx;
     const r = trigger.getBoundingClientRect(), vw = innerWidth, vh = innerHeight, edge = 10;
-    const bottom = document.body.classList.contains('sheet-open') || wideScreen.matches ? edge : 96;
+    const topEdge = edge + safePx.top;                                     // 上面还有状态栏
+    const bottom = (document.body.classList.contains('sheet-open') || wideScreen.matches ? edge : 96) + safePx.bottom;
     pop.style.maxHeight = '';
     // 浮层至少和触发按钮一样宽（左右沿对齐）——列表类适用；
     // 时间滚轮和日历有自己的合适宽度，宽屏上不跟着输入框撑太宽（日历被撑宽后格子会变成椭圆）
@@ -6082,7 +6136,7 @@
     pop.style.minWidth = `${Math.min(minW, vw - edge * 2)}px`;
     const w = Math.min(pop.offsetWidth, vw - edge * 2);
     pop.style.width = `${w}px`;
-    const roomBelow = vh - bottom - r.bottom - 8, roomAbove = r.top - edge - 8;
+    const roomBelow = vh - bottom - r.bottom - 8, roomAbove = r.top - topEdge - 8;
     // 优先朝下（读起来的自然顺序）；哪一边能完整放下就朝哪边，都放不下就选空的大的一边（列表内部滚动）
     const below = ctx.placed ? ctx.below : roomBelow >= pop.scrollHeight ? true : roomAbove >= pop.scrollHeight ? false : roomBelow >= roomAbove;
     ctx.placed = true; ctx.below = below;
@@ -6090,7 +6144,7 @@
     pop.style.maxHeight = `${maxH}px`;
     const h = Math.min(pop.offsetHeight, maxH);
     const left = clamp(r.left + r.width / 2 > vw / 2 ? r.right - w : r.left, edge, vw - edge - w);
-    const top = below ? r.bottom + 8 : Math.max(edge, r.top - 8 - h);
+    const top = below ? r.bottom + 8 : Math.max(topEdge, r.top - 8 - h);
     Object.assign(pop.style, { left: `${Math.round(left)}px`, top: `${Math.round(top)}px` });
     pop.style.setProperty('--ox', `${clamp(r.left + r.width / 2 - left, 24, w - 24)}px`);
     pop.style.setProperty('--oy', below ? '0px' : `${h}px`);
@@ -6556,7 +6610,7 @@
     cancelPager();
     clearTimeout(resizeTimer);
     // 换页时文档高度变了，桌面浏览器的滚动条会跟着出现或消失，也会走到这里：画布尺寸没变就不必重画
-    resizeTimer = setTimeout(() => { resetPills(); syncRecActsInert(); if (!chartsFit()) renderCharts(false); }, 150);
+    resizeTimer = setTimeout(() => { syncSafeInsets(); resetPills(); syncRecActsInert(); if (!chartsFit()) renderCharts(false); }, 150);
   });
 
   // 回到前台时如果已经跨天，把"还停在旧默认值"的日期带到今天；用户手动选过的日期不动

@@ -32,6 +32,10 @@ final class ReminderScheduler {
     /** 闹钟到点时发给 {@link AlarmReceiver} 的动作 */
     static final String ACTION_FIRE = "com.hukernel.salary.action.REMINDER";
     private static final String EXTRA_KIND = "kind";
+    private static final String EXTRA_AT = "at";
+    /** 迟到多久就不提醒了：每天提醒过了一个钟头、发薪日提醒过了半天——再响只是打扰，已经不是用户等的那个点了 */
+    private static final long LATE_DAILY_MS = 60 * 60_000L;
+    private static final long LATE_PAYDAY_MS = 12 * 60 * 60_000L;
     private static final String PREFS = "reminders";
     private static final String CHANNEL_ID = "reminders";
 
@@ -118,10 +122,12 @@ final class ReminderScheduler {
         return -1L;
     }
 
-    private static PendingIntent alarmIntent(Context context, String kind) {
+    /** 定在 at 这一刻响的闹钟。把 at 也带上：响的时候好知道是准时，还是被系统压后了很久才发出来的（见 fire） */
+    private static PendingIntent alarmIntent(Context context, String kind, long at) {
         Intent intent = new Intent(context, AlarmReceiver.class)
                 .setAction(ACTION_FIRE)
-                .putExtra(EXTRA_KIND, kind);
+                .putExtra(EXTRA_KIND, kind)
+                .putExtra(EXTRA_AT, at);
         return PendingIntent.getBroadcast(context, KIND_DAILY.equals(kind) ? 1 : 2, intent,
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
     }
@@ -129,20 +135,23 @@ final class ReminderScheduler {
     /** 按当前的设置定"下一次"闹钟；设置是空的就取消 */
     static void schedule(Context context, String kind) {
         AlarmManager manager = (AlarmManager) context.getApplicationContext().getSystemService(Context.ALARM_SERVICE);
-        PendingIntent pending = alarmIntent(context, kind);
+        if (manager == null) return;
         String setting = getSetting(context, kind);
         long at = setting.isEmpty() ? -1L : nextTrigger(kind, setting, System.currentTimeMillis());
-        if (manager == null || at <= 0) {
-            if (manager != null) manager.cancel(pending);
+        if (at <= 0) {
+            manager.cancel(alarmIntent(context, kind, 0L));
             return;
         }
+        PendingIntent pending = alarmIntent(context, kind, at);
         ensureChannel(context);
         try {
             if (canScheduleExact(context)) {
                 manager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pending);
             } else {
-                // 系统没给"闹钟和提醒"的权限：在设定时间之后的一刻钟内响，比不响强
-                manager.setWindow(AlarmManager.RTC_WAKEUP, 15 * 60_000L, at, pending);
+                // 系统没给"闹钟和提醒"的权限：普通闹钟只能定个"大概"的时间，厂商系统还会把它们攒着晚点一起发，
+                // 通知可能晚几个小时才出来（定的时间都过了才响）。改用系统的闹钟（setAlarmClock）：
+                // 它不需要这个权限，到点就响，省电模式也拦不住；代价是状态栏上会多一个闹钟图标
+                manager.setAlarmClock(new AlarmManager.AlarmClockInfo(at, openIntent(context, kind)), pending);
             }
         } catch (Exception e) {
             try {
@@ -155,7 +164,7 @@ final class ReminderScheduler {
 
     static void cancel(Context context, String kind) {
         AlarmManager manager = (AlarmManager) context.getApplicationContext().getSystemService(Context.ALARM_SERVICE);
-        if (manager != null) manager.cancel(alarmIntent(context, kind));
+        if (manager != null) manager.cancel(alarmIntent(context, kind, 0L));
     }
 
     /** 应用启动、开机、装完更新、权限变了之后：按设置把闹钟重新对一遍（已经对着的话就是重复定同一个，没有副作用） */
@@ -195,16 +204,28 @@ final class ReminderScheduler {
         if (manager != null) manager.createNotificationChannel(channel);
     }
 
-    /** 闹钟响了：发一条通知，再定下一下次 */
-    static void fire(Context context, String kind) {
+    /** 闹钟当初定在哪一刻响（没有这个信息时返回 0） */
+    static long scheduledAt(Intent intent) {
+        return intent == null ? 0L : intent.getLongExtra(EXTRA_AT, 0L);
+    }
+
+    /** 点开通知去哪儿：每日记账提醒直接进"记一笔"，发薪日提醒进应用 */
+    private static PendingIntent openIntent(Context context, String kind) {
+        boolean daily = KIND_DAILY.equals(kind);
+        Intent open = new Intent(context, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        if (daily) open.setAction(MainActivity.ACTION_ENTRY);
+        return PendingIntent.getActivity(context, daily ? 11 : 12, open,
+                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+    }
+
+    /** 闹钟响了：发一条通知，再定下一次。scheduledAt 是当初定的时刻 */
+    static void fire(Context context, String kind, long scheduledAt) {
         context = context.getApplicationContext();
         boolean daily = KIND_DAILY.equals(kind);
-        if (canNotify(context)) {
-            // 点开通知：每日记账提醒直接进"记一笔"，发薪日提醒进应用
-            Intent open = new Intent(context, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-            if (daily) open.setAction(MainActivity.ACTION_ENTRY);
-            PendingIntent content = PendingIntent.getActivity(context, daily ? 11 : 12, open,
-                    PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+        // 关机、深度省电的时候系统会把闹钟压后，隔很久才发出来：太晚了就不再提醒，只把下一次定上
+        boolean late = scheduledAt > 0 && System.currentTimeMillis() - scheduledAt > (daily ? LATE_DAILY_MS : LATE_PAYDAY_MS);
+        if (!late && canNotify(context)) {
+            PendingIntent content = openIntent(context, kind);
             String text = context.getString(daily ? R.string.reminder_daily_text : R.string.reminder_payday_text);
             NotificationCompat.Builder builder = new NotificationCompat.Builder(context, CHANNEL_ID)
                     .setSmallIcon(R.drawable.ic_stat_reminder)
