@@ -1,6 +1,7 @@
 name: Android CI
 
-# 每次推送都构建一次 debug 安装包：只为确认安卓工程还能编译（不需要签名密钥）。
+# 每次推送都构建一次安装包，确认安卓工程还正常（不需要正式的签名密钥）：
+# 先构建 debug 包确认能编译、网页确实打进包里；再用一把临时生成的测试密钥走一遍"签名发布"的流程。
 # 网页文件和图标也在监视范围内——它们是打进安装包的内容。
 on:
   push:
@@ -60,5 +61,44 @@ jobs:
           echo "打进安装包的文件：${packed}"
           if ! grep -q 'assets/salary.html' <<< "${LISTING}"; then
             echo "::error title=安装包里没有网页::debug 包里找不到 assets/salary.html；请检查 android/app/build.gradle.kts 里的 syncWeb 任务。包里有：${packed}"
+            exit 1
+          fi
+
+      # 正式发版用的签名密钥不放进 CI，但"签名发布"这条路必须每次都走一遍：
+      # 临时生成一把测试密钥，用它构建一个签过名的 release 包并校验签名（用完即弃，和正式密钥无关）。
+      - name: 用临时测试密钥走一遍签名发布
+        working-directory: android
+        shell: bash
+        run: |
+          set -o pipefail
+          TEST_KEY="${RUNNER_TEMP}/ci-test-key.p12"
+          if ! keytool -genkeypair -noprompt -keystore "${TEST_KEY}" -storetype PKCS12 \
+              -alias ci-test -storepass changeit -keypass changeit -keyalg RSA -keysize 2048 \
+              -validity 2 -dname "CN=CI Test" > keytool.log 2>&1; then
+            echo "::error title=生成测试密钥失败::$(tr '\n' ' ' < keytool.log | cut -c1-1500 || true)"
+            exit 1
+          fi
+          export SALARY_KEYSTORE_PASSWORD=changeit
+          export SALARY_KEY_ALIAS=ci-test
+          export SALARY_KEY_PASSWORD=changeit
+          if ! gradle assembleRelease --no-daemon --console=plain \
+              -Psalary.keystoreFile="${TEST_KEY}" -Psalary.versionName=ci-test -Psalary.versionCode=1 2>&1 | tee build-release.log; then
+            detail="$(grep -v '^[[:space:]]*$' build-release.log | grep -E -A10 'error:|^e: |What went wrong|FAILURE:|Could not|Unresolved|failed|[Kk]eystore|SigningConfig' | head -140 | tr '\n' ' ' | sed 's/%/%25/g; s/\r//g; s/,/%2C/g' | cut -c1-3800 || true)"
+            echo "::error title=签名发布流程构建失败（用的是临时测试密钥）::${detail}"
+            exit 1
+          fi
+          RELEASE_APK=app/build/outputs/apk/release/app-release.apk
+          # SDK 的位置各台机器不一样，挨个找一下（没找到时 ls 会报错，加 || true 是为了让下面那句提示能打印出来）
+          SDK=""
+          for base in "${ANDROID_HOME:-}" "${ANDROID_SDK_ROOT:-}" "$HOME/.android/sdk" "/usr/local/lib/android/sdk"; do
+            if [ -d "${base}/build-tools" ]; then SDK="${base}"; break; fi
+          done
+          APKSIGNER="$(ls -d "${SDK}"/build-tools/*/apksigner 2>/dev/null | sort -V | tail -1 || true)"
+          if [ -z "${APKSIGNER}" ]; then
+            echo "::error title=找不到 apksigner::ANDROID_HOME=${ANDROID_HOME:-未设置}，ANDROID_SDK_ROOT=${ANDROID_SDK_ROOT:-未设置}"
+            exit 1
+          fi
+          if ! "${APKSIGNER}" verify --print-certs "${RELEASE_APK}"; then
+            echo "::error title=测试密钥签出来的包签名校验没过::这样的包手机上装不了"
             exit 1
           fi

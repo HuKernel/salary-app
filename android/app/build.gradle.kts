@@ -4,12 +4,15 @@ plugins {
 
 // 签名信息只从构建参数和环境变量里读（GitHub Actions 上来自仓库的 Secrets），不写进任何文件。
 // 没有配置签名时也能构建，只是产出的是不签名的包（装不上）。
-val keystoreFile = project.findProperty("salary.keystoreFile") as String?
-val keystorePassword = System.getenv("SALARY_KEYSTORE_PASSWORD")
-val keyAliasName = System.getenv("SALARY_KEY_ALIAS")
-val keyPassword = System.getenv("SALARY_KEY_PASSWORD")
-val hasSigning = !keystoreFile.isNullOrBlank() && !keystorePassword.isNullOrBlank() &&
-    !keyAliasName.isNullOrBlank() && !keyPassword.isNullOrBlank()
+// 这几个变量名特意和签名配置的属性名（storeFile / storePassword / keyAlias / keyPassword）区分开：
+// 在下面 create("salary") { ... } 里面，不带限定名的 keyPassword 指的是配置自己的属性，
+// 同名的话就写成了"自己 = 自己"，keyPassword 永远是空的。
+val signStoreFile = project.findProperty("salary.keystoreFile") as String?
+val signStorePassword = System.getenv("SALARY_KEYSTORE_PASSWORD")
+val signKeyAlias = System.getenv("SALARY_KEY_ALIAS")
+val signKeyPassword = System.getenv("SALARY_KEY_PASSWORD")
+val hasSigning = !signStoreFile.isNullOrBlank() && !signStorePassword.isNullOrBlank() &&
+    !signKeyAlias.isNullOrBlank() && !signKeyPassword.isNullOrBlank()
 
 android {
     namespace = "com.hukernel.salary"
@@ -27,10 +30,10 @@ android {
     signingConfigs {
         if (hasSigning) {
             create("salary") {
-                storeFile = file(keystoreFile)
-                storePassword = keystorePassword
-                keyAlias = keyAliasName
-                keyPassword = keyPassword
+                storeFile = file(signStoreFile)
+                storePassword = signStorePassword
+                keyAlias = signKeyAlias
+                keyPassword = signKeyPassword
                 storeType = "pkcs12"
             }
         }
