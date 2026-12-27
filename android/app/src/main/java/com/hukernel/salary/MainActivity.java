@@ -3,6 +3,7 @@ package com.hukernel.salary;
 import android.app.DownloadManager;
 import android.content.BroadcastReceiver;
 import android.content.Context;
+import android.content.ContentValues;
 import android.content.Intent;
 import android.content.IntentFilter;
 import android.database.Cursor;
@@ -32,7 +33,6 @@ import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
-import androidx.core.content.ContentValues;
 import androidx.core.content.ContextCompat;
 import androidx.core.content.FileProvider;
 import androidx.webkit.WebViewAssetLoader;
@@ -197,7 +197,7 @@ public class MainActivity extends ComponentActivity {
     @Override
     protected void onDestroy() {
         if (downloadReceiver != null) {
-            ContextCompat.unregisterReceiver(this, downloadReceiver);
+            unregisterReceiver(downloadReceiver);
             downloadReceiver = null;
         }
         if (webView != null) {
