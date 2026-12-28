@@ -6,10 +6,10 @@
   <meta name="description" content="工资分配与收支记账：四账户比例分配、趋势图表、分类构成、月度预算">
   <!-- 版本标记：发布后用来确认线上已是新版。语义化版本号 主.次.修订（如 1.0.0）：修 bug 加修订号，加功能加次版本号，不兼容的大改加主版本号。
        发行版的标签就是它前面加个 v；发布流程见 .github/workflows/android-release.yml -->
-  <meta name="salary-app-version" content="1.6.0">
+  <meta name="salary-app-version" content="1.7.0">
   <!-- 安卓内部的整数版本号（用户看不到）：每次发版都要加大，手机才允许覆盖安装。
        最早三个版本用的是日期编号，整数版本号排到了 2026122703，从 2026122704 起接着排 -->
-  <meta name="salary-app-version-code" content="2026122803">
+  <meta name="salary-app-version-code" content="2026122804">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="apple-mobile-web-app-title" content="资产分配">
@@ -173,22 +173,25 @@
 
     /* ===== 玻璃材质 ===== */
     /* 轻量玻璃：内容卡片用。半透明 + 边缘高光，不做背景模糊（后面只有柔和色斑，模糊与否看不出差别，但省掉滚动时的重绘开销） */
+    /* 静态柔光：左上受光、右下反光，所有面板共用同一个光源方向。
+       柔光是 .glass 自己多重 background 里最上面的两层（底色在最下面）。以前是每个玻璃元素各挂一个 ::before 来画它——
+       全页 60 多个伪元素，每个都要排版、算样式（换外观那条 *::before 的规则也跟着它们一起算）。
+       自己写 background 的地方（.glass--live / .tabbar / .acct / .pop）要把这两层一起写上 */
+    :root {
+      --sheen-a: radial-gradient(120% 90% at 14% -12%, rgba(255, 255, 255, var(--sheen)), transparent 56%);
+      --sheen-b: radial-gradient(70% 60% at 92% 112%, rgba(255, 255, 255, calc(var(--sheen) * .32)), transparent 72%);
+    }
     .glass {
-      position: relative; isolation: isolate; border-radius: var(--r-lg); background: var(--g-fill);
+      position: relative; border-radius: var(--r-lg);
+      background: var(--sheen-a), var(--sheen-b), var(--g-fill);
       box-shadow: inset 0 1px 0 var(--g-hi), inset 0 0 0 1px var(--g-lo), var(--g-shadow);
       transition: background .45s var(--ease), box-shadow .45s var(--ease);
     }
-    /* 静态柔光：左上受光、右下反光，所有面板共用同一个光源方向 */
-    .glass::before {
-      content: ""; position: absolute; inset: 0; z-index: -1; border-radius: inherit; pointer-events: none;
-      background:
-        radial-gradient(120% 90% at 14% -12%, rgba(255, 255, 255, var(--sheen)), transparent 56%),
-        radial-gradient(70% 60% at 92% 112%, rgba(255, 255, 255, calc(var(--sheen) * .32)), transparent 72%);
-    }
     /* 实时玻璃：悬浮层用（标签栏、侧栏、弹层）。真实背景模糊 + 提饱和 */
-    .glass--live { background: var(--g-live-fill); -webkit-backdrop-filter: blur(22px) saturate(1.9); backdrop-filter: blur(22px) saturate(1.9); }
+    .glass--live { background: var(--sheen-a), var(--sheen-b), var(--g-live-fill); -webkit-backdrop-filter: blur(22px) saturate(1.9); backdrop-filter: blur(22px) saturate(1.9); }
     /* 悬浮的导航条比弹层更"实"一点：下方内容滚动经过时，保证自身文字可读 */
-    /* 跟随指针的高光（仅支持 hover 的设备） */
+    /* 跟随指针的高光（仅支持 hover 的设备）：垫在底色之上、内容之下，所以带它的元素要自成一组 */
+    .glass--sheen { isolation: isolate; }
     .glass--sheen::after {
       content: ""; position: absolute; inset: 0; z-index: -1; border-radius: inherit; pointer-events: none; opacity: 0; transition: opacity .45s var(--ease);
       background: radial-gradient(190px circle at var(--sx, 30%) var(--sy, 20%), rgba(255, 255, 255, .5), transparent 62%);
@@ -307,7 +310,7 @@
     /* ===== 底部标签栏（手机）：悬浮胶囊，真实折射 ===== */
     .tabbar {
       position: fixed; z-index: 40; left: 50%; bottom: calc(var(--sab) + 12px);
-      width: min(420px, calc(100% - 24px)); height: 66px; border-radius: 999px; background: var(--bar-fill);
+      width: min(420px, calc(100% - 24px)); height: 66px; border-radius: 999px; background: var(--sheen-a), var(--sheen-b), var(--bar-fill);
       transform: translateX(-50%); transition: transform .55s var(--pop), opacity .3s var(--ease), background-color .45s var(--ease);
     }
     body.sheet-open .tabbar { transform: translateX(-50%) translateY(26px) scale(.86); opacity: 0; pointer-events: none; }
@@ -331,7 +334,10 @@
     .page { display: none; }
     .page.active { display: grid; gap: var(--gap); }
     /* 当前页单独成一层合成：滚动时新露出来的卡片不必在滚动途中反复重画（带阴影的玻璃卡片画起来慢），
-       这是总览页滚动掉帧的原因。只改合成方式，画面上看不出任何变化 */
+       这是总览页滚动掉帧的原因。只改合成方式，画面上看不出任何变化。
+       试过去掉它（想让页面内容留在根图层里、省一层）：切页、换外观、滚动都不变差，但每打开 / 关上一个弹层要多卡 100–200 毫秒——
+       弹层后面那一页要缩小让位（body.sheet-open .shell 的 transform），页面内容不在自己的图层里的话，这时才临时提升成一层、
+       整个可见区域重画一遍；本来就在自己图层里的话只是换个变换。所以留着 */
     .page.active { will-change: transform; }
     .pages__spacer { display: none; }
     /* 手机：三页横向排开，可以像翻页一样左右滑动切换（手势由脚本处理，竖向滚动仍然交给浏览器）。
@@ -393,6 +399,10 @@
     /* 宽屏顶栏已经显示页面标题，页面内不再重复一遍 */
     @media (min-width: 900px) { .page-head h2 { display: none; } .page-head p { margin-top: -4px; } }
 
+    /* 这里不给卡片加 contain: layout：试过，它会让卡片里面一部分内容的画面挪动 1 个 CSS 像素（Chromium 把被包含的盒子自己的位置
+       先取整到整像素，再往上累加子元素的位置；卡片顶上带着 0.3 像素的小数时，小数部分过半的那些子元素就被推到下一像素——
+       记账页的金额输入框往下一整段、流水页的每一天都是这样，布局框其实没变，只是画偏了、和点按区域差 1 像素）。
+       现在只靠 markStale（换外观前把藏着的两页收起来）和柔光并进 .glass 自己的背景来省样式重算，画面和原来逐像素一样 */
     .card { padding: var(--pad); }
     .card__head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
     .card__title { font-size: 15px; }
@@ -414,8 +424,7 @@
     .pill.out { color: var(--c-expense-text); background: color-mix(in srgb, var(--c-expense) 18%, var(--pill-mix)); }
     .acct {
       --tint: var(--c-life); padding: 14px 16px; text-align: left; display: flex; flex-direction: column; gap: 6px; min-height: 118px; justify-content: center;
-      background: var(--g-fill);
-      background: linear-gradient(150deg, color-mix(in srgb, var(--tint) 22%, transparent), transparent 62%), var(--g-fill);
+      background: var(--sheen-a), var(--sheen-b), linear-gradient(150deg, color-mix(in srgb, var(--tint) 22%, transparent), transparent 62%), var(--g-fill);
       container: acct / inline-size;
     }
     .acct__head { display: flex; align-items: center; gap: 7px; font-size: 13.5px; font-weight: 650; color: var(--t2); }
@@ -928,7 +937,7 @@
     }
     .drop-layer.is-on .drop { opacity: 1; transition-duration: .1s; }
     /* 按住拖动时导航栏变清透一些：平时为了文字可读垫了一层白，这时候让身后的内容透出来，水珠才有东西可以折射 */
-    .tabbar:has(.tabbar__list.is-dropping) { background: color-mix(in srgb, var(--bar-fill) 70%, transparent); }
+    .tabbar:has(.tabbar__list.is-dropping) { background: var(--sheen-a), var(--sheen-b), color-mix(in srgb, var(--bar-fill) 70%, transparent); }
     /* 只有水滴真的接替了滑块（is-dropping）才让滑块淡出，避免两层叠在一起发白。
        不支持折射、或折射被关掉时没有 is-dropping，滑块在拖动全程都正常显示 */
     .is-dropping > .js-pill { opacity: 0; }
@@ -939,7 +948,7 @@
     .pop-layer { position: fixed; inset: 0; z-index: 1500; pointer-events: none; }
     .pop {
       position: absolute; left: 0; top: 0; pointer-events: auto; outline: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin;
-      width: max-content; min-width: 168px; max-width: min(320px, calc(100vw - 20px)); padding: 6px; border-radius: 24px; color: var(--t1); background: var(--pop-fill);
+      width: max-content; min-width: 168px; max-width: min(320px, calc(100vw - 20px)); padding: 6px; border-radius: 24px; color: var(--t1); background: var(--sheen-a), var(--sheen-b), var(--pop-fill);
       box-shadow: inset 0 1px 0 var(--g-hi), inset 0 0 0 1px var(--g-lo), 0 24px 60px -18px rgba(10, 16, 30, .5);
       transform-origin: var(--ox, 50%) var(--oy, 0);
       opacity: 0; transform: scale(.9) translateY(var(--dy, -10px));
@@ -2389,6 +2398,7 @@
     fitPages();                                                          // 占位块的高度换成新一页的（见"三页叠放"）
     // 刚显示出来的页面，里面的胶囊这时才量得到尺寸
     syncPills();
+    whenIdle(warmDropMaps);                                              // 这一页里滑块的水珠位移图（之前它收着时备不了）
     // 入场（动画定义在样式表"页面与入场动效"里）：
     // 第一次打开卡片依次"升起"（.is-boot，之后由这里和启动代码摘掉）；点标签切换只让整页轻轻滑到位（.is-enter），
     // 不再把升起和行滑入重播一遍——每点一次都像重新加载、卡片一张张浮出来，是切换"发卡、晃眼"的主因。
@@ -2491,7 +2501,7 @@
         }
       }
       if (pages.length) warmTimer = setTimeout(warmStep, quiet() ? 40 : 150);
-      else { fitPages(); syncPills(); syncTopbar(); }                  // 展开之前量不到尺寸的胶囊和板块位置，这时再量一遍
+      else { fitPages(); syncPills(); syncTopbar(); whenIdle(warmDropMaps); }   // 展开之前量不到尺寸的胶囊和板块位置，这时再量一遍；水珠的位移图这时才备得了
     }, { timeout: 2000 });
   }
   function warmPages() {                                                // 立刻全部放完（外部要直接用这些页时）
@@ -2860,6 +2870,7 @@
       target = clamp(target, 0, d.rows.length - 1);
       if (target === d.index) return;
       d.index = target;
+      haptic('tick');                                                 // 换了一位：轻振一下
       // 往下拖：路过的行往上让一格；往上拖：路过的行往下让一格
       d.rows.forEach((r, j) => {
         if (j === d.start) return;
@@ -5099,7 +5110,7 @@
     if (!swipe || e.pointerType === 'mouse' && e.button !== 0) return;
     const row = swipe.parentElement;
     if (!recActs(row) || recInline()) return;                                         // 宽屏上操作区是摊开的，不用滑
-    recDrag = { id: e.pointerId, row, x0: e.clientX, y0: e.clientY, start: recX(row), lastX: e.clientX, lastT: e.timeStamp, v: 0, active: false, wasOpen: openRec === row };
+    recDrag = { id: e.pointerId, row, x0: e.clientX, y0: e.clientY, start: recX(row), lastX: e.clientX, lastT: e.timeStamp, v: 0, active: false, wasOpen: openRec === row, past: recX(row) < -recActsWidth(row) * 0.5 };
   });
   document.addEventListener('pointermove', e => {
     const d = recDrag; if (!d || e.pointerId !== d.id) return;
@@ -5118,6 +5129,9 @@
     if (x > 0) x *= 0.25;                                               // 关着的时候还向右拽：给一点阻尼
     if (x < -w) x = -w + (x + w) * 0.25;                                // 全露出来之后还向左拽：同样给一点阻尼
     paintRec(d.row, x);
+    // 露出来过半——再过去松手就停在外面了：越过这条线时轻振一下，退回来时再振一下轻的（同一边不重复）
+    const past = x < -w * 0.5;
+    if (past !== d.past) { d.past = past; haptic(past ? 'confirm' : 'tick'); }
     const dt = Math.max(1, e.timeStamp - d.lastT);
     d.v = d.v * 0.7 + ((e.clientX - d.lastX) / dt * 1000) * 0.3;       // 平滑后的手速（px/s），松手时带着它甩出去
     d.lastX = e.clientX; d.lastT = e.timeStamp;
@@ -5368,20 +5382,27 @@
   document.body.appendChild(dropLayer);
   const dropEl = dropLayer.firstElementChild;
   const DROP_SWELL = 0.08;                         // 按住时水珠比滑块大多少（系统控件的做法：给透镜足够大的面积看清下方内容）
-  const dropMotion = { x: 0, y: 0, w: 0, h: 0, v: 0, anim: null, on: false, host: null, r: 999, vertical: false };
+  const dropMotion = { x: 0, y: 0, w: 0, h: 0, v: 0, on: false, host: null, r: 999, br: -1, vertical: false, glide: 0 };
   // 膨起量 0 → 1 的弹簧：出现时鼓起来（带一点过冲），落回时缩回去
-  const growSt = { g: 0, v: 0, target: 0, raf: 0, last: 0 };
-  function growTick(now) {
-    const t = Math.min(0.1, (now - growSt.last) / 1000); growSt.last = now;
-    [growSt.g, growSt.v] = springAt(growSt.g, growSt.v, growSt.target, t, 1100, 0.58);
-    if (Math.abs(growSt.g - growSt.target) < 0.002 && Math.abs(growSt.v) < 0.02) { growSt.g = growSt.target; growSt.v = 0; growSt.raf = 0; }
-    else growSt.raf = requestAnimationFrame(growTick);
+  const growSt = { g: 0, v: 0, target: 0 };
+  // 水珠只有这一个逐帧循环：膨起的弹簧和"此刻跟着谁走"（追着滑块飞 / 落回）都在这里推进，每帧只写一次 transform。
+  // 以前是两个循环各写各的（膨起一个、追踪一个），同一帧里水珠的 transform 被改两遍，每一遍都要再算一次样式；
+  // 跟手（拖动）不进循环：指针事件只更新位置、把循环叫醒，还是这一帧里画
+  const dropLoop = { raf: 0, last: 0, track: null };
+  function dropTick(now) {
+    const t = Math.min(0.1, (now - dropLoop.last) / 1000); dropLoop.last = now;
+    if (growSt.g !== growSt.target || growSt.v !== 0) {
+      [growSt.g, growSt.v] = springAt(growSt.g, growSt.v, growSt.target, t, 1100, 0.58);
+      if (Math.abs(growSt.g - growSt.target) < 0.002 && Math.abs(growSt.v) < 0.02) { growSt.g = growSt.target; growSt.v = 0; }
+    }
+    const track = dropLoop.track;
+    if (track) track(now);                                              // 追踪自己决定要不要继续（dropLoop.track），结束时会把水珠收起
     paintDrop(dropMotion.x, dropMotion.y, dropMotion.v);
+    dropLoop.raf = dropLoop.track || growSt.g !== growSt.target || growSt.v !== 0 ? requestAnimationFrame(dropTick) : 0;
   }
-  const growTo = target => {
-    growSt.target = target;
-    if (!growSt.raf) { growSt.last = performance.now(); growSt.raf = requestAnimationFrame(growTick); }
-  };
+  const dropWake = () => { if (!dropLoop.raf) { dropLoop.last = performance.now(); dropLoop.raf = requestAnimationFrame(dropTick); } };
+  const dropStop = () => { dropLoop.track = null; if (dropLoop.raf) { cancelAnimationFrame(dropLoop.raf); dropLoop.raf = 0; } };
+  const growTo = target => { growSt.target = target; dropWake(); };
   const paintDrop = (x, y, v = 0) => {
     dropMotion.x = x; dropMotion.y = y; dropMotion.v = v;
     // 水珠比页面里的滑块更"圆"：拉伸上限更小，快速甩动时也保持饱满的水珠形状，不会被压成一条
@@ -5390,6 +5411,54 @@
     dropEl.style.transform = dropMotion.vertical
       ? `translate3d(${x}px, ${y}px, 0) scale(${(g - stretch * 0.7).toFixed(4)}, ${(g + stretch).toFixed(4)})`
       : `translate3d(${x}px, ${y}px, 0) scale(${(g + stretch).toFixed(4)}, ${(g - stretch * 0.7).toFixed(4)})`;
+  };
+  /* 位移图的缓存与编码（水珠的凸透镜、大块玻璃的边缘折射共用）。
+     位移图按"量化后的尺寸"缓存在 Map 里：宽高各按 2 像素取整（拉伸不超过 1 像素，看不出来），再加上圆角、像素密度和折射图的种类，
+     同一个尺寸再用时直接取。以前每换一个像素宽就重算一遍：3 倍屏上一张水珠图要算几万个像素（cpu×4 下 43 毫秒），
+     拖动滑块时宽度一路变，正压在拖动的头几帧上。
+     图本身不再走 canvas.toDataURL('image/png')——PNG 压缩加 base64 是另一笔同步开销。直接把像素包成不压缩的 32 位 BMP
+     （54 字节的文件头 + 自下而上存的 BGRA 像素），用 Blob URL 交给 feImage，只是拷一遍像素 */
+  const mapCache = new Map();                     // 键：种类:宽x高:圆角@像素密度 → { url, scale, loaded, inUse }
+  const MAP_CACHE_MAX = 40;
+  const quant2 = v => Math.max(2, Math.round(v / 2) * 2);
+  const canBlob = new Uint8Array(new Uint32Array([1]).buffer)[0] === 1 && typeof URL.createObjectURL === 'function';   // BMP 的像素按小端 32 位整数写；少数大端机器退回 PNG
+  function bmpUrl(w, h, rgba) {
+    const head = new ArrayBuffer(54), v = new DataView(head);
+    v.setUint8(0, 0x42); v.setUint8(1, 0x4d);                          // "BM"
+    v.setUint32(2, 54 + w * h * 4, true); v.setUint32(10, 54, true);   // 文件大小；像素从第 54 字节起
+    v.setUint32(14, 40, true); v.setInt32(18, w, true); v.setInt32(22, h, true);
+    v.setUint16(26, 1, true); v.setUint16(28, 32, true); v.setUint32(34, w * h * 4, true);
+    v.setInt32(38, 2835, true); v.setInt32(42, 2835, true);             // 72 dpi，无所谓
+    const out = new Uint32Array(w * h);                                 // 像素单独放一块（按 32 位整数写，得对齐；文件头 54 字节不是 4 的倍数）
+    for (let y = 0; y < h; y++) {
+      const row = (h - 1 - y) * w;                                      // BMP 的行自下而上
+      for (let x = 0; x < w; x++) {
+        const j = (row + x) * 4;
+        out[y * w + x] = (rgba[j + 3] << 24) | (rgba[j] << 16) | (rgba[j + 1] << 8) | rgba[j + 2];   // 每个像素的字节顺序是 B G R A
+      }
+    }
+    return URL.createObjectURL(new Blob([head, out.buffer], { type: 'image/bmp' }));
+  }
+  const encodeMap = (c, img) => (canBlob ? bmpUrl(c.width, c.height, img.data) : c.toDataURL());
+  // 取一张位移图：缓存里有就用缓存里的；没有就算一张放进去。刚用过的排在最后，超出上限时淘汰最久没用的（正在滤镜里用着的不淘汰）
+  function cachedMap(kind, w, h, r, dpr, compute) {
+    const key = `${kind}:${w}x${h}:${r}@${dpr}`;
+    let hit = mapCache.get(key);
+    if (hit) { mapCache.delete(key); mapCache.set(key, hit); return hit; }
+    hit = compute(w, h, r);
+    mapCache.set(key, hit);
+    if (mapCache.size > MAP_CACHE_MAX) {
+      for (const [k, m] of mapCache) { if (!m.inUse) { mapCache.delete(k); if (m.url.startsWith('blob:')) URL.revokeObjectURL(m.url); break; } }
+    }
+    return hit;
+  }
+  // 一张图要先解码出来才能交给滤镜（见 attachLens）：缓存里的图记着解码过没有
+  const decodeMap = (map, done) => {
+    if (map.loaded) { done(); return; }
+    const probe = new Image();
+    probe.onload = () => { map.loaded = true; done(); };
+    probe.onerror = () => { map.loaded = false; };
+    probe.src = map.url;
   };
   // 水珠的折射图：一颗平滑的凸透镜（鱼眼）+ 紧贴边缘的一线强弯折。它和外面的大块玻璃（标签栏、侧栏：只在边缘弯折）不一样：
   // 整颗水珠范围内的内容都向中心收拢（= 放大），越靠边收拢得越多，所以隔着它看到的字会鼓起来、穿过去的线条在边缘折一下
@@ -5402,83 +5471,91 @@
     const rim = h * 0.03, pull = h * 0.06;                                 // 贴边窄带的宽度、带到边缘时额外收拢的距离（两者之和要小于标签到下沿的留白，约 9% 高度）
     // 折射图按屏幕像素密度生成（每个物理像素一个采样点）。只按 CSS 像素生成的话，3 倍屏上会被拉开 3 倍，边缘发毛
     const dpr = clamp(window.devicePixelRatio || 1, 1, 3);
-    const cw = Math.max(1, Math.round(w * dpr)), ch = Math.max(1, Math.round(h * dpr));
-    const c = document.createElement('canvas'); c.width = cw; c.height = ch;
-    const ctx = c.getContext('2d'), img = ctx.createImageData(cw, ch), d = img.data;
-    const cx = w / 2, cy = h / 2, bw = cx - r, bh = cy - r;
-    const n = cw * ch, dxs = new Float32Array(n), dys = new Float32Array(n);
-    let maxD = 1e-6;
-    for (let y = 0; y < ch; y++) {
-      const py = (y + 0.5) / dpr;
-      for (let x = 0; x < cw; x++) {
-        const px = (x + 0.5) / dpr;
-        const u = (px - cx) / cx, v = (py - cy) / cy;                      // 以水珠中心为原点、到各条边为 1 的坐标
-        const s = k * (1 + edge * (u * u + v * v) / 2);                    // 取样点向中心收拢的比例：越靠边越多
-        let dx = -(px - cx) * s, dy = -(py - cy) * s;
-        const qx = Math.abs(px - cx) - bw, qy = Math.abs(py - cy) - bh;
-        const ox = Math.max(qx, 0), oy = Math.max(qy, 0);
-        const sd = Math.hypot(ox, oy) + Math.min(Math.max(qx, qy), 0) - r;      // 到圆角矩形边框的带符号距离（边上为 0，内部为负）
-        if (sd > -rim) {                                                // 贴边窄带：沿外法线反向再收拢，越靠边越强
-          let gx, gy;
-          if (qx > 0 && qy > 0) { const l = Math.hypot(ox, oy) || 1; gx = (px > cx ? ox : -ox) / l; gy = (py > cy ? oy : -oy) / l; }
-          else if (qx > qy) { gx = px > cx ? 1 : -1; gy = 0; }
-          else { gx = 0; gy = py > cy ? 1 : -1; }
-          const m = clamp(1 + sd / rim, 0, 1) * pull;
-          dx -= gx * m; dy -= gy * m;
+    return cachedMap('drop', quant2(w), quant2(h), Math.round(r), dpr, (w, h, r) => {
+      const cw = Math.max(1, Math.round(w * dpr)), ch = Math.max(1, Math.round(h * dpr));
+      const c = document.createElement('canvas'); c.width = cw; c.height = ch;
+      const ctx = c.getContext('2d'), img = ctx.createImageData(cw, ch), d = img.data;
+      const cx = w / 2, cy = h / 2, bw = cx - r, bh = cy - r;
+      const n = cw * ch, dxs = new Float32Array(n), dys = new Float32Array(n);
+      let maxD = 1e-6;
+      for (let y = 0; y < ch; y++) {
+        const py = (y + 0.5) / dpr;
+        for (let x = 0; x < cw; x++) {
+          const px = (x + 0.5) / dpr;
+          const u = (px - cx) / cx, v = (py - cy) / cy;                      // 以水珠中心为原点、到各条边为 1 的坐标
+          const s = k * (1 + edge * (u * u + v * v) / 2);                    // 取样点向中心收拢的比例：越靠边越多
+          let dx = -(px - cx) * s, dy = -(py - cy) * s;
+          const qx = Math.abs(px - cx) - bw, qy = Math.abs(py - cy) - bh;
+          const ox = Math.max(qx, 0), oy = Math.max(qy, 0);
+          const sd = Math.hypot(ox, oy) + Math.min(Math.max(qx, qy), 0) - r;      // 到圆角矩形边框的带符号距离（边上为 0，内部为负）
+          if (sd > -rim) {                                                // 贴边窄带：沿外法线反向再收拢，越靠边越强
+            let gx, gy;
+            if (qx > 0 && qy > 0) { const l = Math.hypot(ox, oy) || 1; gx = (px > cx ? ox : -ox) / l; gy = (py > cy ? oy : -oy) / l; }
+            else if (qx > qy) { gx = px > cx ? 1 : -1; gy = 0; }
+            else { gx = 0; gy = py > cy ? 1 : -1; }
+            const m = clamp(1 + sd / rim, 0, 1) * pull;
+            dx -= gx * m; dy -= gy * m;
+          }
+          const i = y * cw + x; dxs[i] = dx; dys[i] = dy;
+          // 圆角外的采样点会被圆角裁掉、看不见，不算进归一化：否则它们会把可见部分的位移精度拉低
+          if (sd <= 0) { const len = Math.hypot(dx, dy); if (len > maxD) maxD = len; }
         }
-        const i = y * cw + x; dxs[i] = dx; dys[i] = dy;
-        // 圆角外的采样点会被圆角裁掉、看不见，不算进归一化：否则它们会把可见部分的位移精度拉低
-        if (sd <= 0) { const len = Math.hypot(dx, dy); if (len > maxD) maxD = len; }
       }
-    }
-    // 位移图按最大位移归一化到 0–255，对应的位移倍率写回滤镜的 scale
-    const scale = Math.max(1, maxD * 2 * 1.002);
-    for (let i = 0; i < n; i++) {
-      const j = i * 4;
-      d[j] = 127.5 + dxs[i] / scale * 255; d[j + 1] = 127.5 + dys[i] / scale * 255; d[j + 2] = 128; d[j + 3] = 255;
-    }
-    ctx.putImageData(img, 0, 0);
-    return { url: c.toDataURL(), scale: scale.toFixed(1) };
+      // 位移图按最大位移归一化到 0–255，对应的位移倍率写回滤镜的 scale
+      const scale = Math.max(1, maxD * 2 * 1.002);
+      for (let i = 0; i < n; i++) {
+        const j = i * 4;
+        d[j] = 127.5 + dxs[i] / scale * 255; d[j + 1] = 127.5 + dys[i] / scale * 255; d[j + 2] = 128; d[j + 3] = 255;
+      }
+      return { url: encodeMap(c, img), scale: scale.toFixed(1), loaded: false, inUse: false };
+    });
   }
-  // 滑块此刻的"未拉伸"外框（布局尺寸）：拖动时滑块随手速 scale 拉长压扁，getBoundingClientRect 量到的是拉伸后的
-  const pillBox = pill => {
-    const r = pill.getBoundingClientRect(), m = /scale\(([\d.-]+),\s*([\d.-]+)\)/.exec(pill.style.transform || '');
-    const kw = m ? +m[1] : 1, kh = m ? +m[2] : 1;
-    return { w: r.width / kw, h: r.height / kh, cx: r.left + r.width / 2, cy: r.top + r.height / 2 };
+  // 滑块没平移时的框（视口坐标）：水珠跟着一个滑块之前量一次就够了。之后它去哪儿由脚本自己知道——拖动量、弹簧轨迹上的位置
+  // （pillMotion）——不必每帧再量。原来落回 / 追踪的每一帧都对正在播动画的滑块调 getBoundingClientRect，等于每帧逼一遍样式和排版，
+  // 而且量到的是拉伸后的外框：滑块的拉伸被当成尺寸变化带了进来，水珠的宽高一路跟着变、折射图也一路重算。
+  // 中心点不受 scale 影响（以中心为原点缩放），所以位置照量；尺寸取布局尺寸（offsetWidth / offsetHeight），不跟着拉伸变
+  let dropAnchor = { w: 0, h: 0, cx: 0, cy: 0 };
+  const pillAnchor = pill => {
+    const host = pill.parentElement, st = pillMotion.get(host), vertical = host.dataset.pill === 'y', r = pill.getBoundingClientRect();
+    const x = st ? st.x : 0;                                              // 此刻的位移：动画在播就从轨迹上算（不逼排版）
+    return { w: pill.offsetWidth || r.width, h: pill.offsetHeight || r.height, cx: r.left + r.width / 2 - (vertical ? 0 : x), cy: r.top + r.height / 2 - (vertical ? x : 0) };
   };
-  // 让水珠和某个滑块此刻的位置重合（视口坐标）。水珠自己有更温和的形变，不照搬滑块的拉伸量
-  const dropFollow = (pill, v = 0) => {
-    const b = pillBox(pill), w = b.w, h = b.h;
-    dropMotion.w = w; dropMotion.h = h;
-    dropEl.style.width = w + 'px'; dropEl.style.height = h + 'px';
-    if (dropMotion.rPill !== pill) { dropMotion.rPill = pill; dropMotion.r = parseFloat(getComputedStyle(pill).borderTopLeftRadius) || 999; }   // 圆角只在换了滑块时量一次
-    dropEl.style.borderRadius = Math.min(dropMotion.r, h / 2) + 'px';
-    // 水珠从自己的中心拉伸、膨起：位置按中心对齐到滑块中心
-    dropEl.style.transformOrigin = '50% 50%';
-    paintDrop(b.cx - w / 2, b.cy - h / 2, v);
+  // 让水珠和某个滑块此刻的位置重合（视口坐标）。水珠自己有更温和的形变，不照搬滑块的拉伸量。
+  // pose：拖动中传滑块此刻的位移和宽度（脚本里本来就有）；不传就是在追踪一段弹簧动画——位移从 pillMotion 读，不读布局。
+  // 水珠的框按 2 像素取整：和折射图的缓存对得上（差一两个像素看不出来），宽高和圆角只在真的变了时才写
+  const dropFollow = (pill, v = 0, pose = null) => {
+    const host = pill.parentElement, vertical = host.dataset.pill === 'y', st = pillMotion.get(host);
+    const x = pose ? pose.x : st ? st.x : 0, w = quant2(pose && pose.w ? pose.w : dropAnchor.w), h = quant2(dropAnchor.h);
+    if (w !== dropMotion.w) { dropMotion.w = w; dropEl.style.width = w + 'px'; }
+    if (h !== dropMotion.h) { dropMotion.h = h; dropEl.style.height = h + 'px'; }
+    const br = Math.min(dropMotion.r, h / 2, w / 2);
+    if (br !== dropMotion.br) { dropMotion.br = br; dropEl.style.borderRadius = br + 'px'; }
+    dropMotion.x = dropAnchor.cx + (vertical ? 0 : x) - w / 2;            // 水珠从自己的中心拉伸、膨起：位置按中心对齐到滑块中心
+    dropMotion.y = dropAnchor.cy + (vertical ? x : 0) - h / 2;
+    dropWake();
   };
   // 水珠出现：从滑块的尺寸鼓起一点；淡入由样式过渡
   // 按在未选中的项上时，滑块会自己弹到手指下；水滴得每帧贴着它一起过去（手指没动就没有拖动事件可跟，只能自己跑循环）
   function dropGlide(pill) {
     const token = dropMotion.glide = (dropMotion.glide || 0) + 1;
-    const step = () => {
-      if (dropMotion.glide !== token || !dropMotion.on) return;
-      dropFollow(pill);
-      dropMotion.glideRaf = requestAnimationFrame(step);
-    };
-    step();
+    const track = () => { if (dropMotion.glide !== token || !dropMotion.on) { if (dropLoop.track === track) dropLoop.track = null; return; } dropFollow(pill); };
+    track.glide = true;
+    dropLoop.track = track; dropWake();
   }
   const dropStopGlide = () => {
-    dropMotion.glide = 0;                                                  // 令牌清零：还在排队的旧循环下一帧自己退出
-    if (dropMotion.glideRaf) { cancelAnimationFrame(dropMotion.glideRaf); dropMotion.glideRaf = 0; }
+    dropMotion.glide = 0;                                                  // 令牌清零：追踪循环下一帧自己退出
+    if (dropLoop.track && dropLoop.track.glide) dropLoop.track = null;
   };
   function dropShow(pill) {
     if (!canLens || !lensOn || reducedMotion() || !dropEl._lensFilter) { dropMotion.host = null; return false; }
     // 上一次的落回动画还在跑（松手后很快又按下去）：新的按下接管水珠
-    dropStopGlide();
-    if (dropMotion.anim) { cancelAnimationFrame(dropMotion.anim); dropMotion.anim = null; }
+    dropStopGlide(); dropLoop.track = null;
     dropMotion.host = pill.parentElement;
     dropMotion.vertical = dropMotion.host.dataset.pill === 'y';         // 纵向排列的滑块（侧栏）：形变沿 y 轴
+    dropMotion.r = parseFloat(getComputedStyle(pill).borderTopLeftRadius) || 999;   // 圆角只在换了滑块时量一次
+    dropAnchor = pillAnchor(pill);
+    dropMotion.w = 0; dropMotion.h = 0; dropMotion.br = -1;              // 下面的 dropFollow 会把框重新写一遍
+    dropEl.style.transformOrigin = '50% 50%';
     dropFollow(pill);
     if (!dropMotion.on) { dropMotion.on = true; dropLayer.classList.add('is-on'); }
     growTo(1);
@@ -5487,10 +5564,7 @@
   function dropHide() {
     if (!dropMotion.on) return;
     dropMotion.on = false;
-    dropStopGlide();
-    // dropSettle 的追踪循环存的是 requestAnimationFrame 的帧句柄（数字），不是弹簧对象
-    if (dropMotion.anim) { cancelAnimationFrame(dropMotion.anim); dropMotion.anim = null; }
-    if (growSt.raf) { cancelAnimationFrame(growSt.raf); growSt.raf = 0; }
+    dropStop();                                                            // 追踪和弹簧一起停：水珠收起了，没什么可画的了
     growSt.g = 0; growSt.v = 0; growSt.target = 0;
     dropLayer.classList.remove('is-on');
     // 水珠收起后底下那块滑块要重新显示出来（拖动途中被打断、或者折射被关掉的情况）
@@ -5504,33 +5578,36 @@
     if (!dropMotion.on) { if (host) host.classList.remove('is-dropping'); if (onDone) onDone(); return; }
     dropStopGlide();
     const start = performance.now(), life = 700, vertical = dropMotion.vertical;
+    // 滑块的宽度在松手时已经定了：再量一次框，落回的路上只从轨迹上读位置，不读布局
+    dropAnchor = pillAnchor(pill);
+    dropFollow(pill);
     let still = 0, px = NaN, py = NaN, revealed = false;
     // 终点 = 选中项的中心（松手后滑块自己弹过去）：松手时量一次，之后不再读布局
     const act = host && [...host.children].find(el => el.tagName === 'BUTTON' && el.classList.contains('active'));
     const ar = act && act.offsetWidth ? act.getBoundingClientRect() : null;
-    const track = () => {
-      // 比较两者的中心点：水珠从中心拉伸，用外框左上角比较会被形变量带偏
-      const b = pillBox(pill);
-      const tx = b.cx - b.w / 2, ty = b.cy - b.h / 2;
+    const track = now => {
+      const st = pillMotion.get(host), x = st ? st.x : 0;
+      const cx = dropAnchor.cx + (vertical ? 0 : x), cy = dropAnchor.cy + (vertical ? x : 0);   // 比较中心点：水珠从中心拉伸，用外框左上角比较会被形变量带偏
+      const tx = cx - dropMotion.w / 2, ty = cy - dropMotion.h / 2;
       // 按住没拖动、或者拖回了原来那一项：终点就在脚下，直接缩回
-      const dc = ar ? (vertical ? ar.top + ar.height / 2 : ar.left + ar.width / 2) : (vertical ? b.cy : b.cx);
+      const dc = ar ? (vertical ? ar.top + ar.height / 2 : ar.left + ar.width / 2) : (vertical ? cy : cx);
       const dcNow = vertical ? dropMotion.y + dropMotion.h / 2 : dropMotion.x + dropMotion.w / 2;
-      const range = Math.max(20, 0.5 * (vertical ? b.h : b.w));
+      const range = Math.max(20, 0.5 * (vertical ? dropMotion.h : dropMotion.w));
       growTo(clamp(Math.abs(dc - dcNow) / range, 0, 1));
       if (!revealed && growSt.target < 0.12 && growSt.g < 0.12) { revealed = true; if (host) host.classList.remove('is-dropping'); }
       const dist = Math.hypot(tx - dropMotion.x, ty - dropMotion.y);
-      still = px === px && Math.hypot(b.cx - px, b.cy - py) < 0.25 ? still + 1 : 0;   // 滑块连续几帧没动 = 它的弹簧停稳了
-      px = b.cx; py = b.cy;
-      const elapsed = performance.now() - start;
+      still = px === px && Math.hypot(cx - px, cy - py) < 0.25 ? still + 1 : 0;   // 滑块连续几帧没动 = 它的弹簧停稳了
+      px = cx; py = cy;
+      const elapsed = now - start;
       // 刚松手时水珠和滑块本来就是重合的，不能因此立刻算"落定"：至少跟着走一小段，并且等滑块停稳
       if (elapsed > life || (elapsed > 160 && still >= 3 && dist < 0.6)) {
-        dropMotion.anim = null; dropHide(); if (onDone) onDone(); return;
+        dropLoop.track = null; dropHide(); if (onDone) onDone(); return;
       }
       // 跟随 + 惯性：离目标越近，形变越小
-      paintDrop(dropMotion.x + (tx - dropMotion.x) * 0.45, dropMotion.y + (ty - dropMotion.y) * 0.45, Math.max(-600, Math.min(600, (tx - dropMotion.x) * 9)));
-      dropMotion.anim = requestAnimationFrame(track);
+      dropMotion.v = Math.max(-600, Math.min(600, (tx - dropMotion.x) * 9));
+      dropMotion.x += (tx - dropMotion.x) * 0.45; dropMotion.y += (ty - dropMotion.y) * 0.45;
     };
-    dropMotion.anim = requestAnimationFrame(track);
+    dropLoop.track = track; dropWake();
   }
 
   /* ---------- 可拖动选择：按住后拖动，胶囊和高亮跟手，松手停在哪一项就选中哪一项 ----------
@@ -5556,10 +5633,14 @@
     // 把胶囊画到"小数下标" f 处：两项之间按距离插值，两端给一点橡皮筋
     // 各项的位置和尺寸：按下时量一次（geometry），拖动的每一帧里不再读布局
     const geometry = list => ({ list, step: stepOf(list), pos: list.map((b, i) => pos(list, i)), size: list.map(sizeOf) });
+    // 胶囊此刻的位移和宽度：水珠跟着走要用（见 dropFollow 的 pose），都是这里刚算出来的数，不用再量
+    let pose = null;
     const paintAt = (g, f, v) => {
       const list = g.list, n = list.length, k = clamp(f, 0, n - 1), a = Math.min(n - 1, Math.floor(k)), b = Math.min(n - 1, a + 1), t = k - a;
-      if (!vertical) pill.style.width = (g.size[a] + (g.size[b] - g.size[a]) * t) + 'px';
+      const w = g.size[a] + (g.size[b] - g.size[a]) * t;
+      if (!vertical) pill.style.width = w + 'px';
       const x = g.pos[a] + (g.pos[b] - g.pos[a]) * t + (f - k) * g.size[0] * 0.35;
+      pose = { x, w: vertical ? null : w };
       paintPill(pill, x, v, vertical);
       return x;
     };
@@ -5569,7 +5650,7 @@
       dropTimer = 0;
       const d = drag; if (!d || !pill || !pill.offsetWidth) return;
       if (!dropShow(pill)) return;
-      dropFollow(pill); host.classList.add('is-dropping');
+      host.classList.add('is-dropping');
       if (!d.active && d.start !== selected(items())) dropGlide(pill);      // 按在别的项上：水滴跟滑块一起滑到手指下
     };
     // 手指停住不动时不会再有移动事件，速度和差量得自己按时间衰减：否则停住后滑块还一直拉伸着，松手时更会带着"过期的速度"弹过头
@@ -5581,7 +5662,7 @@
         d.v *= Math.exp(-idle / 90); d.off *= Math.exp(-idle / 70);
         if (Math.abs(d.v) < 4) d.v = 0;
         paintAt(d.g, d.f + d.off, d.v);
-        if (dropMotion.on) dropFollow(pill, d.v);
+        if (dropMotion.on) dropFollow(pill, d.v, pose);
       }
       holdRaf = requestAnimationFrame(holdTick);
     };
@@ -5620,9 +5701,9 @@
       d.off *= Math.exp(-dt / 70);
       d.f = logical;
       paintAt(g, logical + d.off, d.v);
-      if (dropMotion.on) dropFollow(pill, d.v);                          // 水滴每帧贴到滑块此刻的位置上
+      if (dropMotion.on) dropFollow(pill, d.v, pose);                     // 水滴每帧贴到滑块此刻的位置上（只用上面刚算出来的数，不量布局）
       const idx = clamp(Math.round(logical), 0, list.length - 1);
-      if (idx !== d.index) { d.index = idx; over(list, idx); }
+      if (idx !== d.index) { d.index = idx; over(list, idx); haptic('tick'); }   // 跨过一项：安装包里轻振一下（同一项不重复）
     });
     const finish = e => {
       const d = drag; if (!d || e.pointerId !== d.id) return;
@@ -5686,7 +5767,7 @@
     paintPill(tabPill, k * step, -v * step / w, false);
     const near = clamp(Math.round(k), 0, list.length - 1);
     list.forEach((b, i) => b.classList.toggle('is-over', i === near && i !== index));
-    if (dropMotion.on) dropFollow(tabPill, -v * step / w);               // 页面滑动时导航栏的水滴也跟着走
+    if (dropMotion.on) dropFollow(tabPill, -v * step / w, { x: k * step });   // 页面滑动时导航栏的水滴也跟着走（位移就是上面刚写的 k * step，不量布局）
     paintTopbarTween(k, index);
   }
   // 顶栏跟着翻页走：邻页切过去时会落到它记住的滚动位置，按那个位置顶栏该收多少，拖动（和松手后的回弹）途中按露出来的比例
@@ -5714,7 +5795,7 @@
     pagesEl.classList.add('is-dragging');
     document.body.classList.add('is-paging');                             // 外层骨架左右裁掉（见样式表）：邻页撑宽文档，布局视口会被放大、滚动位置被夹回去
     // 导航栏的滑块同时化成水滴：页面滑过去的时候，它折射着从下面经过的内容
-    if (tabPill && tabPill.offsetWidth && dropShow(tabPill)) { dropFollow(tabPill); tabHost.classList.add('is-dropping'); }
+    if (tabPill && tabPill.offsetWidth && dropShow(tabPill)) tabHost.classList.add('is-dropping');
     const top = Math.max(0, window.scrollY);                              // 已滚动时把邻页顶到新页停留的位置（顶栏下方），翻过去后不会跳
     let up = false;
     pageEls.forEach((pg, i) => {
@@ -6009,8 +6090,9 @@
     });
     const open = active.length > 0;
     document.body.classList.toggle('sheet-open', open);
-    // 刚打开的弹层里的胶囊归位（关着的弹层不量尺寸，见 movePill）；叠在别的弹层上面打开的也要量
-    if (opened) syncPills();
+    // 刚打开的弹层里的胶囊归位（关着的弹层不量尺寸，见 movePill）；叠在别的弹层上面打开的也要量。
+    // 里面滑块的水珠位移图也趁这时备好（见 warmDropMaps）
+    if (opened) { syncPills(); whenIdle(warmDropMaps); }
     syncBackIntercept();
   };
   // 只盯着弹层自己的 class。原来连 body 下面所有元素的 class 变化都会收到（按钮高亮、滑块拖动……），每次都要查一遍全页的弹层
@@ -6092,7 +6174,7 @@
     const overlay = box.closest('.modal-overlay');
     if (!overlay || sheetStack[sheetStack.length - 1] !== overlay.id) return;            // 只拖最上面那个
     if (box._dragAnim) { box._dragAnim.cancel(); box._dragAnim = null; }                // 弹回去的半路又按住了：从当前位置接着拖
-    sheetDrag = { id: e.pointerId, box, overlay, scrollers: sheetScrollers(e.target, box), y0: e.clientY, top: !!e.target.closest('.grabber, .sheet__head'), active: false, dy: 0, v: 0, lastY: e.clientY, lastT: e.timeStamp };
+    sheetDrag = { id: e.pointerId, box, overlay, scrollers: sheetScrollers(e.target, box), y0: e.clientY, top: !!e.target.closest('.grabber, .sheet__head'), active: false, dy: 0, v: 0, lastY: e.clientY, lastT: e.timeStamp, limit: Math.min(140, (box.offsetHeight || 1) * 0.22), past: false };   // limit：拉过这么多松手就关（见 endSheetDrag）
   }, { passive: true });
   document.addEventListener('pointermove', e => {
     const d = sheetDrag; if (!d || e.pointerId !== d.id) return;
@@ -6109,6 +6191,9 @@
     d.lastY = e.clientY; d.lastT = e.timeStamp;
     d.dy = Math.max(0, dy);
     d.box.style.transform = `translate3d(0, ${d.dy}px, 0)`;
+    // 拉过了"松手就关"的那条线：轻振一下告诉手指再拉就要关了；拉回来再振一下轻的（同一边不重复）
+    const past = d.dy > d.limit;
+    if (past !== d.past) { d.past = past; haptic(past ? 'confirm' : 'tick'); }
   }, { passive: true });
   const endSheetDrag = e => {
     const d = sheetDrag; if (!d || e.pointerId !== d.id) return;
@@ -6242,6 +6327,10 @@
       whenIdle(() => { if (seq === rethemeSeq) root.classList.remove('is-retheming'); });
     };
     const update = () => {
+      // 换颜色前先把不在前台的两页收起来（content-visibility: hidden，见 markStale）：整页的样式重算就只剩前台这一页和开着的弹层。
+      // 手机上三页平时都排好版叠在一起（都参与重算），藏着的两页占了三分之二——它们本来就是透明的，收起来看不出任何变化；
+      // 换完之后 markStale 自己安排的展开会在主线程空闲时一块一块放回来（那时已经是新颜色了）
+      if (narrowScreen.matches) $$('.page:not(.active)').forEach(markStale);
       root.classList.add('is-retheming');
       // 手指按在外观选项上带出的水珠在这里直接收起：换颜色和它的落回动画撞在一起，两边都卡
       if (dropMotion.on && dropMotion.host === themeSeg) dropHide();
@@ -6270,14 +6359,13 @@
     // 安装包、浏览器不支持交叉淡入、或者系统设了"减少动态效果"：直接换。
     // 这几件事都放在同一帧里做完，换完之后页面立刻可以响应，不会再卡第二下：
     // · 图表和颜色一起换——分两帧的话，图表那一帧又要把弹层背后的全屏模糊重画一遍，看到的是"先变色、顿一下、图表再变"
-    // · is-retheming 也在这里去掉，不等主线程空下来：先把这次换色的样式重算做完，再去掉它。
-    //   颜色已经换完，同一帧里再算一遍样式也不会触发过渡
+    // · is-retheming 不在这里去掉：去掉它要把整页的样式重算一遍（那条规则匹配页面上的一切）。原来紧接着就去掉，
+    //   等于换完颜色立刻又算第二遍，两遍挤在同一帧里。现在等主线程空下来再去掉——那时颜色已经换完，
+    //   这条规则一走不会有任何过渡被触发，画面不会变；中途又切了一次的话，由新的那一次负责去掉
     update();
     drawCharts();
-    // 总览页在前台时，上面画图表量画布尺寸已经把整页的样式和布局算完了；不在前台时还没算，这里补上
-    void root.offsetHeight;
-    root.classList.remove('is-retheming');
     notifyNative();
+    whenIdle(() => { if (seq === rethemeSeq) root.classList.remove('is-retheming'); });
   }
   /* ---------- 诊断（只在安装包里）：切换外观之后的一个半秒里，如果视口大小或滚动位置变了，把经过记下来、
      显示在"显示与外观"里。正常情况下什么都不显示；哪一次切换没有变化，就把上次的记录清掉 ---------- */
@@ -6328,6 +6416,15 @@
        none 没事 · downloading 正在下载 · paused 没下完（用户取消了，或者上次断了），能接着下 · failed 出错了，能接着下
        ready 下好并校验过，等着装——这一份一直留在手机里，随时一键安装，绝不删掉重下 */
   const appBridge = window.SalaryApp && typeof window.SalaryApp.getVersionCode === 'function' ? window.SalaryApp : null;
+  // 触感反馈（安装包里原生壳提供，不需要权限；系统里关了触感反馈就没有）：拖动跨过一项 / 滚轮滚过一格用 tick，
+  // 越过"再过去就生效"的阈值（流水行滑开一半、弹层拉过关掉的距离）用 confirm。各处都在下标 / 阈值真的变了时才调，
+  // 同一刻度不会连着振；网页版和老版本的壳没有这个接口，什么都不发生
+  let lastHaptic = 0;
+  function haptic(kind = 'tick') {
+    const b = appBridge; if (!b || typeof b.haptic !== 'function') return;
+    const now = performance.now(); if (now - lastHaptic < 24) return; lastHaptic = now;
+    try { b.haptic(kind); } catch (e) { /* 原生壳那边出了问题就算了 */ }
+  }
   const RELEASE_API = 'https://api.github.com/repos/HuKernel/salary-app/releases/latest';
   const RELEASE_DOWNLOAD = 'https://github.com/HuKernel/salary-app/releases/download/';
   const UPDATE_CHECK_KEY = 'salary_app_update_checked_at';
@@ -6365,7 +6462,7 @@
   const isApkUrl = url => /\.apk($|\?)/i.test(url || '');
   const apkUrlFor = version => `${RELEASE_DOWNLOAD}v${version}/salary-app-${version}.apk`;   // 发行版附件的命名是固定的
   const mbText = (done, total) => { const dec = total >= 10 * 1048576 ? 0 : 1; return (done / 1048576).toFixed(dec) + ' / ' + (total / 1048576).toFixed(dec) + ' MB'; };   // 0.8 / 1.8 MB：单位只写一次
-  // 原生给的 "Download/资产分配/salary-app-1.6.0.apk" 说成 "下载 / 资产分配"；别的地方原样显示
+  // 原生给的 "Download/资产分配/salary-app-1.7.0.apk" 说成 "下载 / 资产分配"；别的地方原样显示
   const publicFolderText = path => { const m = /^Download\/([^/]+)/i.exec(path || ''); return m ? `下载 / ${m[1]}` : (path || ''); };
   // "下好了待安装"时的一句提示：尤其是调起过安装器又退回应用（被三星的"自动拦截程序"之类拦下）的时候，告诉用户安装包在哪、不用重下
   const updateReadyHint = s => {
@@ -6581,35 +6678,37 @@
     const note = document.getElementById('lensNote');
     if (note) note.textContent = '当前浏览器不支持边缘折射（Safari / Firefox），会显示为磨砂玻璃。安卓和桌面版 Chrome / Edge 可以看到完整效果。';
   }
-  /* 折射透镜：为每个悬浮层生成一张"位移图"，边缘处把后方像素向内吸，形成玻璃边缘弯曲光线的感觉 */
+  /* 折射透镜：为每个悬浮层生成一张"位移图"，边缘处把后方像素向内吸，形成玻璃边缘弯曲光线的感觉。
+     图按量化后的尺寸缓存（见"位移图的缓存与编码"），也是不压缩的 BMP（Blob URL） */
   const NS = 'http://www.w3.org/2000/svg';
   let lensSeq = 0;
   function lensMap(w, h, r, depth) {
-    const c = document.createElement('canvas'); c.width = w; c.height = h;
-    const ctx = c.getContext('2d'), img = ctx.createImageData(w, h), d = img.data;
-    const bw = w / 2 - r, bh = h / 2 - r;
-    for (let y = 0; y < h; y++) {
-      const py = y + 0.5 - h / 2;
-      for (let x = 0; x < w; x++) {
-        const px = x + 0.5 - w / 2;
-        const qx = Math.abs(px) - bw, qy = Math.abs(py) - bh;
-        const ox = Math.max(qx, 0), oy = Math.max(qy, 0);
-        const sd = Math.hypot(ox, oy) + Math.min(Math.max(qx, qy), 0) - r;     // 到圆角矩形的带符号距离
-        let dx = 0, dy = 0;
-        if (sd > -depth) {
-          let gx, gy;
-          if (qx > 0 && qy > 0) { const l = Math.hypot(ox, oy) || 1; gx = Math.sign(px) * ox / l; gy = Math.sign(py) * oy / l; }
-          else if (qx > qy) { gx = Math.sign(px); gy = 0; }
-          else { gx = 0; gy = Math.sign(py); }
-          const m = Math.pow(Math.min(1, 1 + sd / depth), 1.7);                 // 越靠边折射越强
-          dx = -gx * m; dy = -gy * m;
+    return cachedMap('lens' + depth, quant2(w), quant2(h), Math.round(r), 1, (w, h, r) => {
+      const c = document.createElement('canvas'); c.width = w; c.height = h;
+      const ctx = c.getContext('2d'), img = ctx.createImageData(w, h), d = img.data;
+      const bw = w / 2 - r, bh = h / 2 - r;
+      for (let y = 0; y < h; y++) {
+        const py = y + 0.5 - h / 2;
+        for (let x = 0; x < w; x++) {
+          const px = x + 0.5 - w / 2;
+          const qx = Math.abs(px) - bw, qy = Math.abs(py) - bh;
+          const ox = Math.max(qx, 0), oy = Math.max(qy, 0);
+          const sd = Math.hypot(ox, oy) + Math.min(Math.max(qx, qy), 0) - r;     // 到圆角矩形的带符号距离
+          let dx = 0, dy = 0;
+          if (sd > -depth) {
+            let gx, gy;
+            if (qx > 0 && qy > 0) { const l = Math.hypot(ox, oy) || 1; gx = Math.sign(px) * ox / l; gy = Math.sign(py) * oy / l; }
+            else if (qx > qy) { gx = Math.sign(px); gy = 0; }
+            else { gx = 0; gy = Math.sign(py); }
+            const m = Math.pow(Math.min(1, 1 + sd / depth), 1.7);                 // 越靠边折射越强
+            dx = -gx * m; dy = -gy * m;
+          }
+          const i = (y * w + x) * 4;
+          d[i] = 127.5 + dx * 127.5; d[i + 1] = 127.5 + dy * 127.5; d[i + 2] = 128; d[i + 3] = 255;
         }
-        const i = (y * w + x) * 4;
-        d[i] = 127.5 + dx * 127.5; d[i + 1] = 127.5 + dy * 127.5; d[i + 2] = 128; d[i + 3] = 255;
       }
-    }
-    ctx.putImageData(img, 0, 0);
-    return c.toDataURL();
+      return { url: encodeMap(c, img), scale: null, loaded: false, inUse: false };
+    });
   }
   const lensTargets = [];
   function applyLens() {
@@ -6617,13 +6716,18 @@
       const id = el._lensFilter;
       // 水滴几乎不模糊：隔着它看到的文字应该只是被玻璃弯折一下，而不是糊掉；外面的大玻璃容器照旧磨砂
       const tail = el === dropEl ? ' saturate(1.6)' : ' blur(2px) saturate(1.9)';
-      const value = lensOn && id ? `url(#${id})${tail}` : '';
+      // 位移图还没挂上之前不引用滤镜（el._lensReady）：feDisplacementMap 的第二张图还没到位时，位移倍率会让整个取样偏掉半格
+      const value = lensOn && id && el._lensReady ? `url(#${id})${tail}` : '';
       el.style.backdropFilter = value; el.style.webkitBackdropFilter = value;
     });
   }
+  // 等第一帧画出来之后再做的事（一件一件来，中间让主线程喘口气）。首帧之前的时间留给把页面画出来
+  let painted = false; const paintQueue = [];
+  const afterPaint = fn => { if (painted) fn(); else paintQueue.push(fn); };
   // 给一个元素挂上折射透镜：位移图按它自己的尺寸和圆角生成（mapFn 可换成别的折射图，比如水珠用的凸透镜）。
-  // settle > 0 时，尺寸连续变化的过程中不每帧重算（拖动中的滑块宽窄一直在变）——位移图先按比例拉伸顶着用，
-  // 等尺寸稳定了再按真实尺寸重算
+  // settle > 0 时，尺寸连续变化的过程中不每帧重算——位移图先按比例拉伸顶着用，等尺寸稳定了再按真实尺寸重算
+  // 第一次挂上不在首帧之前做：冷启动时这几张图加起来要几十毫秒，放在第一帧之前会把启动图多亮一阵、网页版的入场也晚。
+  // 等页面画出来再挂；挂上之前的那几帧，悬浮层是样式表里的磨砂玻璃
   function attachLens(el, settle = 0, mapFn = null) {
     lensTargets.push(el);
     if (!canLens) return;
@@ -6638,7 +6742,13 @@
     [['in', 'SourceGraphic'], ['in2', 'map'], ['scale', scaleOf()], ['xChannelSelector', 'R'], ['yChannelSelector', 'G']].forEach(([k, v]) => disp.setAttribute(k, v));
     filter.append(img, disp); document.getElementById('defs').append(filter);
     el._lensFilter = id; el._lensScale = () => { disp.setAttribute('scale', scaleOf()); };
-    let frame = 0, timer = 0, last = '';
+    let frame = 0, timer = 0, last = '', cur = null;                   // cur：滤镜此刻用的那张图（缓存淘汰时留着它）
+    const swap = (map, scale) => {
+      if (cur !== map) { if (cur) cur.inUse = false; cur = map; map.inUse = true; img.setAttribute('href', map.url); }
+      disp.setAttribute('scale', scale);
+      el._lensReady = performance.now();                                // 记下挂上的时刻（测试用来确认它在首帧之后）
+      applyLens();
+    };
     const update = () => {
       frame = 0;
       const w = el.offsetWidth, h = el.offsetHeight;                    // 布局尺寸：滑块拖动时只改 transform，不算尺寸变化
@@ -6648,27 +6758,47 @@
       last = key;
       const radius = Math.min(parseFloat(getComputedStyle(el).borderTopLeftRadius) || 0, h / 2, w / 2);
       img.setAttribute('width', w); img.setAttribute('height', h);
-      if (mapFn) {
-        const map = mapFn(w, h, radius);                                // 折射图自己决定位移倍率（按最大位移归一化）
-        img.setAttribute('href', map.url);
-        disp.setAttribute('scale', map.scale);
-      } else {
-        img.setAttribute('href', lensMap(w, h, radius, Number(el.dataset.lensDepth) || 20));
-      }
+      const map = mapFn ? mapFn(w, h, radius) : lensMap(w, h, radius, Number(el.dataset.lensDepth) || 20);
+      const scale = mapFn ? map.scale : scaleOf();                      // 折射图自己决定位移倍率（按最大位移归一化）；大块玻璃的倍率写在 data-lens-scale 上
+      // 缓存里已经解码过的图直接换上。新算的先等它解码完再换：那之前滤镜继续用原来那张（按比例拉伸顶着用），
+      // 不会有一帧是没有折射的、也不会歪一下
+      decodeMap(map, () => { if (last === key) swap(map, scale); });
     };
     const schedule = () => { if (!frame) frame = requestAnimationFrame(update); };
     new ResizeObserver(() => {
       if (!settle) { schedule(); return; }
       clearTimeout(timer); timer = setTimeout(schedule, settle);
     }).observe(el);
-    update();
-    applyLens();
+    afterPaint(schedule);
   }
   $$('[data-lens]').forEach(el => attachLens(el));
-  // 卡片里的分段滑块不挂折射：卡片（.card 的 isolation）和当前页（will-change: transform）都是 Backdrop Root，
-  // 滑块的滤镜采样不到底下的彩色色斑，只能折射卡片自己的灰白底，却要占着几路实时 SVG 滤镜合成。折射只留给标签栏、侧栏和水珠
+  // 卡片里的分段滑块不挂折射：卡片（带容器查询的 .card）是 Backdrop Root，滑块的滤镜采样不到底下的彩色色斑，
+  // 只能折射卡片自己的灰白底，却要占着几路实时 SVG 滤镜合成。折射只留给标签栏、侧栏和水珠
   // 水珠在页面最顶层，永远取样得到页面内容；用它自己的凸透镜折射图
   attachLens(dropEl, 0, dropMap);
+  // 按住拖动之前先把水珠的位移图备好：每个横向的滑块从最窄的项到最宽的项、每 2 像素一张，等页面画出来、主线程空下来时一张一张算。
+  // 不备的话，第一次拖过一个分段控件时每换一种宽度都要现算（3 倍屏上一张几毫秒到十几毫秒），正压在手势上。
+  // 算过的直接从缓存里拿，所以翻页、打开弹层之后再来一遍也很便宜
+  function warmDropMaps() {
+    if (!painted) return;                                                // 首帧之前不算：留给 afterPaint 那一次
+    const jobs = [];
+    $$('.js-pill').forEach(pill => {
+      const host = pill.parentElement; if (!host || host.dataset.pill === 'y') return;
+      if (host.closest('.modal-overlay:not(.active), .page.is-stale') || !pill.offsetWidth) return;   // 关着的弹层、还收着的页：等它们出来再算（见 syncSheets / warmStep）
+      const sizes = [...host.children].filter(el => el.tagName === 'BUTTON' && el.offsetWidth).map(el => el.offsetWidth);
+      if (!sizes.length) return;
+      const h = pill.offsetHeight, r = Math.min(parseFloat(getComputedStyle(pill).borderTopLeftRadius) || 0, h / 2);
+      for (let w = quant2(Math.min(...sizes)); w <= quant2(Math.max(...sizes)); w += 2) jobs.push([w, h, r]);
+    });
+    if (!jobs.length) return;
+    whenIdle(function step() {                                           // 一次空闲回调只算一张：一碰页面就停（下一次打开 / 翻页时再补）
+      if (performance.now() - lastTouch < 300) return;
+      const job = jobs.shift(); if (!job) return;
+      decodeMap(dropMap(job[0], job[1], job[2]), () => {});
+      whenIdle(step);
+    });
+  }
+  afterPaint(() => whenIdle(warmDropMaps));
   function setLens(on) {
     lensOn = on && canLens; store.set('lens', lensOn ? '1' : '0');
     $$('.js-lens').forEach(b => { b.setAttribute('aria-checked', String(lensOn)); b.disabled = !canLens; });
@@ -6767,26 +6897,31 @@
   // 打开之后内容高度变了（日历切换层级）会再调用一次：保持原来朝上 / 朝下的方向，底边或顶边仍贴着按钮
   function placePick(ctx) {
     const { trigger, pop } = ctx;
-    const r = trigger.getBoundingClientRect(), vw = innerWidth, vh = innerHeight, edge = 10;
+    const vw = innerWidth, vh = innerHeight, edge = 10;
     const topEdge = edge + safePx.top;                                     // 上面还有状态栏
     const bottom = (document.body.classList.contains('sheet-open') || wideScreen.matches ? edge : 96) + safePx.bottom;
     pop.style.maxHeight = '';
-    // 浮层至少和触发按钮一样宽（左右沿对齐）——列表类适用；
-    // 时间滚轮和日历有自己的合适宽度，宽屏上不跟着输入框撑太宽（日历被撑宽后格子会变成椭圆）
+    // 读写分开：写完一口气读，读到的数全算好再一次写回去，不在中间夹着写。
+    // 原来写一下读一下，逼着排版四次（量按钮位置 → 量宽度 → 量内容高度 → 限高之后再量一次高度），现在两次
+    // ① 触发按钮的位置。浮层至少和它一样宽（左右沿对齐）——列表类适用；
+    //    时间滚轮和日历有自己的合适宽度，宽屏上不跟着输入框撑太宽（日历被撑宽后格子会变成椭圆）
+    const r = trigger.getBoundingClientRect();
     const minW = ctx.type === 'time' ? 280 : ctx.type === 'list' ? r.width : Math.min(r.width, 316);
     pop.style.minWidth = `${Math.min(minW, vw - edge * 2)}px`;
-    const w = Math.min(pop.offsetWidth, vw - edge * 2);
+    // ② 按内容铺开的宽度 + 没限高时的高度：定下宽度之后同一个数就用到底，限高后的高度 = min(它, 限高)，不必再量
+    const natW = pop.offsetWidth, w = Math.min(natW, vw - edge * 2);
+    let full = pop.scrollHeight, fullBox = pop.offsetHeight;
     pop.style.width = `${w}px`;
+    if (w !== natW) { full = pop.scrollHeight; fullBox = pop.offsetHeight; }   // 被屏幕宽度夹窄了：内容折行，高度重量一次
     const roomBelow = vh - bottom - r.bottom - 8, roomAbove = r.top - topEdge - 8;
     // 优先朝下（读起来的自然顺序）；哪一边能完整放下就朝哪边，都放不下就选空的大的一边（列表内部滚动）
-    const below = ctx.placed ? ctx.below : roomBelow >= pop.scrollHeight ? true : roomAbove >= pop.scrollHeight ? false : roomBelow >= roomAbove;
+    const below = ctx.placed ? ctx.below : roomBelow >= full ? true : roomAbove >= full ? false : roomBelow >= roomAbove;
     ctx.placed = true; ctx.below = below;
     const maxH = Math.max(120, below ? roomBelow : roomAbove);
-    pop.style.maxHeight = `${maxH}px`;
-    const h = Math.min(pop.offsetHeight, maxH);
+    const h = Math.min(fullBox, maxH);
     const left = clamp(r.left + r.width / 2 > vw / 2 ? r.right - w : r.left, edge, vw - edge - w);
     const top = below ? r.bottom + 8 : Math.max(topEdge, r.top - 8 - h);
-    Object.assign(pop.style, { left: `${Math.round(left)}px`, top: `${Math.round(top)}px` });
+    Object.assign(pop.style, { maxHeight: `${maxH}px`, left: `${Math.round(left)}px`, top: `${Math.round(top)}px` });
     pop.style.setProperty('--ox', `${clamp(r.left + r.width / 2 - left, 24, w - 24)}px`);
     pop.style.setProperty('--oy', below ? '0px' : `${h}px`);
     pop.style.setProperty('--dy', below ? '-10px' : '10px');
@@ -6803,17 +6938,17 @@
     const ctx = { native, trigger, pop, type, keys: null, afterPlace: null, size: [innerWidth, innerHeight] };
     (PICK_BUILDERS[type] || buildList)(ctx);
     pickLayer.appendChild(pop);
-    // 第一次定位不能带过渡（否则会从左上角飞过来）
+    // 第一次定位不能带过渡（否则会从左上角飞过来）：定位期间的样式全部按"没有过渡"算完，
+    // 到下一帧恢复过渡、同时开始展开——不用再为了把"没有过渡"算一遍去逼一次排版
     pop.style.transition = 'none';
     placePick(ctx);
-    void pop.offsetWidth; pop.style.transition = '';
     trigger.setAttribute('aria-expanded', 'true'); trigger.classList.add('is-open');
     pickOpen = ctx;
     syncBackIntercept();
     if (ctx.afterPlace) ctx.afterPlace();
     pop.focus({ preventScroll: true });
     // 下一帧再展开：保证是从"贴着按钮"的初始状态过渡过来的
-    requestAnimationFrame(() => pop.classList.add('is-in'));
+    requestAnimationFrame(() => { pop.style.transition = ''; pop.classList.add('is-in'); });
   }
 
   // 阻尼弹簧的解析解：给定"此刻的位置、速度、目标"和经过的时间，直接算出新的位置和速度。
@@ -7123,7 +7258,7 @@
     cols.forEach((col, i) => {
       const n = i ? 60 : 24;
       col.innerHTML = Array.from({ length: n }, (_, k) => `<button type="button" class="time__opt${k === parts[i] ? ' is-on' : ''}" tabindex="-1">${pad2(k)}</button>`).join('');
-      let settle = 0;
+      let settle = 0, tick = parts[i];                                   // tick：滚轮此刻停在哪一格——滚过一格轻振一次，同一格不重复
       const read = () => {
         settle = 0;
         const k = clamp(Math.round(col.scrollTop / ROW), 0, n - 1);
@@ -7133,7 +7268,11 @@
         native.value = `${pad2(parts[0])}:${pad2(parts[1])}`;
         native.dispatchEvent(new Event('change', { bubbles: true }));
       };
-      col.addEventListener('scroll', () => { clearTimeout(settle); settle = setTimeout(read, 140); }, { passive: true });
+      col.addEventListener('scroll', () => {
+        const k = clamp(Math.round(col.scrollTop / ROW), 0, n - 1);
+        if (k !== tick) { tick = k; haptic('tick'); }
+        clearTimeout(settle); settle = setTimeout(read, 140);
+      }, { passive: true });
       col.addEventListener('click', e => { const b = e.target.closest('.time__opt'); if (b) col.scrollTo({ top: [...col.children].indexOf(b) * ROW, behavior: 'smooth' }); });
     });
     ctx.afterPlace = () => cols.forEach(col => { col.scrollTop = [...col.children].findIndex(el => el.classList.contains('is-on')) * ROW; });
@@ -7250,6 +7389,12 @@
   if (launchCover) {
     requestAnimationFrame(() => requestAnimationFrame(() => { try { appBridge.pagePainted(); } catch (e) { /* 原生壳那边出了问题就算了，它有自己的兜底 */ } }));
   }
+  // 第一帧画面提交之后再做排着的事（折射滤镜、水珠的位移图……见 afterPaint）：一件一件来，中间等主线程空闲
+  requestAnimationFrame(() => requestAnimationFrame(() => {
+    painted = true;
+    const run = () => { const fn = paintQueue.shift(); if (!fn) return; whenIdle(run); fn(); };   // 先排下一件再做这一件：某一件出了错也不挡住后面的
+    run();
+  }));
   if (appBridge) setTimeout(autoCheckUpdate, 6000);                      // 安装包：启动后到 GitHub 看一眼有没有新版本
   if (appBridge) setTimeout(runAutoBackup, 9000);                        // 安装包：该自动备份了就存一份
   // 地址栏伸缩、拖动窗口都会连续触发 resize：防抖后让胶囊归位并重画图表，且不带动画

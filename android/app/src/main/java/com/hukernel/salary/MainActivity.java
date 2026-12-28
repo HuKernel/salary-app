@@ -23,6 +23,7 @@ import android.os.SystemClock;
 import android.provider.MediaStore;
 import android.provider.Settings;
 import android.util.Base64;
+import android.view.HapticFeedbackConstants;
 import android.view.View;
 import android.view.Window;
 import android.view.WindowInsetsController;
@@ -216,6 +217,9 @@ public class MainActivity extends FragmentActivity {
         settings.setTextZoom(textZoomFor(getResources().getConfiguration().fontScale));
         // 网页是透明的：页面画出来之前（以及页面的透明处）露出来的是窗口底色，而不是 WebView 默认的白色
         webView.setBackgroundColor(0);
+        // 页面在跨过一项 / 一个刻度 / 一条阈值时让 WebView 轻振一下（Bridge.haptic）：这个 View 自己的触感开关要开着才会响应，
+        // 系统层面关了触感反馈的话照样没有
+        webView.setHapticFeedbackEnabled(true);
 
         WebViewAssetLoader assetLoader = new WebViewAssetLoader.Builder()
                 .setDomain(ASSET_HOST)
@@ -902,6 +906,19 @@ public class MainActivity extends FragmentActivity {
                     internalLaunch = false;
                     // 没有浏览器
                 }
+            });
+        }
+
+        /**
+         * 触感反馈（不需要任何权限）：拖动跨过一项、滚轮滚过一格用 tick；越过"再过去就生效"的阈值用 confirm。
+         * 系统里关了触感反馈就没有（performHapticFeedback 默认遵守系统设置）。同一个刻度不会连着振——页面那边只在
+         * 下标 / 阈值真的变了时才调。 JavaScript 线程上不能碰 View，转到界面线程
+         */
+        @JavascriptInterface
+        public void haptic(String kind) {
+            final int feedback = "confirm".equals(kind) ? HapticFeedbackConstants.CONTEXT_CLICK : HapticFeedbackConstants.CLOCK_TICK;
+            runOnUiThread(() -> {
+                if (webView != null) webView.performHapticFeedback(feedback);
             });
         }
     }
