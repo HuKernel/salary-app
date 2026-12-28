@@ -6,10 +6,10 @@
   <meta name="description" content="工资分配与收支记账：四账户比例分配、趋势图表、分类构成、月度预算">
   <!-- 版本标记：发布后用来确认线上已是新版。语义化版本号 主.次.修订（如 1.0.0）：修 bug 加修订号，加功能加次版本号，不兼容的大改加主版本号。
        发行版的标签就是它前面加个 v；发布流程见 .github/workflows/android-release.yml -->
-  <meta name="salary-app-version" content="1.4.1">
+  <meta name="salary-app-version" content="1.5.0">
   <!-- 安卓内部的整数版本号（用户看不到）：每次发版都要加大，手机才允许覆盖安装。
        最早三个版本用的是日期编号，整数版本号排到了 2026122703，从 2026122704 起接着排 -->
-  <meta name="salary-app-version-code" content="2026122711">
+  <meta name="salary-app-version-code" content="2026122801">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="apple-mobile-web-app-title" content="资产分配">
@@ -223,14 +223,14 @@
       transform-origin: 50% 0; border-radius: 28px;
       transition: transform .6s var(--pop), border-radius .6s var(--pop);
     }
-    body.sheet-open .shell { transform: scale(.94) translateY(10px); overflow: hidden; box-shadow: 0 30px 80px rgba(10, 16, 30, .35); }
     .main { min-width: 0; container: main / inline-size; display: grid; gap: var(--gap); align-content: start; }
 
     /* 侧栏（≥900px 显示；900–1179px 收成图标） */
     .side { display: none; }
     @media (min-width: 900px) {
       .shell { grid-template-columns: 248px minmax(0, 1fr); gap: clamp(16px, 2vw, 28px); padding: calc(22px + var(--sat)) calc(22px + var(--sar)) calc(22px + var(--sab)) calc(22px + var(--sal)); }
-      body.sheet-open .shell { transform: scale(.965) translateY(8px); }
+      /* 背后的页面缩一点让位。只在宽屏上做：手机上整页缩放 + 大阴影会让弹层滑入的每一帧都重画（见弹层那一段） */
+      body.sheet-open .shell { transform: scale(.965) translateY(8px); overflow: hidden; box-shadow: 0 30px 80px rgba(10, 16, 30, .35); }
       .side {
         display: flex; flex-direction: column; gap: 6px; position: sticky; top: calc(22px + var(--sat)); height: calc(100dvh - 44px - var(--sat) - var(--sab));
         padding: 14px; border-radius: var(--r-xl);
@@ -311,6 +311,9 @@
       transform: translateX(-50%); transition: transform .55s var(--pop), opacity .3s var(--ease), background-color .45s var(--ease);
     }
     body.sheet-open .tabbar { transform: translateX(-50%) translateY(26px) scale(.86); opacity: 0; pointer-events: none; }
+    /* 软键盘弹出来了（html.kb-open）：标签栏让开，页面底部也不再给标签栏留那一大块——键盘上面本来就只剩几行的地方 */
+    .kb-open .tabbar { transform: translateX(-50%) translateY(26px) scale(.86); opacity: 0; pointer-events: none; }
+    .kb-open .shell { padding-bottom: calc(var(--sab) + 16px); }
     @media (min-width: 900px) { .tabbar { display: none; } }
     .tabbar__list { position: relative; display: grid; grid-template-columns: repeat(3, 1fr); height: 100%; padding: 7px; touch-action: none; }
     .tab {
@@ -360,6 +363,8 @@
         .page, .page.active { position: absolute; top: 0; left: 0; z-index: 0; opacity: 0; }
         .page.active { opacity: 1; z-index: 1; }
         .page.is-stale:not(.active) { content-visibility: hidden; }
+        /* 一块一块地展开（见脚本里的 warmStep）：页放出来了，还没轮到的卡片先收着 */
+        .page.is-warming > :not(.is-warm) { content-visibility: hidden; }
         .pages.is-dragging > .page:not(.active), .pages.is-settling > .page:not(.active) { opacity: 1; }
         /* 翻页途中不裁：铺在两侧的邻页可能比当前页高，让它整个露出来（和叠放之前一样），翻完了再裁 */
         .pages.is-dragging, .pages.is-settling { overflow-y: visible; overflow-clip-margin: 0; }
@@ -674,7 +679,7 @@
     .pager__info { min-width: 76px; display: flex; align-items: baseline; justify-content: center; gap: 6px; font-size: 13.5px; font-weight: 750; color: var(--t2); font-variant-numeric: tabular-nums; }
     .pager__info #recordPageCurrent { color: var(--t1); font-size: 17px; font-weight: 800; }
 
-    /* ===== 弹层：底部玻璃抽屉（手机） / 居中玻璃卡片（宽屏），背后的页面缩小让位 =====
+    /* ===== 弹层：底部玻璃抽屉（手机） / 居中玻璃卡片（宽屏；宽屏上背后的页面还会缩小让位） =====
        遮罩的模糊放在 ::before 上、淡入用背景色而不是 opacity：祖先一旦带 opacity 或 backdrop-filter，
        子元素的 backdrop-filter 就只能取样到遮罩自身，磨砂效果会在动画结束的一瞬间"突变" */
     .modal-overlay {
@@ -682,17 +687,13 @@
       background: rgba(12, 18, 32, 0); visibility: hidden;
       transition: background-color .45s var(--ease), visibility 0s linear .65s;
     }
-    .modal-overlay::before {
-      content: ""; position: absolute; inset: 0; z-index: -1; opacity: 0; pointer-events: none;
-      -webkit-backdrop-filter: blur(10px) saturate(1.2); backdrop-filter: blur(10px) saturate(1.2);
-      transition: opacity .45s var(--ease);
-    }
+    /* 遮罩只压暗、不模糊：全屏的背景模糊在弹层滑入的那 0.6 秒里每一帧都得重做（软件渲染下占这段动画 GPU 开销的
+       四分之三），磨砂只留给弹层自己（.modal-box，20px） */
     .modal-overlay.active { background: var(--scrim); visibility: visible; transition: background-color .3s var(--ease), visibility 0s; }
-    .modal-overlay.active::before { opacity: 1; }
     .modal-box {
       position: relative; width: min(560px, 100%); max-height: min(86dvh, 760px); overflow-y: auto; overscroll-behavior: contain;
       padding: 10px 18px calc(var(--sab) + 18px); border-radius: 32px 32px 0 0; text-align: left;
-      background: var(--g-live-fill); -webkit-backdrop-filter: blur(30px) saturate(1.9); backdrop-filter: blur(30px) saturate(1.9);
+      background: var(--g-live-fill); -webkit-backdrop-filter: blur(20px) saturate(1.9); backdrop-filter: blur(20px) saturate(1.9);   /* 30 → 20px：手机 GPU 的填充压力小一截 */
       box-shadow: inset 0 1px 0 var(--g-hi), inset 0 0 0 1px var(--g-lo), 0 -20px 60px -20px rgba(10, 16, 30, .45);
       transform: translate3d(0, 105%, 0); transition: transform .65s var(--pop);
     }
@@ -1179,10 +1180,10 @@
                 </div>
                 <div id="customAllocWrap" style="display:none;">
                   <div class="custom-alloc-grid">
-                    <div class="field"><label for="allocLife">日常生活 (¥)</label><input type="number" id="allocLife" class="control" placeholder="0.00" min="0" step="0.01" inputmode="decimal" oninput="updateCustomAllocSum()"></div>
-                    <div class="field"><label for="allocSave">必须存储 (¥)</label><input type="number" id="allocSave" class="control" placeholder="0.00" min="0" step="0.01" inputmode="decimal" oninput="updateCustomAllocSum()"></div>
-                    <div class="field"><label for="allocFund">备用金 (¥)</label><input type="number" id="allocFund" class="control" placeholder="0.00" min="0" step="0.01" inputmode="decimal" oninput="updateCustomAllocSum()"></div>
-                    <div class="field"><label for="allocInvest">理财 (¥)</label><input type="number" id="allocInvest" class="control" placeholder="0.00" min="0" step="0.01" inputmode="decimal" oninput="updateCustomAllocSum()"></div>
+                    <div class="field"><label for="allocLife">日常生活 (¥)</label><input type="number" id="allocLife" class="control" placeholder="0.00" min="0" step="0.01" inputmode="decimal"></div>
+                    <div class="field"><label for="allocSave">必须存储 (¥)</label><input type="number" id="allocSave" class="control" placeholder="0.00" min="0" step="0.01" inputmode="decimal"></div>
+                    <div class="field"><label for="allocFund">备用金 (¥)</label><input type="number" id="allocFund" class="control" placeholder="0.00" min="0" step="0.01" inputmode="decimal"></div>
+                    <div class="field"><label for="allocInvest">理财 (¥)</label><input type="number" id="allocInvest" class="control" placeholder="0.00" min="0" step="0.01" inputmode="decimal"></div>
                   </div>
                   <div class="alloc-sum"><span>合计入账</span><b class="num" id="customAllocSum">¥0.00</b></div>
                 </div>
@@ -1275,7 +1276,7 @@
         <section class="page" id="pageRecords" data-page="records">
           <div class="page-head"><h2>流水记录</h2><p>搜索或按类型、时间、分类筛选历史收支流水。</p></div>
           <div class="toolbar glass">
-            <label class="search"><i data-icon="search" class="icon"></i><input class="control" id="recordSearchInput" type="search" placeholder="搜索备注、名称或分类" autocomplete="off" oninput="resetRecordPageAndRender()" onsearch="resetRecordPageAndRender()"><button type="button" class="search__clear" id="recordSearchClear" onclick="clearRecordSearch()" aria-label="清除搜索" hidden><i data-icon="close" class="icon icon--sm"></i></button></label>
+            <label class="search"><i data-icon="search" class="icon"></i><input class="control" id="recordSearchInput" type="search" placeholder="搜索备注、名称或分类" autocomplete="off" oninput="onRecordSearchInput(event)" onsearch="onRecordSearchInput(event)" oncompositionstart="recordSearchCompose(true)" oncompositionend="recordSearchCompose(false)"><button type="button" class="search__clear" id="recordSearchClear" onclick="clearRecordSearch()" aria-label="清除搜索" hidden><i data-icon="close" class="icon icon--sm"></i></button></label>
             <div class="chiprow">
               <button type="button" class="chipwrap pick" data-pick="listTypeFilter" aria-haspopup="listbox" aria-label="按类型筛选"><span class="pick__value"></span><i data-icon="chevron" class="icon icon--xs pick__chev"></i></button><select id="listTypeFilter" class="pick-native" onchange="resetRecordPageAndRender()" aria-label="按类型筛选" tabindex="-1" aria-hidden="true"><option value="all">全部类型</option><option value="salary">收入</option><option value="expense">支出</option><option value="transfer">转账</option></select>
               <button type="button" class="chipwrap pick" data-pick="yearFilter" aria-haspopup="listbox" aria-label="按年份筛选"><span class="pick__value"></span><i data-icon="chevron" class="icon icon--xs pick__chev"></i></button><select id="yearFilter" class="pick-native" onchange="resetRecordPageAndRender()" aria-label="按年份筛选" tabindex="-1" aria-hidden="true"><option value="all">全部年</option></select>
@@ -1494,7 +1495,7 @@
         <div class="seg seg--sm seg--fill js-theme-seg" role="group" aria-label="外观"><span class="seg__pill js-pill"></span><button type="button" data-theme-mode="auto" onclick="setThemeMode('auto')">跟随系统</button><button type="button" data-theme-mode="light" onclick="setThemeMode('light')">浅色</button><button type="button" data-theme-mode="dark" onclick="setThemeMode('dark')">深色</button></div>
       </div>
       <div class="set">
-        <div><b>液态折射</b><p id="lensNote">玻璃边缘会弯曲后方内容。关闭后可对比 iPhone 上的磨砂效果。</p></div>
+        <div><b>液态折射</b><p id="lensNote">玻璃边缘会弯曲后方内容。关闭后可对比 iPhone 上的磨砂效果；它比较耗性能，手机上觉得卡的话可以关掉。</p></div>
         <button class="switch js-lens" role="switch" aria-checked="true" aria-label="液态折射" onclick="toggleLens()"></button>
       </div>
       <!-- 只在安卓安装包里显示：网页版没有"安装包"可更新 -->
@@ -1570,6 +1571,21 @@
     renderRecords();
   }
 
+  // 搜索框打字：原来每敲一下就整页重画一遍（重画还要播一遍行滑入、重建三个筛选下拉），输入法组拼音的半截字母也会拿去搜。
+  // 现在组字期间不搜，停手 100ms 再搜；搜的时候列表不播动画、筛选下拉不动（它们跟关键字无关）
+  let searchTimer = 0, searchComposing = false;
+  function recordSearchCompose(on) {
+    searchComposing = on;
+    if (!on) onRecordSearchInput();                                       // 组字结束：把刚上屏的字搜一下（最后的 input 事件也会来，走同一个定时器）
+  }
+  function onRecordSearchInput(e) {
+    const input = document.getElementById('recordSearchInput');
+    if (document.getElementById('recordSearchClear') && input) document.getElementById('recordSearchClear').hidden = !input.value.trim();   // 清除按钮立刻跟着变
+    if (searchComposing || (e && e.isComposing)) return;
+    clearTimeout(searchTimer);
+    searchTimer = setTimeout(() => { currentRecordPage = 1; renderRecords({ filters: false, anim: false }); }, 100);
+  }
+
   // 搜索框右侧的清除按钮（浏览器自带的那颗被样式隐藏了）
   function clearRecordSearch() {
     const input = document.getElementById('recordSearchInput');
@@ -1626,7 +1642,11 @@
   // 数据最近一次有改动的时间：自动备份靠它判断"自上次备份以来有没有新东西"
   const markDataChanged = () => { try { localStorage.setItem('salary_data_changed_at', String(Date.now())); } catch (e) {} };
 
+  // 数据每存一次就加一：四个账户的余额缓存靠它知道该重算了（见 getAccountBalance）
+  var dataVersion = 0, balCache = { v: -1, map: null }, valuePopAt = 0, editSource = null;
+  const pageScroll = {};                                                   // 每一页上次离开时的滚动位置（见 switchPage）
   function saveStorage() {
+    dataVersion++;
     localStorage.setItem(RATIO_STORAGE_KEY, JSON.stringify(ratios));
     localStorage.setItem('salary_records', JSON.stringify(salaryRecords));
     localStorage.setItem('expense_records', JSON.stringify(expenseRecords));
@@ -2290,16 +2310,27 @@
   const PAGE_TITLE = { overview: '资产总览', entry: '记一笔', records: '流水记录' };
   const pageOf = name => document.getElementById(name === 'overview' ? 'pageOverview' : name === 'entry' ? 'pageEntry' : 'pageRecords');
   const isPageActive = name => !!pageOf(name)?.classList.contains('active');
+  const activePageName = () => { const el = $$('.page').find(p => p.classList.contains('active')); return el ? el.dataset.page : ''; };
+  // 从流水 / 总览的最近流水点"编辑"进来的：保存或取消之后回到原来那一页（它记着的滚动位置也还在）
+  function backFromEdit() {
+    const to = editSource; editSource = null;
+    if (to && to !== 'entry') switchPage(to);
+  }
 
   function switchPage(page, opts = {}) {
     const target = pageOf(page);
     if (!target) return;
+    // 要离开当前页：趁还没换页，先把它此刻的滚动位置记下来
+    if (!target.classList.contains('active')) {
+      const cur = $$('.page').find(el => el.classList.contains('active'));
+      if (cur) pageScroll[cur.dataset.page] = window.scrollY;
+    }
     if (!opts.fromSwipe) cancelPager();
     const wasOverview = isPageActive('overview');
     const changed = !target.classList.contains('active');
 
     // 手机上三页叠放（见样式表"三页叠放"）：切到刚重新渲染过的页时，先让它重新参与排版，下面的量尺寸才量得到
-    target.classList.remove('is-stale');
+    finishWarm(target);
     $$('.page').forEach(el => {
       el.classList.toggle('active', el === target);
       if (el !== target) el.classList.remove('is-enter');           // 下次切进来时重新播一遍"滑到位"
@@ -2338,8 +2369,12 @@
       chartRedrawTimer = setTimeout(() => { chartRedrawTimer = 0; if (isPageActive('overview')) renderCharts(false); }, reducedMotion() ? 0 : 320);
     }
 
-    // 换了页面：直接落到顶部（内容整个换掉了，再让它慢慢滚上去只会显得拖沓）；点的本来就是当前页：平滑滚回顶部
-    window.scrollTo({ top: 0, behavior: changed || opts.instant || reducedMotion() ? 'auto' : 'smooth' });
+    // 换了页面：直接落到这一页上次离开的位置（第一次是顶部）——内容整个换掉了，再让它慢慢滚上去只会显得拖沓；
+    // 点的本来就是当前页：平滑滚回顶部。opts.top 强制落到顶部（点"编辑"切到记账页、从明细卡跳到流水）
+    if (changed) window.scrollTo({ top: opts.top ? 0 : Math.max(0, pageScroll[page] || 0), behavior: 'auto' });
+    else window.scrollTo({ top: 0, behavior: opts.instant || reducedMotion() ? 'auto' : 'smooth' });
+    // 总览不在前台时余额变过：数字的"弹一下"留到这时播（太久以前的就算了）
+    if (page === 'overview' && valuePopAt && performance.now() - valuePopAt < 4000) animateValueElements();
     syncTopbar();
   }
 
@@ -2367,25 +2402,63 @@
     document.querySelectorAll('.page').forEach(pg => pagesRO.observe(pg));
   }
   stackedScreen.addEventListener?.('change', () => { pagesHeight = ''; fitPages(); });
-  let warmTimer = 0;
+  let warmTimer = 0, warmIdle = 0, lastTouch = performance.now();
+  // 用户最近一次碰页面是什么时候（手指、滚轮、键盘、滚动）：展开藏着的页要避开这些时候
+  ['pointerdown', 'pointermove', 'pointerup', 'pointercancel', 'wheel', 'keydown', 'touchstart'].forEach(type =>
+    document.addEventListener(type, () => { lastTouch = performance.now(); }, { passive: true, capture: true }));
+  document.addEventListener('scroll', () => { lastTouch = performance.now(); }, { passive: true, capture: true });
   function markStale(page) {
+    markTitleDirty();                                                    // 页面要重新渲染：板块位置得重量
     if (!page || page.classList.contains('active') || page.classList.contains('is-stale')) return;
+    if (page.classList.contains('is-warming')) [...page.children].forEach(el => el.classList.remove('is-warm'));   // 放到一半又变了：从头再放
     page.classList.add('is-stale');
-    // 展开（把它重新排一遍）放到闲的时候做：先缓 0.4 秒避开切换和保存之后的动画，再等主线程真的空闲
-    if (warmTimer) return;
-    warmTimer = setTimeout(() => {
-      warmTimer = 'requestIdleCallback' in window
-        ? requestIdleCallback(() => { warmTimer = 0; warmPages(); }, { timeout: 2500 })
-        : 0;
-      if (!warmTimer) warmPages();
-    }, 400);
+    if (warmTimer || warmIdle) return;
+    warmTimer = setTimeout(warmStep, 320);
   }
-  function warmPages() {
-    const pages = document.querySelectorAll('.page');
-    if (![...pages].some(el => el.classList.contains('is-stale'))) return;
-    pages.forEach(el => el.classList.remove('is-stale'));
-    fitPages();
-    syncPills();                                                        // 展开之前量不到尺寸的胶囊，这时再量一遍
+  // 展开（把藏着的页重新排版）一块一块地做，一块是页里的一张卡片。原来一口气展开要占住主线程几十毫秒
+  // （cpu×4 下 50–65ms），正好撞上用户接着的滚动或拖动；现在等用户停手 300ms 之后，趁主线程空闲每次展开一两块，
+  // 一碰页面就停。要马上用这页的时候（切换、翻页起手）由 finishWarm 一次放完
+  function beginWarm(page) {
+    page.classList.remove('is-stale'); page.classList.add('is-warming');
+    [...page.children].forEach(el => el.classList.remove('is-warm'));
+  }
+  function finishWarm(page) {
+    markTitleDirty();
+    page.classList.remove('is-warming', 'is-stale');
+    [...page.children].forEach(el => el.classList.remove('is-warm'));
+    try { page.getAnimations({ subtree: true }).forEach(a => a.finish()); } catch (e) { /* 无限动画不能 finish，忽略 */ }
+  }
+  function warmStep() {
+    warmTimer = 0;
+    // 正在展开（is-warming）的页也要接着找出来：一次空闲回调里没放完的话，下一次还得从它继续
+    const pages = [...document.querySelectorAll('.page.is-stale, .page.is-warming')];
+    if (!pages.length) return;
+    const quiet = () => performance.now() - lastTouch >= 300;
+    if (!('requestIdleCallback' in window)) {                           // 老浏览器：没有空闲回调，停手之后一次放完
+      if (!quiet()) { warmTimer = setTimeout(warmStep, 150); return; }
+      pages.forEach(finishWarm); fitPages(); syncPills(); syncTopbar(); return;
+    }
+    warmIdle = requestIdleCallback(deadline => {
+      warmIdle = 0;
+      for (let n = 0; pages.length && (n === 0 || (deadline.timeRemaining() > 6 && quiet())); n++) {
+        const page = pages[0];
+        if (page.classList.contains('active')) { pages.shift(); finishWarm(page); continue; }   // 放到一半用户切到了这一页：直接放完
+        if (!page.classList.contains('is-warming') || page.classList.contains('is-stale')) beginWarm(page);  // 先把页本身放出锁（很便宜），下一块起逐张放卡片
+        else {
+          const next = [...page.children].find(el => !el.classList.contains('is-warm'));
+          if (!next) { pages.shift(); finishWarm(page); } else next.classList.add('is-warm');
+        }
+      }
+      if (pages.length) warmTimer = setTimeout(warmStep, quiet() ? 40 : 150);
+      else { fitPages(); syncPills(); syncTopbar(); }                  // 展开之前量不到尺寸的胶囊和板块位置，这时再量一遍
+    }, { timeout: 2000 });
+  }
+  function warmPages() {                                                // 立刻全部放完（外部要直接用这些页时）
+    clearTimeout(warmTimer); warmTimer = 0;
+    if (warmIdle && window.cancelIdleCallback) cancelIdleCallback(warmIdle);
+    warmIdle = 0;
+    document.querySelectorAll('.page').forEach(finishWarm);
+    fitPages(); syncPills();
   }
   // 键盘 Tab 不会跳进藏起来的页里
   document.addEventListener('focusin', e => {
@@ -2487,6 +2560,7 @@
   if (!Array.isArray(transferRecords)) transferRecords = [];
 
   function saveTransferStorage() {
+    dataVersion++;
     localStorage.setItem('transfer_records', JSON.stringify(transferRecords));
     markDataChanged();
   }
@@ -2520,6 +2594,7 @@
     }
     setEditUI(type, false);
     renderAllocPreview();
+    backFromEdit();
   }
   function resetTransferForm() {
     editingTransferId = null;
@@ -2605,16 +2680,18 @@
 
     saveTransferStorage();
     resetTransferForm();
-    resetFiltersToAll();
+    if (!isEditing) resetFiltersToAll();                                 // 改的是旧账：流水上的筛选条件照旧
     render();
     updateTransferBalanceHint();
     showToast(isEditing ? '转账记录已更新' : '转账成功');
+    backFromEdit();
   }
 
   function editTransfer(id) {
     const r = transferRecords.find(item => item.id === id);
     if (!r) return;
-    switchPage('entry');
+    editSource = activePageName();
+    switchPage('entry', { top: true });
     switchForm('transfer');
     document.getElementById('transferFrom').value = r.from || 'life';
     document.getElementById('transferTo').value = r.to || 'save';
@@ -2968,21 +3045,28 @@
     document.getElementById('salaryDate').value = todayStr();
     if (allocMode === 'custom') updateCustomAllocSum();
     setEditUI('salary', false);
-    resetFiltersToAll();
+    if (!isEditing) resetFiltersToAll();                                 // 改的是旧账：流水上的筛选条件照旧（新记一笔才清，好让新账看得见）
     render();
     showToast(isEditing ? '收入记录已更新' : '收入已成功入账');
+    backFromEdit();
   }
 
   /* ===== 支出表单：显示所选账户余额与透支提醒 ===== */
+  // 四个账户的余额：原来每次都把全部流水翻一遍（预览一次要翻四遍，每敲一个数字都来）。现在数据存盘之后第一次用到时
+  // 一次算好四个，之后直接取（见 dataVersion）
+  const BALANCE_KEYS = ['life', 'save', 'fund', 'invest'];
   function getAccountBalance(key) {
-    let bal = 0;
-    salaryRecords.forEach(r => { bal += (r[key] || 0); });
-    expenseRecords.forEach(e => { if (e.account === key) bal -= (e.amount || 0); });
-    transferRecords.forEach(t => {
-      if (t.from === key) bal -= (t.amount || 0);
-      if (t.to === key) bal += (t.amount || 0);
-    });
-    return bal;
+    if (balCache.v !== dataVersion) {
+      const map = {}; BALANCE_KEYS.forEach(k => { map[k] = 0; });
+      salaryRecords.forEach(r => { BALANCE_KEYS.forEach(k => { map[k] += (r[k] || 0); }); });
+      expenseRecords.forEach(e => { if (map[e.account] !== undefined) map[e.account] -= (e.amount || 0); });
+      transferRecords.forEach(t => {
+        if (map[t.from] !== undefined) map[t.from] -= (t.amount || 0);
+        if (map[t.to] !== undefined) map[t.to] += (t.amount || 0);
+      });
+      balCache.map = map; balCache.v = dataVersion;
+    }
+    return balCache.map[key] || 0;
   }
 
   function updateAccountBalanceHint() {
@@ -3055,9 +3139,10 @@
     // 日期回到今天：补录或编辑完一笔旧账后，下一笔不能再默认沿用那个旧日期
     document.getElementById('expenseDate').value = todayStr();
     setEditUI('expense', false);
-    resetFiltersToAll();
+    if (!isEditing) resetFiltersToAll();                                 // 改的是旧账：流水上的筛选条件照旧
     render();
     showToast(isEditing ? '支出记录已更新' : '支出记录已添加');
+    backFromEdit();
   }
 
   function describeRecord(id, type) {
@@ -3113,7 +3198,8 @@
   function editSalary(id) {
     const r = salaryRecords.find(item => item.id === id);
     if (!r) return;
-    switchPage('entry');
+    editSource = activePageName();
+    switchPage('entry', { top: true });
     switchForm('salary');
     setAllocMode(r.customAlloc ? 'custom' : 'ratio');
     document.getElementById('incomeName').value = r.incomeName || '工资';
@@ -3138,7 +3224,8 @@
       }
       refreshCategoryOptions();
     }
-    switchPage('entry');
+    editSource = activePageName();
+    switchPage('entry', { top: true });
     switchForm('expense');
     document.getElementById('expenseDate').value = r.date;
     document.getElementById('expenseAccount').value = r.account || 'life';
@@ -3481,6 +3568,9 @@
   });
 
   function animateValueElements() {
+    // 总览不在前台：这五下"摘掉类、逼着排版、再加回来"白做（看不见），记下来回到总览时再播（见 switchPage）
+    if (!document.getElementById('pageOverview')?.classList.contains('active')) { valuePopAt = performance.now(); return; }
+    valuePopAt = 0;
     // 余额变化时数字轻轻弹一下；reduced-motion 下样式表已把动画时长压到 0
     ['balanceSummaryTotal', 'balLife', 'balSave', 'balFund', 'balInvest'].forEach(id => {
       const el = document.getElementById(id);
@@ -4163,7 +4253,7 @@
     if (search) search.value = '';
     currentRecordPage = 1;
     renderRecords();
-    switchPage('records');
+    switchPage('records', { top: true });
   }
 
   function closeTrendDetail() {
@@ -4629,10 +4719,63 @@
     renderAllocPreview();
   }
 
-  // 只刷新流水列表：搜索、筛选、翻页不必重算汇总和图表
-  function renderRecords() {
+  // 汉字 → 拼音：GB2312 一级字表 3755 个常用字，按拼音顺序排；ROW 是"读音 这一段有几个字"，CHARS 顺着切开就是（第一次用到时建好查找表）
+  // 读音来自 mozillazg/pinyin-data（MIT 许可）；多音字按"和左右邻居同一个读音"取主读音，其余读音在 ALT 里，搜索时都算
+  const PY_ROWS = 'a2 ai13 an9 ang3 ao9 ba18 bai8 ban15 bang12 bao17 bei15 ben4 beng6 bi24 bian12 biao4 bie4 bin6 bing9 bo19 bu11 ca1 cai11 can7 cang5 cao5 ce5 ceng2 cha11 chai3 chan10 chang13 chao9 che6 chen10 cheng15 chi16 chong5 chou12 chu16 chuai1 chuan7 chuang6 chui5 chun7 chuo2 ci12 cong6 cou1 cu4 cuan3 cui8 cun3 cuo6 da6 dai12 dan15 dang5 dao12 de3 deng7 di19 dian16 diao9 die7 ding9 diu1 dong10 dou8 du14 duan6 dui4 dun9 duo12 e13 en1 er8 fa8 fan17 fang11 fei12 fen15 feng15 fu1 fou1 fu45 ga2 gai6 gan11 gang9 gao10 ge17 gei1 gen2 geng7 gong15 gou9 gu18 gua6 guai3 guan11 guang3 gui16 gun3 guo6 ha1 hai7 han19 hang3 hao9 he18 hei2 hen4 heng5 hong9 hou7 hu18 hua9 huai5 huan14 huang14 hui21 hun6 huo10 ji53 jia17 jian40 jiang13 jiao28 jie27 jin20 jing25 jiong2 jiu17 ju25 juan7 jue10 jun11 ka4 kai5 kan6 kang7 kao4 ke15 ken4 keng2 kong4 kou4 ku7 kua5 kuai4 kuan2 kuang8 kui11 kun4 kuo4 la7 lai3 lan15 lang7 lao9 le2 lei11 leng3 li34 lia1 lian14 liang11 liao13 lie5 lin12 ling14 liu11 long9 lou6 lu34 luan6 lve2 lun7 luo12 ma9 mai6 man9 mang6 mao12 me1 mei16 men3 meng8 mi14 mian9 miao8 mie2 min6 ming6 miu1 mo17 mou3 mu15 na7 nai5 nan3 nang1 nao5 ne1 nei2 nen1 neng1 ni11 nian7 niang2 niao2 nie7 nin1 ning6 niu4 nong4 nu4 nuan1 nve2 nuo4 o1 ou7 pa6 pai6 pan8 pang5 pao7 pei9 pen2 peng14 pi17 pian4 piao4 pie2 pin5 ping9 po9 pu15 qi36 qia3 qian22 qiang8 qiao15 qie5 qin11 qing13 qiong2 qiu8 qu13 quan11 que8 qun2 ran4 rang5 rao3 re2 ren10 reng2 ri1 rong10 rou3 ru10 ruan2 rui3 run2 ruo2 sa3 sai4 san4 sang3 sao4 se3 sen1 seng1 sha9 shai2 shan16 shang8 shao11 she12 shen16 sheng11 shi47 shou10 shu33 shua2 shuai4 shuan2 shuang3 shui4 shun4 shuo4 si16 song8 sou4 su12 suan3 sui11 sun3 suo8 ta9 tai9 tan18 tang13 tao11 te1 teng4 ti15 tian8 tiao5 tie3 ting10 tong13 tou4 tu11 tuan2 tui6 tun3 tuo11 wa7 wai2 wan17 wang10 wei33 wen10 weng3 wo9 wu29 xi35 xia13 xian26 xiang20 xiao18 xie21 xin10 xing15 xiong7 xiu9 xu19 xuan10 xue6 xun14 ya16 yan33 yang17 yao15 ye15 yi53 yin16 ying18 yo1 yong15 you20 yu45 yuan20 yue10 yun12 za3 zai7 zan4 zang3 zao14 ze4 zei1 zen1 zeng4 zha14 zhai6 zhan17 zhang15 zhao10 zhe10 zhen16 zheng15 zhi43 zhong11 zhou14 zhu26 zhua2 zhuai1 zhuan6 zhuang7 zhui6 zhun2 zhuo11 zi15 zong7 zou4 zu8 zuan2 zui4 zun2 zuo8';
+  const PY_CHARS = '啊阿埃挨哎唉哀皑癌蔼矮艾碍爱隘鞍氨安俺按暗岸胺案肮昂盎凹敖熬翱袄傲奥懊澳芭捌扒叭吧笆八疤巴拔跋靶把耙坝霸罢爸白柏百摆佰败拜稗斑班搬扳般颁板版扮拌伴瓣半办绊邦帮梆榜膀绑棒磅蚌镑傍谤苞胞包褒剥薄雹保堡饱宝抱报暴豹鲍爆杯碑悲卑北辈背贝钡倍狈备惫焙被奔苯本笨崩绷甭泵蹦迸逼鼻比鄙笔彼碧蓖蔽毕毙毖币庇痹闭敝弊必辟壁臂避陛鞭边编贬扁便变卞辨辩辫遍标彪膘表鳖憋别瘪彬斌濒滨宾摈兵冰柄丙秉饼炳病并玻菠播拨钵波博勃搏铂箔伯帛舶脖膊渤泊驳捕卜哺补埠不布步簿部怖擦猜裁材才财睬踩采彩菜蔡餐参蚕残惭惨灿苍舱仓沧藏操糙槽曹草厕策侧册测层蹭插叉茬茶查碴搽察岔差诧拆柴豺搀掺蝉馋谗缠铲产阐颤昌猖场尝常长偿肠厂敞畅唱倡超抄钞朝嘲潮巢吵炒车扯撤掣彻澈郴臣辰尘晨忱沉陈趁衬撑称城橙成呈乘程惩澄诚承逞骋秤吃痴持匙池迟弛驰耻齿侈尺赤翅斥炽充冲虫崇宠抽酬畴踌稠愁筹仇绸瞅丑臭初出橱厨躇锄雏滁除楚础储矗搐触处揣川穿椽传船喘串疮窗幢床闯创吹炊捶锤垂春椿醇唇淳纯蠢戳绰疵茨磁雌辞慈瓷词此刺赐次聪葱囱匆从丛凑粗醋簇促蹿篡窜摧崔催脆瘁粹淬翠村存寸磋撮搓措挫错搭达答瘩打大呆歹傣戴带殆代贷袋待逮怠耽担丹单郸掸胆旦氮但惮淡诞弹蛋当挡党荡档刀捣蹈倒岛祷导到稻悼道盗德得的蹬灯登等瞪凳邓堤低滴迪敌笛狄涤翟嫡抵底地蒂第帝弟递缔颠掂滇碘点典靛垫电佃甸店惦奠淀殿碉叼雕凋刁掉吊钓调跌爹碟蝶迭谍叠丁盯叮钉顶鼎锭定订丢东冬董懂动栋侗恫冻洞兜抖斗陡豆逗痘都督毒犊独读堵睹赌杜镀肚度渡妒端短锻段断缎堆兑队对墩吨蹲敦顿囤钝盾遁掇哆多夺垛躲朵跺舵剁惰堕蛾峨鹅俄额讹娥恶厄扼遏鄂饿恩而儿耳尔饵洱二贰发罚筏伐乏阀法珐藩帆番翻樊矾钒繁凡烦反返范贩犯饭泛坊芳方肪房防妨仿访纺放菲非啡飞肥匪诽吠肺废沸费芬酚吩氛分纷坟焚汾粉奋份忿愤粪丰封枫蜂峰锋风疯烽逢冯缝讽奉凤佛否夫敷肤孵扶拂辐幅氟符伏俘服浮涪福袱弗甫抚辅俯釜斧脯腑府腐赴副覆赋复傅付阜父腹负富讣附妇缚咐噶嘎该改概钙盖溉干甘杆柑竿肝赶感秆敢赣冈刚钢缸肛纲岗港杠篙皋高膏羔糕搞镐稿告哥歌搁戈鸽胳疙割革葛格蛤阁隔铬个各给根跟耕更庚羹埂耿梗工攻功恭龚供躬公宫弓巩汞拱贡共钩勾沟苟狗垢构购够辜菇咕箍估沽孤姑鼓古蛊骨谷股故顾固雇刮瓜剐寡挂褂乖拐怪棺关官冠观管馆罐惯灌贯光广逛瑰规圭硅归龟闺轨鬼诡癸桂柜跪贵刽辊滚棍锅郭国果裹过哈骸孩海氦亥害骇酣憨邯韩含涵寒函喊罕翰撼捍旱憾悍焊汗汉夯杭航壕嚎豪毫郝好耗号浩呵喝荷菏核禾和何合盒貉阂河涸赫褐鹤贺嘿黑痕很狠恨哼亨横衡恒轰哄烘虹鸿洪宏弘红喉侯猴吼厚候后呼乎忽瑚壶葫胡蝴狐糊湖弧虎唬护互沪户花哗华猾滑画划化话槐徊怀淮坏欢环桓还缓换患唤痪豢焕涣宦幻荒慌黄磺蝗簧皇凰惶煌晃幌恍谎灰挥辉徽恢蛔回毁悔慧卉惠晦贿秽会烩汇讳诲绘荤昏婚魂浑混豁活伙火获或惑霍货祸击圾基机畸稽积箕肌饥迹激讥鸡姬绩缉吉极棘辑籍集及急疾汲即嫉级挤几脊己蓟技冀季伎祭剂悸济寄寂计记既忌际妓继纪嘉枷夹佳家加荚颊贾甲钾假稼价架驾嫁歼监坚尖笺间煎兼肩艰奸缄茧检柬碱硷拣捡简俭剪减荐槛鉴践贱见键箭件健舰剑饯渐溅涧建僵姜将浆江疆蒋桨奖讲匠酱降蕉椒礁焦胶交郊浇骄娇嚼搅铰矫侥脚狡角饺缴绞剿教酵轿较叫窖揭接皆秸街阶截劫节桔杰捷睫竭洁结解姐戒藉芥界借介疥诫届巾筋斤金今津襟紧锦仅谨进靳晋禁近烬浸尽劲荆兢茎睛晶鲸京惊精粳经井警景颈静境敬镜径痉靖竟竞净炯窘揪究纠玖韭久灸九酒厩救旧臼舅咎就疚鞠拘狙疽居驹菊局咀矩举沮聚拒据巨具距踞锯俱句惧炬剧捐鹃娟倦眷卷绢撅攫抉掘倔爵觉决诀绝均菌钧军君峻俊竣浚郡骏喀咖卡咯开揩楷凯慨刊堪勘坎砍看康慷糠扛抗亢炕考拷烤靠坷苛柯棵磕颗科壳咳可渴克刻客课肯啃垦恳坑吭空恐孔控抠口扣寇枯哭窟苦酷库裤夸垮挎跨胯块筷侩快宽款匡筐狂框矿眶旷况亏盔岿窥葵奎魁傀馈愧溃坤昆捆困括扩廓阔垃拉喇蜡腊辣啦莱来赖蓝婪栏拦篮阑兰澜谰揽览懒缆烂滥琅榔狼廊郎朗浪捞劳牢老佬姥酪烙涝勒乐雷镭蕾磊累儡垒擂肋类泪棱楞冷厘梨犁黎篱狸离漓理李里鲤礼莉荔吏栗丽厉励砾历利傈例俐痢立粒沥隶力璃哩俩联莲连镰廉怜涟帘敛脸链恋炼练粮凉梁粱良两辆量晾亮谅撩聊僚疗燎寥辽潦了撂镣廖料列裂烈劣猎琳林磷霖临邻鳞淋凛赁吝拎玲菱零龄铃伶羚凌灵陵岭领另令溜琉榴硫馏留刘瘤流柳六龙聋咙笼窿隆垄拢陇楼娄搂篓漏陋芦卢颅庐炉掳卤虏鲁麓碌露路赂鹿潞禄录陆戮驴吕铝侣旅履屡缕虑氯律率滤绿峦挛孪滦卵乱掠略抡轮伦仑沦纶论萝螺罗逻锣箩骡裸落洛骆络妈麻玛码蚂马骂嘛吗埋买麦卖迈脉瞒馒蛮满蔓曼慢漫谩芒茫盲氓忙莽猫茅锚毛矛铆卯茂冒帽貌贸么玫枚梅酶霉煤没眉媒镁每美昧寐妹媚门闷们萌蒙檬盟锰猛梦孟眯醚靡糜迷谜弥米秘觅泌蜜密幂棉眠绵冕免勉娩缅面苗描瞄藐秒渺庙妙蔑灭民抿皿敏悯闽明螟鸣铭名命谬摸摹蘑模膜磨摩魔抹末莫墨默沫漠寞陌谋牟某拇牡亩姆母墓暮幕募慕木目睦牧穆拿哪呐钠那娜纳氖乃奶耐奈南男难囊挠脑恼闹淖呢馁内嫩能妮霓倪泥尼拟你匿腻逆溺蔫拈年碾撵捻念娘酿鸟尿捏聂孽啮镊镍涅您柠狞凝宁拧泞牛扭钮纽脓浓农弄奴努怒女暖虐疟挪懦糯诺哦欧鸥殴藕呕偶沤啪趴爬帕怕琶拍排牌徘湃派攀潘盘磐盼畔判叛乓庞旁耪胖抛咆刨炮袍跑泡呸胚培裴赔陪配佩沛喷盆砰抨烹澎彭蓬棚硼篷膨朋鹏捧碰坯砒霹批披劈琵毗啤脾疲皮匹痞僻屁譬篇偏片骗飘漂瓢票撇瞥拼频贫品聘乒坪苹萍平凭瓶评屏坡泼颇婆破魄迫粕剖扑铺仆莆葡菩蒲埔朴圃普浦谱曝瀑期欺栖戚妻七凄漆柒沏其棋奇歧畦崎脐齐旗祈祁骑起岂乞企启契砌器气迄弃汽泣讫掐恰洽牵扦钎铅千迁签仟谦乾黔钱钳前潜遣浅谴堑嵌欠歉枪呛腔羌墙蔷强抢橇锹敲悄桥瞧乔侨巧鞘撬翘峭俏窍切茄且怯窃钦侵亲秦琴勤芹擒禽寝沁青轻氢倾卿清擎晴氰情顷请庆琼穷秋丘邱球求囚酋泅趋区蛆曲躯屈驱渠取娶龋趣去圈颧权醛泉全痊拳犬券劝缺炔瘸却鹊榷确雀裙群然燃冉染瓤壤攘嚷让饶扰绕惹热壬仁人忍韧任认刃妊纫扔仍日戎茸蓉荣融熔溶容绒冗揉柔肉茹蠕儒孺如辱乳汝入褥软阮蕊瑞锐闰润若弱撒洒萨腮鳃塞赛三叁伞散桑嗓丧搔骚扫嫂瑟色涩森僧莎砂杀刹沙纱傻啥煞筛晒珊苫杉山删煽衫闪陕擅赡膳善汕扇缮墒伤商赏晌上尚裳梢捎稍烧芍勺韶少哨邵绍奢赊蛇舌舍赦摄射慑涉社设砷申呻伸身深娠绅神沈审婶甚肾慎渗声生甥牲升绳省盛剩胜圣师失狮施湿诗尸虱十石拾时什食蚀实识史矢使屎驶始式示士世柿事拭誓逝势是嗜噬适仕侍释饰氏市恃室视试收手首守寿授售受瘦兽蔬枢梳殊抒输叔舒淑疏书赎孰熟薯暑曙署蜀黍鼠属术述树束戍竖墅庶数漱恕刷耍摔衰甩帅栓拴霜双爽谁水睡税吮瞬顺舜说硕朔烁斯撕嘶思私司丝死肆寺嗣四伺似饲巳松耸怂颂送宋讼诵搜艘擞嗽苏酥俗素速粟僳塑溯宿诉肃酸蒜算虽隋随绥髓碎岁穗遂隧祟孙损笋蓑梭唆缩琐索锁所塌他它她塔獭挞蹋踏胎苔抬台泰酞太态汰坍摊贪瘫滩坛檀痰潭谭谈坦毯袒碳探叹炭汤塘搪堂棠膛唐糖倘躺淌趟烫掏涛滔绦萄桃逃淘陶讨套特藤腾疼誊梯剔踢锑提题蹄啼体替嚏惕涕剃屉天添填田甜恬舔腆挑条迢眺跳贴铁帖厅听烃汀廷停亭庭挺艇通桐酮瞳同铜彤童桶捅筒统痛偷投头透凸秃突图徒途涂屠土吐兔湍团推颓腿蜕褪退吞屯臀拖托脱鸵陀驮驼椭妥拓唾挖哇蛙洼娃瓦袜歪外豌弯湾玩顽丸烷完碗挽晚皖惋宛婉万腕汪王亡枉网往旺望忘妄威巍微危韦违桅围唯惟为潍维苇萎委伟伪尾纬未蔚味畏胃喂魏位渭谓尉慰卫瘟温蚊文闻纹吻稳紊问嗡翁瓮挝蜗涡窝我斡卧握沃巫呜钨乌污诬屋无芜梧吾吴毋武五捂午舞伍侮坞戊雾晤物勿务悟误昔熙析西硒矽晰嘻吸锡牺稀息希悉膝夕惜熄烯溪汐犀檄袭席习媳喜铣洗系隙戏细瞎虾匣霞辖暇峡侠狭下厦夏吓掀锨先仙鲜纤咸贤衔舷闲涎弦嫌显险现献县腺馅羡宪陷限线相厢镶香箱襄湘乡翔祥详想响享项巷橡像向象萧硝霄削哮嚣销消宵淆晓小孝校肖啸笑效楔些歇蝎鞋协挟携邪斜胁谐写械卸蟹懈泄泻谢屑薪芯锌欣辛新忻心信衅星腥猩惺兴刑型形邢行醒幸杏性姓兄凶胸匈汹雄熊休修羞朽嗅锈秀袖绣墟戌需虚嘘须徐许蓄酗叙旭序畜恤絮婿绪续轩喧宣悬旋玄选癣眩绚靴薛学穴雪血勋熏循旬询寻驯巡殉汛训讯逊迅压押鸦鸭呀丫芽牙蚜崖衙涯雅哑亚讶焉咽阉烟淹盐严研蜒岩延言颜阎炎沿奄掩眼衍演艳堰燕厌砚雁唁彦焰宴谚验殃央鸯秧杨扬佯疡羊洋阳氧仰痒养样漾邀腰妖瑶摇尧遥窑谣姚咬舀药要耀椰噎耶爷野冶也页掖业叶曳腋夜液一壹医揖铱依伊衣颐夷遗移仪胰疑沂宜姨彝椅蚁倚已乙矣以艺抑易邑屹亿役臆逸肄疫亦裔意毅忆义益溢诣议谊译异翼翌绎茵荫因殷音阴姻吟银淫寅饮尹引隐印英樱婴鹰应缨莹萤营荧蝇迎赢盈影颖硬映哟拥佣臃痈庸雍踊蛹咏泳涌永恿勇用幽优悠忧尤由邮铀犹油游酉有友右佑釉诱又幼迂淤于盂榆虞愚舆余俞逾鱼愉渝渔隅予娱雨与屿禹宇语羽玉域芋郁吁遇喻峪御愈欲狱育誉浴寓裕预豫驭鸳渊冤元垣袁原援辕园员圆猿源缘远苑愿怨院曰约越跃钥岳粤月悦阅耘云郧匀陨允运蕴酝晕韵孕匝砸杂栽哉灾宰载再在咱攒暂赞赃脏葬遭糟凿藻枣早澡蚤躁噪造皂灶燥责择则泽贼怎增憎曾赠扎喳渣札轧铡闸眨栅榨咋乍炸诈摘斋宅窄债寨瞻毡詹粘沾盏斩辗崭展蘸栈占战站湛绽樟章彰漳张掌涨杖丈帐账仗胀瘴障招昭找沼赵照罩兆肇召遮折哲蛰辙者锗蔗这浙珍斟真甄砧臻贞针侦枕疹诊震振镇阵蒸挣睁征狰争怔整拯正政帧症郑证芝枝支吱蜘知肢脂汁之织职直植殖执值侄址指止趾只旨纸志挚掷至致置帜峙制智秩稚质炙痔滞治窒中盅忠钟衷终种肿重仲众舟周州洲诌粥轴肘帚咒皱宙昼骤珠株蛛朱猪诸诛逐竹烛煮拄瞩嘱主著柱助蛀贮铸筑住注祝驻抓爪拽专砖转撰赚篆桩庄装妆撞壮状椎锥追赘坠缀谆准捉拙卓桌琢茁酌啄着灼浊兹咨资姿滋淄孜紫仔籽滓子自渍字鬃棕踪宗综总纵邹走奏揍租足卒族祖诅阻组钻纂嘴醉最罪尊遵昨左佐柞做作坐座';
+  const PY_ALT = '啊e 阿e 埃zhi 癌yan 艾yi 隘e 俺yan 胺e 肮hang,gang 昂yang 凹wa 奥yu,you 懊yu 澳yu 芭pa 捌bie 扒pa,bai 叭pa 吧pa 拔bo,bie 跋bei 把pa 耙pa 霸po 白bo 柏bo 百bo,mo 佰mo 搬su 扳pan 般pan,bo 扮fen,huo 拌pan 伴pan 半pan 榜beng,pang 膀pang 磅pang 蚌beng,pi 傍pang,beng 苞pao,biao 胞pao 包pao,fu 剥bo,pu 薄bo,bu 堡bu,pu 抱pao,pou 暴pu,bo 爆bo 卑bi,pi 倍pei 被bi,pi 奔fen 甭qi 泵pin,liu 比pi 蔽bie,pie 币yin 庇pi 辟pi,mi 臂bei 扁pian 便pian 卞pan 辨ban,pian 膘piao 彬ban 冰ning 波bei,bi 伯bai,mo 膊po,lie 泊po 卜bo,pu 哺fu 不fou,fu 簿bo 部pou 才zai 踩kui 蔡sa,ca 餐sun 参cen,shen 蚕tian 藏zang 槽zao 草zao 厕si 侧ze,zhai 册zha 插zha 茬chi 查zha,chai 察cui 差chai,ci 拆che,chi 柴ci,zhai 掺can,shan 颤zhan 长zhang 厂han,yan 敞cheng,zheng 超tiao 抄suo 朝zhao,zhu 嘲zhao 吵miao 车ju 郴lan 忱dan 趁zhen,nian 称chen 橙deng,chen 呈kuang 乘sheng 澄deng 承zheng 逞ying 秤ping 吃qi 匙shi 池tuo,che 尺che 斥che,zhe 虫hui 稠tiao,diao 愁qiao,jiu 仇qiu,ju 臭xiu 躇chuo 除zhu,shu 揣duo,zhui 穿yuan 传zhuan 串guan,quan 窗cong 幢zhuang 捶duo 垂zhui 唇zhen 淳zhun 绰chao 疵zi,zhai 刺qi 次zi 葱chuang 囱chuang 从zong 醋zuo 簇chuo,cou 促chuo 摧zui,cuo 粹sui 淬zu 撮zuo,zui 搓chai 措ze,ci 挫zuo 搭ta 达ti,ta 大dai,tai 呆bao,ai 歹e 逮di 怠yi 担jie 单chan,shan 掸shan 胆tan,da 但tan,yan 淡yan,tan 弹tan 刀diao 得dei 的di 灯ding 登de 邓shan 堤ti,shi 敌hua 狄ti 翟zhai 抵zhi,qi 底de 地de 弟ti,tui 滇tian,zhen 典tian 佃tian 甸tian,sheng 奠ting,ding 掉nuo 调tiao 跌tu 碟she 蝶tie 迭yi,da 丁zheng 盯cheng 鼎zhen 董zhong 侗tong 恫tong 洞tong 斗zhu 逗zhu,tou 都du 毒dai 读dou 堵zhe 杜tu 度duo,zhai 堆zui 兑rui,duo 吨tun 蹲zun,cun 敦dui,tuan 顿du 囤tun 盾shun,yun 遁qun,xun 掇zhuo 哆chi,zha 惰tuo 堕hui 蛾yi 恶wu 而neng 儿ren 耳reng 番pan,bo 繁po,pan 泛feng,fa 方pang,wang 房pang 仿pang 啡pei,pai 肥bi 匪fen 肺pei 沸fu 吩pen 汾pen 奋kang 份bin 封bian 逢peng,pang 冯ping 佛fo,bo 否pi 扶pu 拂bi,pi 幅bi 服bi,bo 涪pou 甫pu 脯pu 副pi 附bu 噶ge 概gui,jie 盖ge 溉xie 干an 甘han 柑qian 赶qian 感han 港hong 杠gong 皋hao,gu 搞qiao,kao 镐hao 告ju,gu 胳ga 疙yi 革ji 格luo,he 蛤ha,e 隔rong,ji 个gan 给ji 羹lang 拱ju 共hong 古ku 谷lu,yu 雇hu 灌huan 广yan,an 逛kuang 硅he 龟jun,qiu 柜ju 棍hun,ao 果luo,guan 哈he,ta 骸gai 亥jie 害he 喊kan,jian 捍xian,gan 憾dan 汗gan 夯ben 杭kang 郝shi 耗mao 号xiao 浩gao,ge 呵ha,a 喝ye,kai 菏ge 核hu,gai 和hu,huo 合ge 盒an 貉hao,mo 赫shi 嘿mo,mu 痕gen 狠yan,ken 哼hng 亨xiang,peng 横guang,huang 虹jiang,gong 红gong 呼xiao,xu 唬xiao,guo 滑gu 划guo,huai 化huo 徊hui 怀fu 坏pi,pei 还hai,fu 痪tuan 涣hui 荒kang 磺kuang,gong 皇wang 恍guang 会kuai 荤xun 混gun,kun 豁hua 活guo 或yu 霍he,suo 圾jie 机wei 畸qi 稽qi 积zhi 激jiao 姬yi 缉qi 籍jie 己qi 技qi 伎zhi,qi 祭zhai 既xi 夹ga 家jie,gu 贾gu 假jie,xia 价jie 肩xian 奸gan 茧chong 碱xian 槛kan 见xian 件mou 将qiang 降xiang 蕉qiao 焦qiao 胶xiao 嚼jue 侥yao 脚jue 狡xiao 角jue,lu 缴zhuo 剿chao 窖zao 揭qi,he 接xie,sha 秸ji 桔ju,xie 捷qie,cha 睫she 洁ji 解xie 姐ju,xu 藉ji 芥gai 介ge 筋qian 仅fu,nu 浸qin 劲jing 惊liang 精qing 景ying 颈geng 净cheng 咎gao 鞠qu,qiong 拘gou 居ji 咀zui 沮jian,zu 巨qu 句gou,qu 捐yuan 卷quan,gun 撅gui 掘ku 觉jiao 均yun 俊shun,dun 浚xun,cun 喀ke 咖ga,jia 卡qia 咯ge,lo 揩jia 楷jie 堪chen 扛gang 抗gang 亢gang,geng 炕hang 坷jiong 苛he 棵kuan 壳qiao 咳hai,gai 可ge 渴jie,kai 刻kei 客qia 垦yin 坑kang 吭hang 控qiang 枯gu 苦gu,hu 挎ku,kou 跨ku 块yue 款xin 匡wang 狂jue 亏yu 魁kuai 傀gui,kuai 溃hui 昆hun 捆hun 括gua 蜡qu,zha 腊xi 蓝la 狼hang 牢lou 佬liao 姥mu 酪luo,lu 烙luo 勒lei 乐yue 累lu,lie 肋le,jin 棱ling,cheng 冷ling 厘chan 离chi 莉chi 栗lie 例lie 立wei 隶dai,yi 哩mai,ying 俩liang 怜ling 帘chen 撩lao 聊liu 僚lao 潦lao 了le 列li 猎xi,que 磷ling 拎ling 零lian 令lian 硫chu 六lu 芦hu 卤xi 碌liu,luo 露lou 路luo 陆liu 虑bi 率shuai,lve 卵kun 纶guan 落la,lao 络lao 埋man 脉mo 蔓wan 芒huang,wang 茫huang 氓meng 猫miao 冒mo 貌mo 么yao,mo 没mo,me 昧wen,mo 萌ming 盟ming 靡ma 糜mei 谜mei 秘bi,bie 泌bi 眠min 免wen,wan 娩wan,wen 描mao 藐mo 皿ming 明meng 模mu 摩ma,mi 抹ma 末me 莫mu 墨mei 牟mu,mao 某mei 母wu 幕man 募bo 哪ne,nuo 呐ne,nuo 那nuo,nei 娜nuo 乃ai 耐neng 南na 淖zhao,zhuo 呢ni 内na,rui 能tai,nai 倪nie 泥nie,ning 匿te 溺ruo,niao 蔫yan 拈dian 年ning 捻nie 鸟diao 尿sui 柠chu,zhu 宁zhu 泞zhu 扭chou,zhou 弄long 女ru 暖xuan 疟yao 哦e 帕mo 怕bo 拍bo 排bai 湃ba 派mai,bai 潘bo,fan 盼fen 旁peng,beng 胖pan 刨bao 炮bao 袍bao 跑bo 培pou,pi 裴fei 砰ping 抨beng 彭pang,bang 捧feng 坯huai 脾pai,bi 片pan 漂biao 撇bie 瞥bi 拼bing 聘ping 苹peng 平pian,bing 屏bing 魄bo,tuo 迫pai 剖pou 扑pi 莆fu 葡bei 菩bei,bo 蒲bo 埔bu 朴piao,po 曝bao 瀑bao,bo 期ji 栖xi 戚cu 漆qie 沏qie 其ji 棋ji 奇ji,ai 崎yi 齐ji 祈gui 祁zhi 岂kai 契xie,qie 砌qie 汽gai,yi 泣li,se 洽he 铅yan 乾gan 前jian 浅jian 嵌han,kan 腔kong 强jiang 鞘shao 俏xiao 切qi 茄jia 且ju,cu 亲qing 勤qi 青jing 泅you 区ou 蛆ju 屈jue,que 渠ju 娶ju,shu 趣cu,cou 圈juan 醛chuo 券xuan 缺kui 炔gui,xue 雀qiao 冉nan,dan 攘ning,xiang 扰you 惹ruo 任lin 戎reng 容yong 肉ru 褥nu 阮yuan 蕊juan 若re 洒xi,xian 塞se 色shai 僧ceng 莎suo,sui 刹cha 沙suo 苫tian,chan 杉sha 汕shuan 尚chang 裳chang 梢xiao,sao 捎xiao,qiao 芍xiao,que 勺shuo,zhuo 哨sao,xiao 蛇yi,tuo 舌gua 舍shi 赦ce 射ye,yi 涉die 身juan 沈chen,tan 慎zhen 声qing 省xing,xian 盛cheng 胜xing,qing 圣ku 失yi 施yi 石dan 拾she,jie 什shen 食si,yi 识zhi 屎xi 式te 示qi,zhi 事zi 是ti 适kuo 氏zhi,jing 市fu 恃zhi 售shu 受dao 舒yu 淑chu 熟shou 属zhu 术zhu 墅ye 庶zhu,zhe 数shuo 衰suo,cui 栓quan 拴quan 谁shei 税tuo,tui 说shui,yue 斯shi 撕xi 思sai 司ci 肆ti 寺shi 伺ci 似shi 巳yi 搜xiao,shao 嗽shuo,shu 溯shuo 宿xiu,qi 隋duo,tuo 隧zhui 蓑sui 梭xun 唆shua 缩su 塌da 他tuo 它tuo,yi 她jie,chi 塔da 抬chi 台yi,si 太ta 檀shan 潭xun,yin 袒zhan 探xian 叹yi,you 汤shang 倘chang 淌chang 趟zheng,cheng 桃tiao,zhao 陶yao,dao 踢die 提di,chi 蹄di 体ben,cui 填chen,zhen 舔tan 挑tao,diao 跳diao,tao 听yin,yi 汀ding 桐dong 酮dong,chong 童zhong 筒dong 投dou 透shu 涂chu,ye 土du,cha 兔chan 湍zhuan 团qiu 蜕yue 褪tun 吞tian 屯zhun 拖chi 脱tui 陀duo 驮duo 拓ta,zhi 哇gui,hua 蛙jue 洼gui 娃gui 袜mo 完kuan 皖huan 宛yuan,yun 万mo 汪hong 王yu 亡wu 枉kuang 桅gui 尾yi 蔚yu 味mei 位li 尉yu,yun 瘟wo,yun 温yun 挝zhua 涡guo 斡guan 握ou 无mo 梧yu 吾yu,ya 吴tun 毋mou 勿mo 昔cuo 熙yi 析si 夕yi 溪qi 喜chi 铣xian 洗xian 系ji 戏hu 虾ha 暇jia 厦sha 夏jia 吓he,ha 掀hen 纤qian 咸jian 涎yan,dian 羡yan,yi 宪xiong 限wen 巷hang 硝qiao 削xue,qiao 哮xue 嚣ao 校jiao,qiao 些suo 歇ya 蝎he 鞋wa 挟jia 邪ya,ye 斜xia,cha 泄yi 信shen 邢geng 行hang,heng 醒cheng,jing 幸nie 姓sheng 兄kuang 休xu 戌qu 需nuo,ru 嘘shi 许hu 畜chu 絮chu,nu 眩huan,juan 穴jue 血xie 旬jun 寻xin 巡yan,shun 押xia,jia 呀xia 衙yu 焉yi 咽ye,yuan 烟yin 研xing 蜒dan 言yin 炎tan 眼wen 彦pan 央ying 洋xiang 仰ang 妖jiao 姚tiao,tao 咬jiao 噎yi,sha 耶xie 野shu 也yi 叶xie 液shi 壹yin 揖ji 遗wei 移chi 疑ning 沂yin 倚ji 已si 乙jue 矣xian 以si 邑e 屹ge 肄si 殷yan 吟jin 淫yan,yao 尹yun 印yi 英yang 硬geng 映yang 涌chong 恿tong 由yao 游liu 有wei 幼yao 于wei,xu 余tu,xu 俞shu 逾dou 愉tou 予zhu 羽hu 芋xu 吁xu 遇yong,ou 御ya 育zhou,yo 豫xie,shu 援huan 园wan 员yun 苑yu,yun 怨yun 约yao 越huo 钥yao 月ru 匀jun 允yuan 杂duo 咱za 攒cuan 凿zuo 澡cao 蚤zhao 造cao 燥sao 择zhai 增ceng 曾ceng 扎za 喳cha 札ya 轧ya,ga 栅shan,ce 咋za,ze 乍zuo 宅che,du 寨se,qian 詹dan 粘nian 沾tian,dian 辗nian 占tie 湛chen,dan 招qiao,shao 找hua 召shao 折she,ti 这zhei 甄juan 枕chen 疹chen 震shen 帧zhen 枝qi 支qi 吱zi,qi 肢shi 汁xie,shi 之zhu 殖shi 至die 致zhui 峙shi 治chi 窒die 盅chong 种chong 重chong,tong 众yin 粥yu 朱shu 逐di,zhou 烛chong 著zhe,zhuo 助chu 注zhou 祝zhou,chu 爪zhao 拽ye 转zhuai 撰xuan,suan 赚zuan 庄peng 椎chui 追dui,tui 琢zuo 茁zhu 啄zhou 着zhe,zhao 兹ci 滋ci,xuan 仔zai 综zeng 奏cou 揍cou 租ju 足ju 卒cu,cui 族sou,cou 祖jie 阻zhu 最cuo 柞zha,ze';
+  // 汉字 → 拼音的查找表：第一次搜的时候从上面三张表建起来
+  let pyMap = null;
+  function pinyinMap() {
+    if (pyMap) return pyMap;
+    pyMap = new Map();
+    let at = 0;
+    for (const row of PY_ROWS.split(' ')) {
+      const m = /^([a-z]+)(\d+)$/.exec(row);
+      if (!m) continue;
+      const count = Number(m[2]);
+      for (let i = 0; i < count; i++) pyMap.set(PY_CHARS[at + i], [m[1]]);
+      at += count;
+    }
+    for (const item of PY_ALT.split(' ')) {
+      if (item.length < 2) continue;
+      const rs = pyMap.get(item[0]);                                     // 格式是"字"后面直接跟着其余读音，用逗号隔开：行hang,heng
+      if (rs) rs.push(...item.slice(1).split(','));
+    }
+    return pyMap;
+  }
+  // 关键字是不是这段文字的拼音：关键字拆成一个个读音（全拼 canyin、声母 cy、或者混着 cyin），顺着文字里的汉字一个个对过去，
+  // 多音字哪种读法能对上就算；文字里的空格、标点直接跳过；不是汉字的字符原样比
+  function pinyinHit(text, q) {
+    const map = pinyinMap(), n = q.length, m = text.length;
+    const stack = [[0, 0]], seen = new Set();
+    while (stack.length) {
+      const [i, j] = stack.pop();
+      if (i === n) return true;
+      if (j >= m) continue;
+      if (i === 0 && j + 1 < m) stack.push([0, j + 1]);              // 关键字可以从文字中间任何一个字开始对（和原来的"包含"一样）
+      const key = i * (m + 1) + j;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      const ch = text[j], rs = map.get(ch);
+      if (!rs) {
+        if (q[i] === ch.toLowerCase()) stack.push([i + 1, j + 1]);
+        else if (/[^\p{L}\p{N}]/u.test(ch)) stack.push([i, j + 1]);
+        continue;
+      }
+      for (const r of rs) {
+        if (q.startsWith(r, i)) stack.push([i + r.length, j + 1]);
+        if (r[0] === q[i]) stack.push([i + 1, j + 1]);
+      }
+    }
+    return false;
+  }
+  // 只刷新流水列表：搜索、筛选、翻页不必重算汇总和图表。
+  // filters=false 不重建筛选下拉（只是关键字变了的时候）；anim=false 不播行滑入（打字时一拍一个动画太乱）
+  function renderRecords(opts) {
+    const { filters = true, anim = true } = opts || {};
     markStale(pageOf('records'));                                  // 手机上三页叠放：流水页不在前台时先不重排
-    populateFilters();
+    if (filters) populateFilters();
 
     const yearFilter = document.getElementById('yearFilter').value;
     const monthFilter = document.getElementById('monthFilter').value;
@@ -4661,14 +4804,17 @@
       else combined = combined.filter(r => r.type === 'expense' && r.category === categoryFilter);
     }
 
-    // 关键字搜索：匹配收入名称 / 支出备注 / 分类 / 转账备注
+    // 关键字搜索：匹配收入名称 / 支出备注 / 分类 / 转账备注。汉字本身包含关键字就算；关键字是拉丁字母时再按拼音对一遍
+    // （"cy"、"canyin" 都能搜到"餐饮"，见 pinyinHit）
     if (keyword) {
+      const byPinyin = /[a-z]/.test(keyword);
       combined = combined.filter(r => {
-        const haystack = [
+        const fields = [
           r.incomeName, r.note, r.category,
           r.type === 'transfer' ? `${accountNames[r.from] || ''}→${accountNames[r.to] || ''}` : ''
-        ].filter(Boolean).join(' ').toLowerCase();
-        return haystack.includes(keyword);
+        ].filter(Boolean);
+        if (fields.some(f => f.toLowerCase().includes(keyword))) return true;
+        return byPinyin && fields.some(f => pinyinHit(f.toLowerCase(), keyword));
       });
     }
 
@@ -4715,7 +4861,7 @@
     if (nextBtn) nextBtn.disabled = currentRecordPage >= totalRecordPages;
 
     // 按天分组：每天一张卡片，标题右侧是这一天的收 / 支合计
-    paintList(listEl, recordGroupsHTML(pageRecords, { totals: true }));
+    paintList(listEl, recordGroupsHTML(pageRecords, { totals: true }), anim);
   }
 
   /* ======================================================================
@@ -4856,7 +5002,7 @@
   /* ---------- 流水行：左滑露出编辑 / 删除 ----------
      行分两层：.rec__swipe 是跟着手指走的前景，.rec__acts 是垫在它下面的操作区。前景左移 --sx 像素，操作区跟着从右边露出来。
      松手时露出来超过一半、或者带着速度甩出去，就停在外面；否则弹回。同一时刻只开一行：在开着的行上再点一下、点别处，都关上。
-     行上只把竖向滚动交给浏览器（touch-action: pan-y），横向的移动归这里；从行上起手的滑动也不再当成翻页（SWIPE_IGNORE） */
+     行上只把竖向滚动交给浏览器（touch-action: pan-y），向左的横向移动归这里；关着的行上向右滑让给翻页（见 SWIPE_IGNORE） */
   let openRec = null, recDrag = null, recAnim = null;
   const recActs = row => row.querySelector('.rec__acts');
   const recActsWidth = row => { const a = recActs(row); if (!a) return 0; if (!a._w) a._w = a.offsetWidth; return a._w; };
@@ -4865,9 +5011,9 @@
   // 只停某一行自己的动画（不传 row 时全停）：滑开别的行时，上一行正在关上的动画不能被半路取消
   function stopRecAnim(row) { if (recAnim && (!row || recAnim.row === row)) { recAnim.anim.cancel(); recAnim = null; } }
   // 藏在右边的操作区：行关着时既不在 Tab 顺序里、读屏也读不到（宽屏上操作区是摊开的，见样式表里的 --rec-inline）
+  const recInline = () => { const first = $('.rec'); return !!first && getComputedStyle(first).getPropertyValue('--rec-inline').trim() === '1'; };   // 宽屏：操作区摊在行尾，不滑动
   function syncRecActsInert() {
-    const first = $('.rec');
-    const inline = !!first && getComputedStyle(first).getPropertyValue('--rec-inline').trim() === '1';
+    const inline = recInline();
     $$('.rec').forEach(row => {
       const acts = recActs(row); if (!acts) return;
       if (inline || row === openRec) acts.removeAttribute('inert'); else acts.setAttribute('inert', '');
@@ -4879,7 +5025,18 @@
     if (openRec && openRec !== row) settleRec(openRec, false);          // 同一时刻只开一行
     openRec = open ? row : (openRec === row ? null : openRec);
     if (instant || reducedMotion()) { paintRec(row, open ? -recActsWidth(row) : 0); syncRecActsInert(); return; }
-    const anim = spring(recX(row), v0, open ? -recActsWidth(row) : 0, x => paintRec(row, x), 520, 46, () => { if (recAnim && recAnim.anim === anim) recAnim = null; syncRecActsInert(); });
+    const to = open ? -recActsWidth(row) : 0, swipe = row.querySelector('.rec__swipe'), acts = recActs(row);
+    const anims = [];
+    const end = () => { if (recAnim && recAnim.anim === anim) recAnim = null; syncRecActsInert(); };
+    // 行的内容和垫在下面的操作区各有一条轨迹（同一条时间轴，一起停），交给合成器播；老浏览器和宽屏走逐帧版
+    if (swipe && swipe.animate && acts && !recInline()) {
+      const track = springTrack(recX(row), v0, to, 520, 46);
+      anims.push(playTrack(swipe, track, x => `translateX(${x.toFixed(2)}px)`));
+      anims.push(playTrack(acts, track, x => `translateX(calc(${x.toFixed(2)}px + 100%))`, x => paintRec(row, x), end));
+    } else {
+      anims.push(spring(recX(row), v0, to, x => paintRec(row, x), 520, 46, end));
+    }
+    const anim = { cancel() { anims.forEach(a => a.cancel()); } };
     recAnim = { row, anim };
   }
   const closeRec = (instant = false) => { if (openRec) settleRec(openRec, false, 0, instant); };
@@ -4903,6 +5060,7 @@
     if (!d.active) {
       // 横向移动超过 8 像素、并且比竖向移动大，才算在滑这一行（竖向的交给浏览器滚动，它接手后会送来 pointercancel）
       if (Math.abs(dx) < 8 || Math.abs(dx) < Math.abs(dy)) return;
+      if (!d.wasOpen && dx > 0) { recDrag = null; return; }             // 关着的行上向右滑：让给翻页（回上一页）
       d.active = true;
       stopRecAnim(d.row);
       d.row.classList.add('is-swiping');
@@ -5024,7 +5182,8 @@
     });
   }
 
-  /* ---------- 弹簧：可被新目标打断，并保留当前速度（液态感的来源） ---------- */
+  /* ---------- 弹簧：可被新目标打断，并保留当前速度（液态感的来源） ----------
+     这个逐帧版只给"每一帧都得在脚本里算"的场合用（水珠跟着页面滑）；滑块、翻页、流水行的回弹走下面的 playTrack */
   function spring(from, velocity, target, onFrame, k = 230, c = 20, onDone) {
     let x = from, v = velocity, raf = 0, last = performance.now();
     const step = now => {
@@ -5043,15 +5202,72 @@
     };
   }
 
+  /* ---------- 弹簧的可合成版：整条轨迹一次算好，交给合成器按时间轴播放 ----------
+     逐帧版每一帧都要脚本写一次样式，浏览器就得跟着走一遍"重算样式 → 预处理 → 提交"（cpu×4 下每帧 3–4ms，
+     手机上十几毫秒），一次切换要连续几十帧，后面的动画和手势都被挤掉。轨迹和逐帧版是同一个方程，步长固定 1/240 秒；
+     打断时按已经播到的时间算出此刻的位置和速度，接着拖、换目标都不跳 */
+  function springTrack(from, velocity, target, k = 230, c = 20) {
+    const h = 1 / 240; let x = from, v = velocity; const pts = [[0, x, v]];
+    for (let i = 1; i < 240 * 4; i++) {                                    // 最长 4 秒
+      if (Math.abs(x - target) < 0.25 && Math.abs(v) < 6) break;
+      v += (-k * (x - target) - c * v) * h; x += v * h;
+      pts.push([i / 240, x, v]);
+    }
+    pts[pts.length - 1] = [pts[pts.length - 1][0], target, 0];
+    return pts;
+  }
+  // 在 el 上播放一条轨迹：value(x, v) 给出某一刻的 transform 写法。句柄和逐帧版一样（cancel / x / v）；
+  // onCancel：被打断或走完时交回此刻的位置和速度（接着拖、换目标时要有连续性）；onDone：自然走完才调
+  function playTrack(el, track, value, onCancel = null, onDone = null) {
+    const from = track[0][1], velocity = track[0][2], target = track[track.length - 1][1];
+    let anim = null, frames = null, total = 0;
+    if (el.animate) {
+      const last = track[track.length - 1]; total = Math.max(1, last[0] * 1000);
+      frames = track.map(([t, x, v]) => ({ offset: t * 1000 / total, transform: value(x, v) }));
+      try { anim = el.animate(frames, { duration: total, easing: 'linear', fill: 'forwards' }); } catch (err) { anim = null; }
+    }
+    if (!anim) {                                         // 不支持 Web Animations 的老浏览器（或 animate 抛错）：退回逐帧版
+      const h = spring(from, velocity, target, (x, v) => { el.style.transform = value(x, v); }, 230, 20,
+        () => { if (onCancel) onCancel(target, 0); if (onDone) onDone(); });
+      const raw = h.cancel;
+      h.cancel = () => { const x = h.x, v = h.v; raw(); el.style.transform = value(x, v); if (onCancel) onCancel(x, v); };
+      return h;
+    }
+    const last = track[track.length - 1];
+    const at = time => {                                 // 某一刻（毫秒）的位置和速度
+      const s = Math.min(last[0], Math.max(0, time) / 1000);
+      let i = 1; while (i < track.length - 1 && track[i][0] < s) i++;
+      const p = track[i - 1], q = track[i], f = q[0] > p[0] ? (s - p[0]) / (q[0] - p[0]) : 1;
+      return [p[1] + (q[1] - p[1]) * f, p[2] + (q[2] - p[2]) * f];
+    };
+    let finished = false;
+    anim.onfinish = () => { finished = true; anim.cancel(); el.style.transform = value(target, 0); if (onCancel) onCancel(target, 0); if (onDone) onDone(); };
+    return {
+      anim, track,
+      get x() { if (finished) return target; const t = anim.currentTime; return t == null ? from : at(t)[0]; },
+      get v() { if (finished) return 0; const t = anim.currentTime; return t == null ? velocity : at(t)[1]; },
+      cancel() { if (finished) return; const t = anim.currentTime, p = t == null ? [from, velocity] : at(t); finished = true; anim.cancel(); el.style.transform = value(p[0], p[1]); if (onCancel) onCancel(p[0], p[1]); },
+    };
+  }
+
   /* ---------- 滑动胶囊：分段控件、底部标签栏、侧栏共用 ---------- */
   const pillMotion = new WeakMap();
   let pillInstant = false;                  // 换主题的交叉淡入期间滑块不走弹簧，直接落位（见 setTheme）
-  const paintPill = (pill, x, v, vertical) => {
+  const pillTransform = (x, v, vertical) => {
     const stretch = Math.max(-0.22, Math.min(0.32, v / 2800));      // 速度越快，沿运动方向拉得越长
-    pill.style.transform = vertical
+    return vertical
       ? `translateY(${x}px) scale(${1 - stretch * 0.8}, ${1 + stretch})`
       : `translateX(${x}px) scale(${1 + stretch}, ${1 - stretch * 0.8})`;
   };
+  const paintPill = (pill, x, v, vertical) => { pill.style.transform = pillTransform(x, v, vertical); };
+  // 滑块的运动状态：x / v 始终是"此刻"的（动画在播时从动画上读），拖动和换目标都从这里接
+  const pillState = (x, v) => ({
+    _x: x, _v: v, anim: null,
+    get x() { return this.anim ? this.anim.x : this._x; },
+    get v() { return this.anim ? this.anim.v : this._v; },
+    set x(val) { this._x = val; },
+    set v(val) { this._v = val; },
+  });
   function movePill(host, index) {
     if (!host) return;
     const pill = host.querySelector('.js-pill'); if (!pill) return;
@@ -5068,10 +5284,10 @@
     pill.style.left = items[0].offsetLeft + 'px'; pill.style.top = items[0].offsetTop + 'px';
     const target = vertical ? on.offsetTop - items[0].offsetTop : on.offsetLeft - items[0].offsetLeft;
     let st = pillMotion.get(host);
-    if (!st) { st = { x: target, v: 0, anim: null }; pillMotion.set(host, st); }
+    if (!st || !('_x' in st)) { st = pillState(st ? st.x : target, st ? st.v : 0); pillMotion.set(host, st); }   // 旧写法的状态对象换成能跟着动画走的
     if (st.anim) { st.anim.cancel(); st.anim = null; }
     if (reducedMotion() || pillInstant || (st.x === target && !st.v)) { st.x = target; st.v = 0; paintPill(pill, target, 0, vertical); return; }
-    st.anim = spring(st.x, st.v, target, (x, v) => { st.x = x; st.v = v; paintPill(pill, x, v, vertical); });
+    st.anim = playTrack(pill, springTrack(st.x, st.v, target), (x, v) => pillTransform(x, v, vertical), (x, v) => { st._x = x; st._v = v; });
   }
   const syncPills = () => $$('.js-pill').forEach(p => movePill(p.parentElement));
   const resetPills = () => { $$('.js-pill').forEach(p => { pillMotion.delete(p.parentElement); movePill(p.parentElement); }); };
@@ -5081,13 +5297,16 @@
      页面收起再展开时里面的 CSS 动画会从头重播，所以这些都挂在"用完即摘"的类上，而不是常驻 */
   const finishEnter = page => [...page.children].forEach(el => el.getAnimations().forEach(a => a.finish()));
   // 列表换了内容：播一次行滑入，播完把类摘掉（之后切页回来不会重播）
-  function paintList(listEl, html) {
+  function paintList(listEl, html, anim = true) {
     listEl.innerHTML = html;
     resetRecSwipe(listEl);                                                // 重新渲染出来的行都从关着的状态开始（见"流水行：左滑"）
     syncRecActsInert();
-    listEl.classList.add('is-anim');
     clearTimeout(listEl._animTimer);
-    listEl._animTimer = setTimeout(() => listEl.classList.remove('is-anim'), 1100);
+    listEl.classList.remove('is-anim');
+    if (anim) {                                                          // 打字搜索这类一拍一下的刷新不播；要播的时候行是新画出来的，动画从头开始
+      listEl.classList.add('is-anim');
+      listEl._animTimer = setTimeout(() => listEl.classList.remove('is-anim'), 1100);
+    }
   }
 
   /* ---------- 水滴：按住拖动时，滑块变成一颗玻璃水珠 ----------
@@ -5184,7 +5403,7 @@
     const b = pillBox(pill), w = b.w, h = b.h;
     dropMotion.w = w; dropMotion.h = h;
     dropEl.style.width = w + 'px'; dropEl.style.height = h + 'px';
-    dropMotion.r = parseFloat(getComputedStyle(pill).borderTopLeftRadius) || 999;
+    if (dropMotion.rPill !== pill) { dropMotion.rPill = pill; dropMotion.r = parseFloat(getComputedStyle(pill).borderTopLeftRadius) || 999; }   // 圆角只在换了滑块时量一次
     dropEl.style.borderRadius = Math.min(dropMotion.r, h / 2) + 'px';
     // 水珠从自己的中心拉伸、膨起：位置按中心对齐到滑块中心
     dropEl.style.transformOrigin = '50% 50%';
@@ -5238,13 +5457,14 @@
     dropStopGlide();
     const start = performance.now(), life = 700, vertical = dropMotion.vertical;
     let still = 0, px = NaN, py = NaN, revealed = false;
+    // 终点 = 选中项的中心（松手后滑块自己弹过去）：松手时量一次，之后不再读布局
+    const act = host && [...host.children].find(el => el.tagName === 'BUTTON' && el.classList.contains('active'));
+    const ar = act && act.offsetWidth ? act.getBoundingClientRect() : null;
     const track = () => {
       // 比较两者的中心点：水珠从中心拉伸，用外框左上角比较会被形变量带偏
       const b = pillBox(pill);
       const tx = b.cx - b.w / 2, ty = b.cy - b.h / 2;
-      // 终点 = 选中项的中心（松手后滑块自己弹过去）。按住没拖动、或者拖回了原来那一项：终点就在脚下，直接缩回
-      const act = host && [...host.children].find(el => el.tagName === 'BUTTON' && el.classList.contains('active'));
-      const ar = act && act.offsetWidth ? act.getBoundingClientRect() : null;
+      // 按住没拖动、或者拖回了原来那一项：终点就在脚下，直接缩回
       const dc = ar ? (vertical ? ar.top + ar.height / 2 : ar.left + ar.width / 2) : (vertical ? b.cy : b.cx);
       const dcNow = vertical ? dropMotion.y + dropMotion.h / 2 : dropMotion.x + dropMotion.w / 2;
       const range = Math.max(20, 0.5 * (vertical ? b.h : b.w));
@@ -5286,10 +5506,12 @@
     const pick = (list, i) => { stopAnim(); if (list[i]) list[i].click(); };
     const stopAnim = () => { const st = pillMotion.get(host); if (st && st.anim) { st.anim.cancel(); st.anim = null; } };
     // 把胶囊画到"小数下标" f 处：两项之间按距离插值，两端给一点橡皮筋
-    const paintAt = (list, f, v) => {
-      const n = list.length, k = clamp(f, 0, n - 1), a = Math.min(n - 1, Math.floor(k)), b = Math.min(n - 1, a + 1), t = k - a;
-      if (!vertical) pill.style.width = (list[a].offsetWidth + (list[b].offsetWidth - list[a].offsetWidth) * t) + 'px';
-      const x = pos(list, a) + (pos(list, b) - pos(list, a)) * t + (f - k) * sizeOf(list[0]) * 0.35;
+    // 各项的位置和尺寸：按下时量一次（geometry），拖动的每一帧里不再读布局
+    const geometry = list => ({ list, step: stepOf(list), pos: list.map((b, i) => pos(list, i)), size: list.map(sizeOf) });
+    const paintAt = (g, f, v) => {
+      const list = g.list, n = list.length, k = clamp(f, 0, n - 1), a = Math.min(n - 1, Math.floor(k)), b = Math.min(n - 1, a + 1), t = k - a;
+      if (!vertical) pill.style.width = (g.size[a] + (g.size[b] - g.size[a]) * t) + 'px';
+      const x = g.pos[a] + (g.pos[b] - g.pos[a]) * t + (f - k) * g.size[0] * 0.35;
       paintPill(pill, x, v, vertical);
       return x;
     };
@@ -5310,7 +5532,7 @@
       if (idle > 40) {
         d.v *= Math.exp(-idle / 90); d.off *= Math.exp(-idle / 70);
         if (Math.abs(d.v) < 4) d.v = 0;
-        paintAt(items(), d.f + d.off, d.v);
+        paintAt(d.g, d.f + d.off, d.v);
         if (dropMotion.on) dropFollow(pill, d.v);
       }
       holdRaf = requestAnimationFrame(holdTick);
@@ -5322,7 +5544,7 @@
       const list = items(), start = Math.max(0, list.indexOf(btn));
       // 按在未选中的项上：高亮和胶囊立刻朝它去，但这时什么都不触发
       if (!btn.classList.contains('active')) { over(list, start); movePill(host, start); }
-      drag = { id: e.pointerId, x0: at(e), start, index: start, off: 0, f: start, v: 0, lastX: at(e), lastT: e.timeStamp, active: false };
+      drag = { id: e.pointerId, x0: at(e), start, index: start, off: 0, f: start, v: 0, lastX: at(e), lastT: e.timeStamp, active: false, g: geometry(list) };
       // 按下去：滑块化成一颗玻璃水滴（轻轻按住不动也是"在摸它"）。
       // 不支持折射 / 关掉了折射时水滴不出现，滑块照常留着——只在它真的被接替时才淡出让位
       // 但不一按下去就出：水珠要每帧追着滑块跑，松手之后还得再追一小段（dropSettle），这段时间每帧都在重算样式、
@@ -5333,7 +5555,7 @@
     });
     host.addEventListener('pointermove', e => {
       const d = drag; if (!d || e.pointerId !== d.id) return;
-      const list = items(), step = stepOf(list), dt = Math.max(1, e.timeStamp - d.lastT), p = at(e);
+      const g = d.g, list = g.list, step = g.step, dt = Math.max(1, e.timeStamp - d.lastT), p = at(e);
       const logical = d.start + (p - d.x0) / step;                        // 手指此刻停在"第几项"上
       if (!d.active) {
         if (Math.abs(p - d.x0) < 8) return;
@@ -5349,7 +5571,7 @@
       d.lastX = p; d.lastT = e.timeStamp;
       d.off *= Math.exp(-dt / 70);
       d.f = logical;
-      paintAt(list, logical + d.off, d.v);
+      paintAt(g, logical + d.off, d.v);
       if (dropMotion.on) dropFollow(pill, d.v);                          // 水滴每帧贴到滑块此刻的位置上
       const idx = clamp(Math.round(logical), 0, list.length - 1);
       if (idx !== d.index) { d.index = idx; over(list, idx); }
@@ -5369,8 +5591,7 @@
         return;
       }
       host.classList.remove('is-dragging');
-      const list = items();
-      const x = paintAt(list, d.f + d.off, d.v);
+      const list = items(), x = paintAt(geometry(list), d.f + d.off, d.v);
       stopAnim(); pillMotion.set(host, { x, v: d.v, anim: null });
       over(list, -1);
       // 松手时停在哪一项就选中哪一项；本来就停在这一项（或手势被系统打断）则胶囊弹回去
@@ -5397,15 +5618,22 @@
   const tabHost = $('.tabbar__list'), tabPill = tabHost?.querySelector('.js-pill');
   const tabs = () => [...(tabHost?.children || [])].filter(el => el.tagName === 'BUTTON');
   const wideScreen = matchMedia('(min-width: 900px)');
-  const SWIPE_IGNORE = 'button, a, input, select, textarea, label, .chiprow, .seg, .rec, [contenteditable]';   // .rec：行上的左滑是露出编辑 / 删除
+  // .chart：在趋势图上横滑是逐天看数值（bindTrendChartInteraction），不翻页。
+  // .rec 不在这里：关着的行上向右滑交给翻页（回上一页）；向左滑、或者这一行已经滑开时才归行自己——
+  // 两边的 pointermove 里按起手方向互相让路（见下面"从流水行上起手"和"关着的行上向右滑"）
+  const SWIPE_IGNORE = 'button, a, input, select, textarea, label, .chiprow, .seg, .chart, [contenteditable]';
   let pageDrag = null, pageSettle = null, pagesX = 0, lastSwipeAt = -1e9;
 
-  function paintPages(x, v, index) {
+  // 翻页手势用到的尺寸（页面宽、标签栏每一项的间距）：起手时量一次，拖动帧里只做算术
+  const pageGeom = () => {
+    const list = tabs();
+    return { list, w: Math.max(1, pagesEl.clientWidth), step: (list[list.length - 1].offsetLeft - list[0].offsetLeft) / (list.length - 1) };
+  };
+  function paintPages(x, v, index, g = pageGeom()) {
     pagesX = x;
     pagesEl.style.transform = `translate3d(${x}px, 0, 0)`;
     if (!tabHost) return;
-    const list = tabs(), w = Math.max(1, pagesEl.clientWidth);
-    const step = (list[list.length - 1].offsetLeft - list[0].offsetLeft) / (list.length - 1);
+    const { list, w, step } = g;
     const k = index - x / w;                                              // 胶囊所在的"小数页码"，和页面一起移动
     paintPill(tabPill, k * step, -v * step / w, false);
     const near = clamp(Math.round(k), 0, list.length - 1);
@@ -5415,6 +5643,7 @@
   function beginPageDrag(d) {
     try { pagesEl.setPointerCapture(d.id); } catch (err) { /* 指针已经抬起时忽略 */ }
     cancelPageSettle();
+    d.g = pageGeom();                                                     // 尺寸在这里量一次，之后的每一帧只算不量
     d.base = pagesX;                                                      // 上一次翻页还没停稳时，从当前位置接着拖
     lastSwipeAt = performance.now();
     pagesEl.classList.add('is-dragging');
@@ -5422,17 +5651,18 @@
     if (tabPill && tabPill.offsetWidth && dropShow(tabPill)) { dropFollow(tabPill); tabHost.classList.add('is-dropping'); }
     const top = Math.max(0, window.scrollY);                              // 已滚动时把邻页顶到新页停留的位置（顶栏下方），翻过去后不会跳
     pageEls.forEach((pg, i) => {
-      pg.style.setProperty('--peek-top', top + 'px');
+      // 这一页切过去时会落到它记住的滚动位置（switchPage）：现在露出来的就按那个位置摆，松手翻过去前后是同一屏
+      pg.style.setProperty('--peek-top', (top - Math.max(0, pageScroll[pg.dataset.page] || 0)) + 'px');
       pg.style.setProperty('--peek-left', (i - d.index) * 100 + '%');    // 按相对位置排开，拖动时只有紧邻的一页会露出来
     });
-    pageEls.forEach(pg => pg.classList.remove('is-stale'));               // 邻页刚被重新渲染过的话先让它参与排版（手机上三页叠放，见 markStale）
+    pageEls.forEach(pg => finishWarm(pg));                                // 邻页刚被重新渲染过的话先让它参与排版（手机上三页叠放，见 markStale）
     syncPills();                                                          // 邻页刚从藏着的页变成可见，里面的胶囊这时才量得到尺寸
     resetTrendPointer();                                                  // 手指按在图表上起手的滑动不算点按
     const st = pillMotion.get(tabHost); if (st && st.anim) { st.anim.cancel(); st.anim = null; }
     if (selectedTrendDay) closeTrendDetail();
   }
   function settlePages(d, target, v0) {
-    const w = Math.max(1, pagesEl.clientWidth), index = d.index;
+    const g = d.g || pageGeom(), w = g.w, index = d.index;
     const to = (index - target) * w;
     const v = Math.sign(v0) === Math.sign(to) || to === 0 ? v0 : 0;      // 手速与去向一致时继承，轻扫也有惯性感
     const done = () => {
@@ -5446,9 +5676,23 @@
       else movePill(tabHost);
       dropSettle(tabPill);                                              // 翻页落定：水滴化回实心高亮
     };
-    if (reducedMotion()) { paintPages(to, 0, index); done(); return; }
+    if (reducedMotion()) { paintPages(to, 0, index, g); done(); return; }
     pagesEl.classList.remove('is-dragging'); pagesEl.classList.add('is-settling');
-    pageSettle = spring(d.dx, v, to, (x, vel) => paintPages(x, vel, index), 200, 26, done);
+    if (dropMotion.on || !pagesEl.animate || !tabPill || !tabPill.animate) {
+      // 水珠在场时它每一帧都要跟着页面走：走逐帧版（不支持 Web Animations 的老浏览器也是）
+      pageSettle = spring(d.dx, v, to, (x, vel) => paintPages(x, vel, index, g), 200, 26, done);
+      return;
+    }
+    // 页面和导航栏上的滑块共用一条轨迹（滑块的位置是页面位置折算出来的），一起交给合成器播。
+    // 去向松手时就定了：选项上的高亮直接亮在要去的那一个上，落定后由 done 摘掉
+    const { list, step } = g;
+    const track = springTrack(d.dx, v, to, 200, 26);
+    if (target !== index && list[target]) list[target].classList.add('is-over');
+    let pst = pillMotion.get(tabHost);
+    if (!pst || !('_x' in pst)) { pst = pillState(0, 0); pillMotion.set(tabHost, pst); }
+    pst.anim = playTrack(tabPill, track.map(([t, x, vel]) => [t, (index - x / w) * step, -vel * step / w]), (x, vel) => pillTransform(x, vel, false), (x, vel) => { pst._x = x; pst._v = vel; });
+    const pageAnim = playTrack(pagesEl, track, x => `translate3d(${x}px, 0, 0)`, x => { pagesX = x; }, done);
+    pageSettle = { anim: pst.anim, cancel() { pageAnim.cancel(); pst.anim.cancel(); } };
   }
   function cancelPageSettle() { if (pageSettle) { pageSettle.cancel(); pageSettle = null; } }
   function cancelPager() {
@@ -5465,7 +5709,7 @@
 
   pagesEl.addEventListener('pointerdown', e => {
     if (e.pointerType === 'mouse' || wideScreen.matches || e.target.closest(SWIPE_IGNORE)) return;
-    pageDrag = { id: e.pointerId, x0: e.clientX, y0: e.clientY, dir: '', index: Math.max(0, pageEls.findIndex(el => el.classList.contains('active'))), base: 0, dx: 0, v: 0, lastX: e.clientX, lastT: e.timeStamp };
+    pageDrag = { id: e.pointerId, x0: e.clientX, y0: e.clientY, rec: e.target.closest('.rec'), dir: '', index: Math.max(0, pageEls.findIndex(el => el.classList.contains('active'))), base: 0, dx: 0, v: 0, lastX: e.clientX, lastT: e.timeStamp };
   }, { passive: true });
   pagesEl.addEventListener('pointermove', e => {
     const d = pageDrag; if (!d || e.pointerId !== d.id) return;
@@ -5473,6 +5717,8 @@
       const dx = e.clientX - d.x0, dy = e.clientY - d.y0;
       if (Math.abs(dx) < 10 && Math.abs(dy) < 10) return;
       if (Math.abs(dx) <= Math.abs(dy) * 1.15) { pageDrag = null; return; }   // 竖向手势：留给浏览器滚动
+      // 从流水行上起手：向左滑、或者这一行已经滑开，归行自己（露出 / 收起操作区）；关着的行上向右滑才是翻页
+      if (d.rec && (dx < 0 || openRec === d.rec)) { pageDrag = null; return; }
       d.dir = 'x'; beginPageDrag(d);
     }
     const dt = Math.max(1, e.timeStamp - d.lastT);
@@ -5480,13 +5726,13 @@
     d.lastX = e.clientX; d.lastT = e.timeStamp;
     const n = pageEls.length, raw = d.base + e.clientX - d.x0;
     d.dx = (d.index === 0 && raw > 0) || (d.index === n - 1 && raw < 0) ? d.base + (raw - d.base) * 0.3 : raw;   // 首尾页橡皮筋
-    paintPages(d.dx, d.v, d.index);
+    paintPages(d.dx, d.v, d.index, d.g);
   }, { passive: true });
   const endPageDrag = e => {
     const d = pageDrag; if (!d || e.pointerId !== d.id) return;
     pageDrag = null;
     if (!d.dir) return;                                                   // 只是点了一下
-    const w = Math.max(1, pagesEl.clientWidth);
+    const w = (d.g || pageGeom()).w;
     const far = Math.abs(d.dx) > w * 0.3, fast = Math.abs(d.v) > 520;      // 拖过三分之一，或者快速一扫
     const target = e.type !== 'pointercancel' && (far || fast)
       ? clamp(d.index + (fast ? -Math.sign(d.v) : -Math.sign(d.dx)), 0, pageEls.length - 1) : d.index;
@@ -5521,9 +5767,28 @@
     const dpr = window.devicePixelRatio || 1;
     nativeInsets = [top, right, bottom, left].map(v => (Number(v) || 0) / dpr);   // 原生壳给的顺序是 上、左、右、下
     syncSafeInsets();
-    if (live) { fitPages(); syncTopbar(); }
+    if (live) { markTitleDirty(); fitPages(); syncTopbar(); }
   }
   window.__salaryInsets = (top, left, right, bottom) => setSafeInsets(top, left, right, bottom, true);
+  // 软键盘：原生壳在键盘弹出 / 收起时调 window.__salaryKeyboard（Android 11 起系统栏的边距里带着键盘）。
+  // 页面自己也判断一遍兜底（老系统的壳、浏览器里）：输入框聚焦着、窗口比没在输入时矮了一截，就是键盘出来了
+  let kbNative = null;
+  // 看得到的那一屏有多高：浏览器里键盘弹出来时布局视口不变、只有 visualViewport 变矮；原生壳里整个网页被抬到键盘上面，两个一起变矮
+  const viewportH = () => (window.visualViewport ? window.visualViewport.height : window.innerHeight);
+  let kbHeight = viewportH();                                              // 页面刚打开时没有键盘：这时的高度就是完整高度
+  const inputFocused = () => !!document.activeElement && /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName);
+  const syncKeyboard = () => {
+    const on = kbNative !== null ? kbNative : (kbHeight > 0 && viewportH() < kbHeight - 120 && inputFocused());
+    if (on !== root.classList.contains('kb-open')) root.classList.toggle('kb-open', on);   // 样式表里 .kb-open：标签栏让开
+  };
+  window.__salaryKeyboard = on => { kbNative = !!on; syncKeyboard(); };
+  window.addEventListener('resize', () => {
+    if (!inputFocused()) kbHeight = viewportH();                          // 没在输入时的屏幕高度 = 完整高度（键盘收着）
+    syncKeyboard();
+  });
+  window.visualViewport?.addEventListener('resize', syncKeyboard);
+  document.addEventListener('focusin', syncKeyboard);
+  document.addEventListener('focusout', () => setTimeout(syncKeyboard, 0));
   syncSafeInsets();
   // 页面刚打开时系统栏的尺寸早就有了，只是那时脚本还没跑：先问一遍。（这时 appBridge 还没建好，直接看 window.SalaryApp）
   if (window.SalaryApp && typeof window.SalaryApp.getInsets === 'function') {
@@ -5547,30 +5812,63 @@
   // 正在看的那个板块：顶边已经升到顶栏下沿的那张卡片，也就是此刻贴在标题正下方的那一块——上一块这时刚好整个走完。
   // 以前用的是"屏幕上方约三分之一"那条线，上一块的内容还占着大半屏幕时标题就先换了，看着像换早了。
   // 最后一块怎么滚也升不到顶栏下沿：快滚到底时把这条线往下放宽，落到它滚到底时的位置——滚到底时标题一定是最后一块的
+  // 顶栏和总览各板块的位置：滚动帧里不再量。原来每个 scroll 事件先写 --p、紧接着连着量六七次，写后读会逼着浏览器同步排版；
+  // 现在标脏之后在下一帧写之前一次量好，scroll 里只做算术（页面重新渲染、尺寸变化、切换时标脏）
+  var titleGeo = null, titleDirty = true, titleRO = null; const titleSeen = new Set();
+  function markTitleDirty() { titleDirty = true; }
+  // 元素在文档里的排版位置：沿 offsetParent 往上累加，只看排版、不看 transform。
+  // 切页时整页有一段进场动画（.page.is-enter 从下方 10px 升上来），开机时卡片依次升起——
+  // 这时用 getBoundingClientRect 量，每块都会被量低 10px，吸顶之后小标题就换晚了
+  function layoutDocTop(el) {
+    let y = 0;
+    for (let n = el; n; n = n.offsetParent) y += n.offsetTop + (n.offsetParent ? n.offsetParent.clientTop : 0);
+    return y;
+  }
+  function measureTitleGeo() {
+    const page = pageEls.find(el => el.dataset.page === 'overview');
+    if (page && page.classList.contains('is-warming')) return false;    // 卡片还在逐块展开：这时量不到，放完（finishWarm）会再标脏
+    const sections = page ? $$('[data-title]', page) : [];
+    titleDirty = false;
+    titleGeo = { naturalTop: layoutDocTop(topbarEl.parentElement), h: topbarEl.offsetHeight, narrow: narrowScreen.matches, docH: document.documentElement.scrollHeight,
+      sections: sections.map(el => ({ el, title: el.dataset.title, top: layoutDocTop(el), h: el.offsetHeight })) };   // 顶栏是 .main 的第一行，.main 没有内边距
+    if ('ResizeObserver' in window) {                                    // 板块自己变高变矮（图表重画、内容增减）也要重量
+      if (!titleRO) titleRO = new ResizeObserver(() => { markTitleDirty(); syncTopbar(); });
+      // 只盯新出现的板块、放开已经不在的。同一块解除再盯一次会马上再触发一遍，变成每帧都重量
+      titleSeen.forEach(el => { if (!sections.includes(el)) { titleRO.unobserve(el); titleSeen.delete(el); } });
+      sections.forEach(el => { if (!titleSeen.has(el)) { titleSeen.add(el); titleRO.observe(el); } });
+    }
+    return true;
+  }
   function topbarSectionTitle() {
     const page = pageEls.find(el => el.classList.contains('active'));
     const fallback = PAGE_TITLE[page ? page.dataset.page : ''] || '资产分配';
     if (!page || page.dataset.page !== 'overview') return fallback;
-    const bar = topbarEl.getBoundingClientRect().bottom, view = Math.max(0, window.innerHeight - bar);
-    const left = document.documentElement.scrollHeight - window.innerHeight - window.scrollY;      // 还能往下滚多少
+    if (titleDirty) measureTitleGeo();
+    const y = window.scrollY, g = titleGeo;
+    if (!g) return fallback;
+    // 顶栏下沿：没吸顶时跟着页面走，吸顶后贴着屏幕顶
+    const bar = g.narrow ? Math.max(g.h, g.naturalTop - y + g.h) : Math.max(0, g.naturalTop - y + g.h);
+    const view = Math.max(0, window.innerHeight - bar);
+    const left = g.docH - window.innerHeight - y;                       // 还能往下滚多少
     // 放宽到哪儿：最后一块滚到底时离顶栏下沿多远（它现在的位置减去还能往下滚的距离），再多一点余量（卡片高的六成，24–160 像素：
     // 这样不用等到最后一像素才换），但不小于可视区域的一半。
     // 线从"贴着下沿"到这个位置，随剩余的滚动距离线性走完（至少在最后 160 像素里走完，不显得突然）。
     // 以前最多只放宽到可视区域的一半：最后一张卡片矮一点（比如最近流水只有一两笔）时滚到底也够不着，标题停在上一块。
     // 放宽的线只给最后一块用：中间的块照旧顶边升到顶栏下沿才换，不然最后一段里它们会跟着换早了
-    const sections = $$('[data-title]', page);
+    const sections = g.sections;
     const last = sections[sections.length - 1];
-    const end = last ? Math.max(view * 0.5, last.getBoundingClientRect().top - left - bar + clamp(last.offsetHeight * 0.6, 24, 160)) : view * 0.5;
+    const end = last ? Math.max(view * 0.5, last.top - y - left - bar + clamp(last.h * 0.6, 24, 160)) : view * 0.5;
     const line = bar + 14 + Math.max(0, end - 14) * clamp(1 - left / Math.max(160, end - 14), 0, 1);
     let title = fallback;
-    sections.forEach(el => {
-      const top = el.getBoundingClientRect().top;
-      if (top <= bar + 14 || (el === last && top <= line)) title = el.dataset.title;
+    sections.forEach(sec => {
+      const top = sec.top - y;
+      if (top <= bar + 14 || (sec === last && top <= line)) title = sec.title;
     });
     return title;
   }
   function syncTopbar() {
     if (!topbarEl) return;
+    const next = topbarSectionTitle();                                   // 读在写之前
     // 宽屏的顶栏不吸顶，随页面滚走，不需要收起
     const target = narrowScreen.matches ? clamp(window.scrollY / BAR_TRAVEL, 0, 1) : 0;
     if (barAnim || barShown !== barShown || Math.abs(target - barShown) < 0.5) {
@@ -5589,7 +5887,6 @@
     }
     // 小标题：换了字就轻轻浮上来一下（只在看得见的时候）。一开始就有四成多不透明、只播 180 毫秒：
     // 原来从全透明淡入 240 毫秒，换字的那一下看着像慢了半拍
-    const next = topbarSectionTitle();
     if (next !== barTitle) {
       barTitle = next;
       if (topbarTitleEl) {
@@ -5602,7 +5899,8 @@
   }
   // 在滚动事件里直接更新，不等下一帧：滚动的位置和标题在同一帧里对上（滚动事件本来就是每帧一次）
   document.addEventListener('scroll', syncTopbar, { passive: true });
-  narrowScreen.addEventListener('change', syncTopbar);
+  narrowScreen.addEventListener('change', () => { markTitleDirty(); syncTopbar(); });
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { markTitleDirty(); syncTopbar(); });   // 字体换过来卡片高度会变
 
   /* ---------- 弹层：打开时锁滚动、背后的页面缩小让位、标签栏收起 ---------- */
   const sheetStack = [];
@@ -5623,8 +5921,10 @@
     document.body.classList.toggle('sheet-open', open);
     // 刚打开的弹层里的胶囊归位（关着的弹层不量尺寸，见 movePill）；叠在别的弹层上面打开的也要量
     if (opened) syncPills();
+    syncBackIntercept();
   };
-  new MutationObserver(syncSheets).observe(document.body, { subtree: true, attributes: true, attributeFilter: ['class'] });
+  // 只盯着弹层自己的 class。原来连 body 下面所有元素的 class 变化都会收到（按钮高亮、滑块拖动……），每次都要查一遍全页的弹层
+  { const sheetsObserver = new MutationObserver(syncSheets); $$('.modal-overlay').forEach(el => sheetsObserver.observe(el, { attributes: true, attributeFilter: ['class'] })); }
 
   /* ---------- 通用确认（替代原生 confirm）：返回 Promise<boolean> ---------- */
   let confirmResolve = null;
@@ -5674,6 +5974,73 @@
     const closer = e.target.closest('[data-close]');
     if (closer) CLOSE_FN[closer.dataset.close]?.();
   });
+
+  /* ---------- 手机：按住弹层往下拖就关掉 ----------
+     顶部的把手、标题那一块向下拖，或者内容已经滚到顶再往下拖，弹层跟手下移；松手时拉过一段距离、或者带着向下的速度就关掉
+     （走各自的关闭函数，备份弹层"导入还没撤销"的那套确认照旧），不然弹回去。
+     内容还能往上滚的时候，竖向拖动照旧是浏览器在滚内容（它一接手会送来 pointercancel） */
+  let sheetDrag = null;
+  if (!wideScreen.matches) {
+    // 按钮、链接上起手也允许：手指一动过那一点距离，本来就不会再当成点击，弹层跟着走才自然。
+    // 真正靠拖动的控件（滑块、开关、分段控件、输入框）不碰，它们手上有自己的事
+    const controls = 'input, select, textarea, .seg, .switch, [contenteditable], [role="slider"]';
+    document.addEventListener('pointerdown', e => {
+      const box = e.target.closest('.modal-box');
+      if (!box || (e.pointerType === 'mouse' && e.button !== 0) || e.target.closest(controls)) return;   // 靠拖动的控件不归这里
+      const overlay = box.closest('.modal-overlay');
+      if (!overlay || sheetStack[sheetStack.length - 1] !== overlay.id) return;            // 只拖最上面那个
+      if (box._dragAnim) { box._dragAnim.cancel(); box._dragAnim = null; }                // 弹回去的半路又按住了：从当前位置接着拖
+      sheetDrag = { id: e.pointerId, box, overlay, y0: e.clientY, top: !!e.target.closest('.grabber, .sheet__head'), active: false, dy: 0, v: 0, lastY: e.clientY, lastT: e.timeStamp };
+    }, { passive: true });
+    document.addEventListener('pointermove', e => {
+      const d = sheetDrag; if (!d || e.pointerId !== d.id) return;
+      const dy = e.clientY - d.y0;
+      if (!d.active) {
+        if (dy < 8) return;
+        if (!d.top && d.box.scrollTop > 0) { sheetDrag = null; return; }                  // 内容没滚到顶：这是在滚内容，不归这里
+        d.active = true;
+        d.box.style.transition = 'none';                                                  // 跟手期间不走过渡
+        try { d.box.setPointerCapture(e.pointerId); } catch (err) { /* 指针已经抬起时忽略 */ }
+      }
+      (d.hist = d.hist || []).push([e.timeStamp, e.clientY]);               // 手速等松手时按最近约 100ms 的一段算（见 endSheetDrag）
+      if (d.hist.length > 8) d.hist.shift();
+      d.lastY = e.clientY; d.lastT = e.timeStamp;
+      d.dy = Math.max(0, dy);
+      d.box.style.transform = `translate3d(0, ${d.dy}px, 0)`;
+    }, { passive: true });
+    const endSheetDrag = e => {
+      const d = sheetDrag; if (!d || e.pointerId !== d.id) return;
+      sheetDrag = null;
+      if (!d.active) return;
+      const box = d.box, h = box.offsetHeight || 1;
+      // 手速：最近 100ms 左右那一段的位移 / 时间。松手前停了一下（80ms 以上没动）就不算带速度。
+      // 逐次平滑在这上面不可靠：手指快速一带时事件挤在几毫秒里，平滑后的值一路往下掉，明明很快也判成慢
+      const hist = d.hist || [], last = hist[hist.length - 1];
+      let v = 0;
+      if (last && e.timeStamp - last[0] <= 80 && hist.length > 1) {
+        let k = hist.length - 2;
+        while (k > 0 && last[0] - hist[k - 1][0] <= 100) k--;
+        v = (last[1] - hist[k][1]) / Math.max(1, last[0] - hist[k][0]) * 1000;
+      }
+      const back = () => {                                                                // 弹回去（过渡等落位之后再恢复，不然会再走一遍）
+        const done = () => { box._dragAnim = null; box.style.transform = ''; void box.offsetWidth; box.style.transition = ''; };
+        if (reducedMotion() || !box.animate) { done(); return; }
+        box._dragAnim = playTrack(box, springTrack(d.dy, v, 0, 320, 26), y => `translate3d(0, ${Math.max(0, y).toFixed(2)}px, 0)`, null, done);
+      };
+      if (e.type === 'pointercancel' || !(d.dy > Math.min(140, h * 0.22) || v > 480)) { back(); return; }
+      box.style.transition = '';                                                          // 关的时候要有关闭过渡：从松手的位置滑下去
+      CLOSE_FN[d.overlay.id]?.();
+      if (d.overlay.classList.contains('active')) { box.style.transition = 'none'; back(); }   // 没关成（比如在等确认）：弹回去
+      else box.style.transform = '';
+    };
+    document.addEventListener('pointerup', endSheetDrag);
+    document.addEventListener('pointercancel', endSheetDrag);
+    // 滚到顶之后的下拉，浏览器本来会当成滚动手势接手（接着就送来 pointercancel）：拖弹层期间拦下来
+    $$('.modal-box').forEach(box => box.addEventListener('touchmove', e => {
+      const d = sheetDrag;
+      if (d && d.box === box && e.touches.length === 1 && (d.active || ((d.top || box.scrollTop <= 0) && e.touches[0].clientY - d.y0 > 0))) e.preventDefault();
+    }, { passive: false }));
+  }
   document.addEventListener('keydown', e => {
     if (e.key !== 'Escape') return;
     const top = sheetStack[sheetStack.length - 1];
@@ -5688,6 +6055,11 @@
     if (top) { CLOSE_FN[top]?.(); return true; }
     return false;
   };
+  // 返回键只在页面有东西要关的时候才交给页面处理（上面的 SalaryAppBack）：有打开的下拉 / 弹层时让原生壳拦截返回键，
+  // 平时返回键直接回到桌面，不用先绕一圈页面（SalaryApp.setBackIntercept，没有这个方法的旧壳照旧每次都问页面）
+  function syncBackIntercept() {
+    if (appBridge && typeof appBridge.setBackIntercept === 'function') appBridge.setBackIntercept(!!pickOpen || sheetStack.length > 0);
+  }
   // 长按图标"记一笔"：关掉所有弹层，直接进记账页
   window.SalaryAppShortcut = action => {
     if (action !== 'entry') return false;
@@ -5935,6 +6307,7 @@
   // 安卓上还要看系统 WebView 的新旧：光知道是 Chromium 不够，得确认它真的支持这种滤镜写法
   const canLens = !!(navigator.userAgentData ? navigator.userAgentData.brands.some(b => b.brand === 'Chromium') : window.chrome)
     && !!(window.CSS && CSS.supports('backdrop-filter', 'url(#lens)'));
+  // 触屏设备（手机、平板）默认关：折射是 SVG 滤镜，背后有东西在动的每一帧都要重算，手机上很吃性能；桌面上照旧
   let lensOn = canLens && store.get('lens', '1') === '1';
   if (!canLens) {
     const note = document.getElementById('lensNote');
@@ -6024,9 +6397,8 @@
     applyLens();
   }
   $$('[data-lens]').forEach(el => attachLens(el));
-  // 页面上分段控件的滑块：和标签栏、侧栏一样有真实折射（静止时的那块高亮）。
-  // 弹层里的滑块不挂——外层玻璃已经把背后的内容"截断"了，里面的 backdrop-filter 取样不到页面，只会白耗性能
-  $$('.seg__pill').forEach(el => { if (!el.closest('.modal-box')) attachLens(el, 90); });
+  // 卡片里的分段滑块不挂折射：卡片（.card 的 isolation）和当前页（will-change: transform）都是 Backdrop Root，
+  // 滑块的滤镜采样不到底下的彩色色斑，只能折射卡片自己的灰白底，却要占着几路实时 SVG 滤镜合成。折射只留给标签栏、侧栏和水珠
   // 水珠在页面最顶层，永远取样得到页面内容；用它自己的凸透镜折射图
   attachLens(dropEl, 0, dropMap);
   function setLens(on) {
@@ -6099,6 +6471,7 @@
   function closePick(restoreFocus) {
     const p = pickOpen; if (!p) return;
     pickOpen = null;
+    syncBackIntercept();
     p.trigger.setAttribute('aria-expanded', 'false'); p.trigger.classList.remove('is-open');
     const pop = p.pop;
     let done = false;
@@ -6168,6 +6541,7 @@
     void pop.offsetWidth; pop.style.transition = '';
     trigger.setAttribute('aria-expanded', 'true'); trigger.classList.add('is-open');
     pickOpen = ctx;
+    syncBackIntercept();
     if (ctx.afterPlace) ctx.afterPlace();
     pop.focus({ preventScroll: true });
     // 下一帧再展开：保证是从"贴着按钮"的初始状态过渡过来的
@@ -6574,8 +6948,12 @@
     });
     $$('.js-pill').forEach(pill => pillWatcher.observe(pill.parentElement, { subtree: true, attributes: true, attributeOldValue: true, attributeFilter: ['class'] }));
     initPicks();
-    // 记账页里任何输入变化都刷新右侧的余额预览
-    document.addEventListener('input', e => { if (e.target.closest && e.target.closest('#pageEntry')) renderAllocPreview(); });
+    // 记账页里任何输入变化都刷新右侧的余额预览。自定义分配的四个金额框原来各带一个内联的 oninput（算合计，里面带预览），
+    // 这里又会再算一遍预览：一次输入算两遍。内联的去掉了，这四个框在这里算（合计里带预览）
+    document.addEventListener('input', e => {
+      if (!e.target.closest || !e.target.closest('#pageEntry')) return;
+      if (e.target.closest('#customAllocWrap')) updateCustomAllocSum(); else renderAllocPreview();
+    });
     document.addEventListener('change', e => { if (e.target.closest && e.target.closest('#pageEntry')) renderAllocPreview(); });
 
     setLens(lensOn);
@@ -6585,6 +6963,7 @@
 
   /* ===== 启动 ===== */
   initUI();
+  syncBackIntercept();                                                     // 页面刚加载：没有开着的东西，先告诉壳一声（页面重载过的话壳那边可能还记着"要拦截"）
   const savedPage = localStorage.getItem('salary_app_active_page');
   switchPage(['overview', 'entry', 'records'].includes(savedPage) ? savedPage : 'overview', { instant: true, initial: true });
   ensureTrendPickerValues();
@@ -6610,7 +6989,7 @@
     cancelPager();
     clearTimeout(resizeTimer);
     // 换页时文档高度变了，桌面浏览器的滚动条会跟着出现或消失，也会走到这里：画布尺寸没变就不必重画
-    resizeTimer = setTimeout(() => { syncSafeInsets(); resetPills(); syncRecActsInert(); if (!chartsFit()) renderCharts(false); }, 150);
+    resizeTimer = setTimeout(() => { syncSafeInsets(); markTitleDirty(); resetPills(); syncRecActsInert(); if (!chartsFit()) renderCharts(false); }, 150);
   });
 
   // 回到前台时如果已经跨天，把"还停在旧默认值"的日期带到今天；用户手动选过的日期不动

@@ -113,6 +113,8 @@ public class MainActivity extends FragmentActivity {
     private int lastNightMode;              // 上一次看到的系统深浅色，变了才通知页面
     private String pendingReminderKind;     // 正在等通知权限的那个提醒（daily / payday）
     private final int[] lastInsets = {0, 0, 0, 0};   // 系统栏让页面让开多少（像素）：上、左、右、下
+    private boolean imeVisible = false;   // 软键盘此刻露不露着（变了就告诉页面，见 setupWindowInsets）
+    private OnBackPressedCallback backIntercept;   // 页面说有东西要关时才开着的那层返回键回调（Bridge.setBackIntercept）
 
     private View lockOverlay;               // 应用锁的遮罩
     private boolean lockEnabled;            // 开着应用锁
@@ -256,9 +258,16 @@ public class MainActivity extends FragmentActivity {
             }
         });
 
-        // 返回键：先问页面——有打开的弹层 / 浮层就关掉最上面那个；都没有才回到桌面（下次打开更快）。
-        // 答案是页面异步给的：返回 true 表示"已经处理了"，否则这里再退出
+        // 返回键分两层：平时直接回到桌面（下次打开更快）；页面里有打开的下拉 / 弹层时，页面会通过 SalaryApp.setBackIntercept 要求接手返回键，
+        // 这时才问页面——关掉最上面那个。答案是页面异步给的：返回 true 表示"已经处理了"，否则还是回到桌面。
+        // 两层都在这里登记，后登记的优先：原来只有一个一直开着的回调，每次按返回都要先绕一圈页面
         getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
+            @Override
+            public void handleOnBackPressed() {
+                moveTaskToBack(true);
+            }
+        });
+        backIntercept = new OnBackPressedCallback(false) {
             @Override
             public void handleOnBackPressed() {
                 // 锁着的时候不碰页面（遮罩下面可能有弹层），直接退到桌面
@@ -270,7 +279,8 @@ public class MainActivity extends FragmentActivity {
                     if (webView != null && !"true".equals(handled)) moveTaskToBack(true);
                 });
             }
-        });
+        };
+        getOnBackPressedDispatcher().addCallback(this, backIntercept);
 
         if (savedInstanceState == null || webView.restoreState(savedInstanceState) == null) {
             webView.loadUrl(START_URL);
@@ -646,6 +656,15 @@ public class MainActivity extends FragmentActivity {
                 webView.evaluateJavascript("window.__salaryInsets&&window.__salaryInsets("
                         + bars.top + "," + bars.left + "," + bars.right + "," + bottom + ")", null);
             }
+            // 键盘弹出 / 收起也告诉页面：标签栏让开，页面底部不再给标签栏留地方（Android 11 起边距里才带键盘；
+            // 更早的系统页面自己按"输入框聚焦着、窗口矮了一截"判断）
+            boolean shown = ime.bottom > bars.bottom;
+            if (shown != imeVisible) {
+                imeVisible = shown;
+                if (webView != null) {
+                    webView.evaluateJavascript("window.__salaryKeyboard&&window.__salaryKeyboard(" + shown + ")", null);
+                }
+            }
             return insets;
         });
     }
@@ -723,6 +742,17 @@ public class MainActivity extends FragmentActivity {
         @JavascriptInterface
         public String getInsets() {
             return lastInsets[0] + "," + lastInsets[1] + "," + lastInsets[2] + "," + lastInsets[3];
+        }
+
+        /**
+         * 页面此刻有没有要接手返回键的东西（打开的下拉 / 弹层）。有就把返回键交给页面（页面上的 SalaryAppBack），
+         * 没有就按默认的回到桌面。页面在下拉 / 弹层开关的时候调用
+         */
+        @JavascriptInterface
+        public void setBackIntercept(boolean on) {
+            runOnUiThread(() -> {
+                if (backIntercept != null) backIntercept.setEnabled(on);
+            });
         }
 
         /** 两个到点提醒的现状（JSON，见 ReminderScheduler.stateJson） */
