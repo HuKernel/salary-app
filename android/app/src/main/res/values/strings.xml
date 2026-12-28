@@ -4,11 +4,14 @@
 
     <string name="save_failed">保存失败，请重试</string>
 
-    <string name="update_notification_title">资产分配 更新</string>
-    <string name="update_notification_text">正在下载新版本…</string>
-    <string name="update_download_started">正在下载新版本，完成后会提示安装</string>
+    <!-- 应用内更新（MainActivity 里"应用内更新"一段）：下面几条是下载失败的原因，页面显示成"下载失败：……" -->
     <string name="update_download_failed">下载失败，请稍后重试</string>
     <string name="update_allow_install">请先允许“安装未知应用”，返回后会继续安装</string>
+    <string name="update_error_timeout">连接超时</string>
+    <string name="update_error_network">网络连接失败</string>
+    <string name="update_error_http">服务器返回 %1$s</string>
+    <string name="update_error_package">下载下来的不是可用的安装包，已重新开始</string>
+    <string name="update_error_io">存储空间写入失败</string>
 
     <!-- 长按桌面图标出现的"记一笔"快捷方式 -->
     <string name="shortcut_entry_short">记一笔</string>

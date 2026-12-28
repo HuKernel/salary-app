@@ -4,4 +4,8 @@
     <external-files-path
         name="downloads"
         path="Download" />
+    <!-- 应用内更新下好的安装包（files/update/）：交给系统安装器读 -->
+    <files-path
+        name="update"
+        path="update/" />
 </paths>

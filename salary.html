@@ -6,10 +6,10 @@
   <meta name="description" content="工资分配与收支记账：四账户比例分配、趋势图表、分类构成、月度预算">
   <!-- 版本标记：发布后用来确认线上已是新版。语义化版本号 主.次.修订（如 1.0.0）：修 bug 加修订号，加功能加次版本号，不兼容的大改加主版本号。
        发行版的标签就是它前面加个 v；发布流程见 .github/workflows/android-release.yml -->
-  <meta name="salary-app-version" content="1.5.1">
+  <meta name="salary-app-version" content="1.6.0">
   <!-- 安卓内部的整数版本号（用户看不到）：每次发版都要加大，手机才允许覆盖安装。
        最早三个版本用的是日期编号，整数版本号排到了 2026122703，从 2026122704 起接着排 -->
-  <meta name="salary-app-version-code" content="2026122802">
+  <meta name="salary-app-version-code" content="2026122803">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="apple-mobile-web-app-title" content="资产分配">
@@ -748,6 +748,27 @@
     /* "发现新版本"里的发行说明：GitHub 自动生成的改动列表，纯文本显示 */
     .update-notes { max-height: 34vh; overflow-y: auto; margin-top: 10px; padding: 10px 12px; border-radius: 14px; background: var(--g-fill); box-shadow: inset 0 0 0 1px var(--g-lo); font-size: 13px; line-height: 1.6; color: var(--t2); white-space: pre-wrap; overflow-wrap: anywhere; }
     .update-notes[hidden] { display: none; }
+    /* 应用内更新的下载进度："发现新版本"弹窗和"显示与外观 → 安装包更新"那一行共用。玻璃轨道，填充跟手走（原生每 150ms 推一次进度）；
+       还不知道总长度（刚连上）时是一截来回滑的亮条 */
+    .upd__bar { height: 12px; margin-top: 12px; border-radius: 999px; background: var(--g-fill); overflow: hidden; box-shadow: inset 0 1px 2px rgba(20, 30, 60, .10), inset 0 0 0 1px var(--g-lo); }
+    .upd__bar i { display: block; width: 100%; height: 100%; border-radius: inherit; transform-origin: left; transform: scaleX(var(--p, 0)); transition: transform .25s linear;
+      background: linear-gradient(180deg, color-mix(in srgb, var(--c-life) 60%, #fff), var(--c-life)); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .55); }
+    .upd__bar.is-wait i { transform: scaleX(.3); animation: upd-slide 1.1s ease-in-out infinite; }
+    @keyframes upd-slide { from { translate: -100% 0; } to { translate: 333% 0; } }
+    .upd__text { font-size: 13px; color: var(--t2); margin-top: 8px; }
+    .upd__links { display: flex; flex-wrap: wrap; gap: 4px 18px; margin-top: 8px; }
+    .upd__hint { font-size: 12.5px; line-height: 1.6; color: var(--t3); margin-top: 8px; }
+    .upd__links[hidden], .upd__hint[hidden], .upd[hidden] { display: none; }
+    /* 设置行里的那一套：这一行排成两栏（说明 + 进度条 | 按钮），提示和链接横跨整行，不被按钮挤成一条 */
+    .set__main { flex: 1 1 auto; min-width: 0; }
+    .set.set--update.is-in-app { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 12px; align-items: center; }
+    .set--update > .upd__hint, .set--update > .upd__links { grid-column: 1 / -1; }
+    .set .upd__bar { margin-top: 8px; }
+    .set .upd__hint { margin-top: 6px; }
+    /* 弹窗里：次按钮按内容宽，主按钮占剩下的（"已下载完成，立即安装"一行放得下） */
+    .sheet__actions--wide { grid-template-columns: auto minmax(0, 1fr); }
+    /* 下好了待安装："立即安装 <版本号>"比平时的"检查更新"更醒目一点 */
+    .set--app .btn--compact.is-ready { --tint: var(--c-life); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .55), inset 0 0 0 1px color-mix(in srgb, var(--tint) 32%, transparent), 0 0 0 3px color-mix(in srgb, var(--tint) 16%, transparent); }
     /* 开关上下再各扩出 6 像素可点区域（::after 是圆钮，所以用 ::before） */
     .switch::before { content: ""; position: absolute; inset: -6px -2px; }
     .switch { position: relative; width: 52px; height: 32px; border-radius: 999px; background: var(--track); box-shadow: inset 0 1px 2px rgba(20, 30, 60, .14); flex: 0 0 auto; transition: background .3s var(--ease); }
@@ -1505,10 +1526,16 @@
         <div><b>液态折射</b><p id="lensNote">玻璃边缘会弯曲后方内容。关闭后可对比 iPhone 上的磨砂效果；它比较耗性能，手机上觉得卡的话可以关掉。</p></div>
         <button class="switch js-lens" role="switch" aria-checked="true" aria-label="液态折射" onclick="toggleLens()"></button>
       </div>
-      <!-- 只在安卓安装包里显示：网页版没有"安装包"可更新 -->
-      <div class="set set--app" id="appUpdateRow">
-        <div><b>安装包更新</b><p id="appUpdateNote">有新版本时会提示你</p></div>
+      <!-- 只在安卓安装包里显示：网页版没有"安装包"可更新。正在下载时说明文字换成实时进度、下面多一条进度条；
+           下好了按钮变成"立即安装 <版本号>"，下面留着"重新下载"和一句"安装包也存了一份在下载目录"的提示 -->
+      <div class="set set--app set--update" id="appUpdateRow">
+        <div class="set__main">
+          <b>安装包更新</b><p id="appUpdateNote">有新版本时会提示你</p>
+          <div class="upd" id="appUpdateProgress" hidden><div class="upd__bar" id="appUpdateBar"><i id="appUpdateBarFill"></i></div></div>
+        </div>
         <button class="btn btn--compact" id="appUpdateBtn" onclick="checkForUpdate(true)">检查更新</button>
+        <p class="upd__hint" id="appUpdateHint" hidden></p>
+        <p class="upd__links" id="appUpdateLinks" hidden></p>
       </div>
       <!-- 只在安卓安装包里显示：应用锁 -->
       <div class="set set--app" id="appLockRow">
@@ -1521,16 +1548,23 @@
     </div>
   </div>
 
-  <!-- 弹窗 10：发现新版本（只在安卓安装包里出现） -->
+  <!-- 弹窗 10：发现新版本（只在安卓安装包里出现）。点"立即更新"不关弹窗：原地变成下载进度，
+       下好了主按钮变成"已下载完成，立即安装"（按钮各干什么由脚本按原生给的状态定，见 renderUpdateUI） -->
   <div class="modal-overlay" id="updateModal" role="dialog" aria-modal="true" aria-labelledby="updateTitle">
     <div class="modal-box">
       <div class="grabber"></div>
       <div class="sheet__head"><h3 id="updateTitle">发现新版本</h3><button class="iconbtn iconbtn--sm glass press" data-close="updateModal" aria-label="关闭"><i data-icon="close" class="icon icon--sm"></i></button></div>
       <p class="sheet__sub" id="updateSummary"></p>
       <div class="update-notes" id="updateNotes" hidden></div>
-      <div class="sheet__actions">
-        <button class="btn btn--ghost" onclick="closeUpdateModal()">稍后再说</button>
-        <button class="btn" id="updateGoBtn" onclick="startAppUpdate()">立即更新</button>
+      <div class="upd" id="updateProgress" hidden>
+        <div class="upd__bar" id="updateBar"><i id="updateBarFill"></i></div>
+        <p class="upd__text num" id="updateProgressText"></p>
+      </div>
+      <p class="upd__links" id="updateLinks" hidden></p>
+      <p class="upd__hint" id="updateHint" hidden></p>
+      <div class="sheet__actions sheet__actions--wide">
+        <button class="btn btn--ghost" id="updateLaterBtn" onclick="updateSecondary()">稍后再说</button>
+        <button class="btn" id="updateGoBtn" onclick="updatePrimary()">立即更新</button>
       </div>
     </div>
   </div>
@@ -6282,17 +6316,28 @@
   darkQuery.addEventListener('change', onSystemThemeChange);
   // 安装包：系统切换深浅色时，原生壳调用这里
   window.__salarySystemTheme = onSystemThemeChange;
-  function openEffectsModal() { syncThemeDiag(); document.getElementById('effectsModal').classList.add('active'); }
+  function openEffectsModal() { syncThemeDiag(); syncUpdateState(); document.getElementById('effectsModal').classList.add('active'); }
   function closeEffectsModal() { document.getElementById('effectsModal').classList.remove('active'); }
 
   /* ---------- 安卓安装包：通过 GitHub 发行版检查更新 ----------
      网页是打进安装包的，所以"更新"就是安装包有了新版本。版本号只有一个来源：本页 <meta name="salary-app-version">，
      发行版的标签就是它前面加个 v（由 .github/workflows/android-release.yml 构建上传）。
-     网页版没有 window.SalaryApp（原生壳注入的桥），这一段在网页版里一行都不会运行 */
+     网页版没有 window.SalaryApp（原生壳注入的桥），这一段在网页版里一行都不会运行。
+     下载由原生壳自己做（MainActivity 里流式下载、断点续传），这一段只管显示和转达：原生随时把现状推过来
+     （window.__salaryUpdateState），也可以主动问（SalaryApp.getUpdateState）。原生给的状态：
+       none 没事 · downloading 正在下载 · paused 没下完（用户取消了，或者上次断了），能接着下 · failed 出错了，能接着下
+       ready 下好并校验过，等着装——这一份一直留在手机里，随时一键安装，绝不删掉重下 */
   const appBridge = window.SalaryApp && typeof window.SalaryApp.getVersionCode === 'function' ? window.SalaryApp : null;
   const RELEASE_API = 'https://api.github.com/repos/HuKernel/salary-app/releases/latest';
+  const RELEASE_DOWNLOAD = 'https://github.com/HuKernel/salary-app/releases/download/';
   const UPDATE_CHECK_KEY = 'salary_app_update_checked_at';
-  let pendingUpdate = null;                                               // 待下载的新版本 { version, url }
+  // 网页先更新了、壳还是老版本的时候，桥上没有这一套：退回老做法（交给系统下载器，点了就关弹窗）
+  const canSelfUpdate = !!(appBridge && typeof appBridge.getUpdateState === 'function' && typeof appBridge.downloadUpdate === 'function');
+  let pendingUpdate = null;                        // 发行版上的新版本 { version, url, release }
+  let updateState = { state: 'none' };             // 原生那边下载 / 安装包的现状（见上）
+  let updateReadyNotified = '';                    // 这个版本"下好了"的提示弹过一次了：不在每次回到前台时反复弹
+  let updateInstallLaunched = false;               // 刚刚调起过安装器：回到应用时还把弹窗摆出来，方便接着点（比如被安全功能拦了）
+  let updateReadyPrompt = false;                   // 有一份刚下好的还没提示过（在后台下完的，等回到前台再弹）
   // 版本号是 主.次.修订（如 1.0.0），按数字逐段比较新旧。不是这种写法的（比如早期 2026.12.27-apk.1 这样的日期编号）当作认不出来，不提示更新
   const isNewerVersion = (latest, current) => {
     const parse = v => { const m = /^(\d+)\.(\d+)\.(\d+)$/.exec(v || ''); return m ? m.slice(1).map(Number) : null; };
@@ -6317,12 +6362,24 @@
       .slice(0, 1500);
   };
 
+  const isApkUrl = url => /\.apk($|\?)/i.test(url || '');
+  const apkUrlFor = version => `${RELEASE_DOWNLOAD}v${version}/salary-app-${version}.apk`;   // 发行版附件的命名是固定的
+  const mbText = (done, total) => { const dec = total >= 10 * 1048576 ? 0 : 1; return (done / 1048576).toFixed(dec) + ' / ' + (total / 1048576).toFixed(dec) + ' MB'; };   // 0.8 / 1.8 MB：单位只写一次
+  // 原生给的 "Download/资产分配/salary-app-1.6.0.apk" 说成 "下载 / 资产分配"；别的地方原样显示
+  const publicFolderText = path => { const m = /^Download\/([^/]+)/i.exec(path || ''); return m ? `下载 / ${m[1]}` : (path || ''); };
+  // "下好了待安装"时的一句提示：尤其是调起过安装器又退回应用（被三星的"自动拦截程序"之类拦下）的时候，告诉用户安装包在哪、不用重下
+  const updateReadyHint = s => {
+    const folder = publicFolderText(s.publicPath);
+    const blocked = '若被系统安全功能拦截（如三星「设置 → 安全与隐私 → 自动拦截程序」），关闭拦截后点「立即安装」，或者去文件管理里点那个安装包即可，无需重新下载。';
+    return folder ? `安装包已同时存到手机「${folder}」文件夹。${blocked}` : blocked;
+  };
+
   function checkForUpdate(manual) {
     if (!appBridge) return Promise.resolve();
     const note = document.getElementById('appUpdateNote');
     const fail = () => {
       if (!manual) return;                                                // 后台自动检查失败就不打扰
-      if (note) note.textContent = '连接 GitHub 失败，请稍后再试';
+      if (note && updateState.state === 'none') note.textContent = '连接 GitHub 失败，请稍后再试';
       showToast('连接 GitHub 失败，请稍后再试', 2600);
     };
     if (manual && note) note.textContent = '正在检查…';
@@ -6333,34 +6390,177 @@
       .then(release => {
         const tag = release && typeof release.tag_name === 'string' ? release.tag_name.replace(/^v/, '') : '';
         const newer = isNewerVersion(tag, document.querySelector('meta[name="salary-app-version"]')?.content);
-        if (note) note.textContent = newer ? `有新版本 ${tag}` : '已是最新版本';
-        if (!newer) { if (manual) showToast('已是最新版本'); return; }
-        const apk = release && Array.isArray(release.assets) ? release.assets.find(a => /\.apk$/i.test(a.name || '')) : null;
-        pendingUpdate = { version: tag, url: apk ? apk.browser_download_url : (release.html_url || '') };
+        if (newer) {
+          const apk = release && Array.isArray(release.assets) ? release.assets.find(a => /\.apk$/i.test(a.name || '')) : null;
+          pendingUpdate = { version: tag, url: apk ? apk.browser_download_url : (release.html_url || ''), release };
+        }
+        // 顺便让原生看一眼本地：新版本装上了就清掉残留的安装包；有下好没装的就是 ready，按钮直接是"立即安装"，不会重下
+        syncUpdateState();
+        const ready = updateState.state === 'ready' && updateState.version;
+        if (note && !ready) note.textContent = newer ? `有新版本 ${tag}` : '已是最新版本';
+        if (!newer && !ready) { if (manual) showToast('已是最新版本'); return; }
         if (manual || !document.body.classList.contains('sheet-open')) openUpdateModal(release, tag);
         else showToast(`发现新版本 ${tag}，可在“显示与外观”里更新`, 4000);
       })
       .catch(fail);
   }
+  // 原生推过来的现状 / 主动问到的现状，都从这里进来：记下、把两处界面画一遍、该提示的提示
+  function applyUpdateState(s) {
+    if (!s || typeof s.state !== 'string') return;
+    const was = updateState.state;
+    updateState = s;
+    if (s.version && s.state !== 'none') {
+      // 本地有一份下好的 / 下了一半的，而发行版还没查过（或者本地这份更新）：先按本地知道的地址和版本号来，
+      // 不然"继续下载 / 重试 / 立即安装"不知道该对谁。发行版的说明等查到了再补上
+      if (!pendingUpdate || isNewerVersion(s.version, pendingUpdate.version)) {
+        pendingUpdate = { version: s.version, url: isApkUrl(s.url) ? s.url : apkUrlFor(s.version), release: pendingUpdate && pendingUpdate.release };
+      }
+    }
+    renderUpdateUI();
+    if (s.state !== 'ready') updateReadyNotified = '';                       // 又开始下了：下一次下好还要提示
+    // 刚下好（或者刚打开应用时发现有一份等着装）：弹窗醒目地提示一次。在后台 / 锁屏时下完的先记着，回到前台再提示；
+    // 同一个版本不在每次回到前台时反复弹，"显示与外观 → 安装包更新"那一行则一直是"立即安装"。
+    // 刚调起过安装器又回来的（比如被三星的安全功能拦了）也把弹窗摆回来，方便接着点
+    if (s.state === 'ready' && was !== 'ready') updateReadyPrompt = true;
+    if (s.state === 'ready' && updateReadyPrompt && !document.hidden && !document.body.classList.contains('sheet-open')) {
+      updateReadyPrompt = false;
+      if (updateReadyNotified !== s.version) { updateReadyNotified = s.version; openUpdateModal(); }
+    }
+    if (s.state === 'ready' && updateInstallLaunched && !document.hidden) { updateInstallLaunched = false; openUpdateModal(); }
+  }
+  function syncUpdateState() {
+    if (!canSelfUpdate) return;
+    try { applyUpdateState(JSON.parse(appBridge.getUpdateState() || '{}')); } catch (e) { /* 原生那边没答上来就保持原样 */ }
+  }
+  window.__salaryUpdateState = applyUpdateState;
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) syncUpdateState(); });   // 回到前台：在后台下完的就是这一下知道
+
+  // 一段文字链接：<p class="upd__links"> 里放几个 <button class="link">
+  const renderUpdateLinks = (el, links) => {
+    el.innerHTML = '';
+    links.forEach(([text, fn]) => {
+      const b = document.createElement('button');
+      b.type = 'button'; b.className = 'link'; b.textContent = text; b.onclick = fn;
+      el.appendChild(b);
+    });
+    el.hidden = links.length === 0;
+  };
+  // 按原生给的状态，把"发现新版本"弹窗和"显示与外观 → 安装包更新"那一行都画一遍
+  function renderUpdateUI() {
+    const s = updateState, st = s.state || 'none';
+    const ready = st === 'ready' && !!s.version;
+    const busy = st === 'downloading' || st === 'paused' || st === 'failed';
+    const total = Math.max(0, +s.total || 0), downloaded = Math.max(0, +s.downloaded || 0);
+    const known = ready || total > 0;
+    const percent = known && total > 0 ? Math.min(100, Math.floor(downloaded / total * 100)) : 0;
+    const progressText = st === 'downloading'
+      ? (known ? `正在下载 ${percent}% · ${mbText(downloaded, total)}` : '正在连接…')
+      : st === 'paused' ? `已暂停${known ? ` · 已下载 ${percent}%` : ''}，可以从断点接着下`
+      : st === 'failed' ? `下载失败：${s.error || '网络问题'}。可以重试（从断点接着下），或者用系统浏览器下载` : '';
+    const links = [];
+    const url = pendingUpdate && pendingUpdate.url || '';
+    if (busy && isApkUrl(url)) links.push(['下载太慢？用系统浏览器下载', () => appBridge.openUrl(url)]);   // 国内直连卡死时的兜底
+    if (ready) links.push(['重新下载', () => startAppUpdate(true)]);                                 // 真想重下的时候用
+
+    const paintProgress = (wrap, fill, text, textEl) => {
+      wrap.hidden = !busy;
+      fill.parentElement.classList.toggle('is-wait', st === 'downloading' && !known);   // 还不知道总长度：来回滑的一条
+      fill.style.setProperty('--p', known ? (percent / 100).toFixed(3) : '0');
+      if (textEl) textEl.textContent = progressText;
+    };
+
+    // 弹窗
+    const go = document.getElementById('updateGoBtn'), later = document.getElementById('updateLaterBtn');
+    if (go && pendingUpdate) {
+      document.getElementById('updateSummary').textContent =
+        `新版本 ${pendingUpdate.version} · 当前版本 ${appBridge.getVersionName()}${ready ? ' · 已下载完成' : ''}`;
+      const text = releaseNotes(pendingUpdate.release && pendingUpdate.release.body), notesEl = document.getElementById('updateNotes');
+      notesEl.textContent = text;
+      notesEl.hidden = !text;
+      const wrap = document.getElementById('updateProgress');
+      paintProgress(wrap, document.getElementById('updateBarFill'), progressText, document.getElementById('updateProgressText'));
+      const hint = document.getElementById('updateHint');
+      hint.textContent = ready ? updateReadyHint(s) : '';
+      hint.hidden = !ready;
+      renderUpdateLinks(document.getElementById('updateLinks'), links);
+      // 主按钮：没下 → 立即更新；正在下 → 后台下载（关掉弹窗，接着下）；没下完 / 失败 → 继续下载 / 重试；下好了 → 已下载完成，立即安装
+      // 次按钮：平时是"稍后再说"，正在下载时是"取消下载"（下了一半的留着，能接着下）
+      const second = later;
+      if (ready) { go.textContent = '已下载完成，立即安装'; go.onclick = installUpdate; }
+      else if (st === 'downloading') { go.textContent = '后台下载'; go.onclick = closeUpdateModal; }
+      else if (st === 'paused') { go.textContent = '继续下载'; go.onclick = () => startAppUpdate(false); }
+      else if (st === 'failed') { go.textContent = '重试'; go.onclick = () => startAppUpdate(false); }
+      else { go.textContent = isApkUrl(pendingUpdate.url) ? '立即更新' : '去下载'; go.onclick = () => startAppUpdate(false); }
+      if (second) {
+        second.textContent = st === 'downloading' ? '取消下载' : '稍后再说';
+        second.onclick = st === 'downloading' ? cancelAppUpdate : closeUpdateModal;
+      }
+    }
+
+    // "显示与外观 → 安装包更新"那一行
+    const note = document.getElementById('appUpdateNote'), btn = document.getElementById('appUpdateBtn');
+    if (note && btn) {
+      btn.classList.remove('is-ready');
+      if (ready) {
+        note.textContent = `新版本 ${s.version} 已下载完成，点一下就能安装`;
+        btn.textContent = `立即安装 ${s.version}`;
+        btn.classList.add('is-ready');
+        btn.onclick = installUpdate;
+      } else if (st === 'downloading') {
+        note.textContent = progressText;
+        btn.textContent = '取消';
+        btn.onclick = cancelAppUpdate;
+      } else if (st === 'paused' || st === 'failed') {
+        note.textContent = progressText;
+        btn.textContent = st === 'paused' ? '继续下载' : '重试';
+        btn.onclick = () => startAppUpdate(false);
+      } else {
+        if (pendingUpdate) note.textContent = `有新版本 ${pendingUpdate.version}`;
+        btn.textContent = '检查更新';
+        btn.onclick = () => checkForUpdate(true);
+      }
+      paintProgress(document.getElementById('appUpdateProgress'), document.getElementById('appUpdateBarFill'), progressText);
+      const hint = document.getElementById('appUpdateHint');
+      hint.textContent = ready ? updateReadyHint(s) : '';
+      hint.hidden = !ready;
+      renderUpdateLinks(document.getElementById('appUpdateLinks'), links);
+    }
+  }
+  // 弹窗。带参数是刚查到新版本（发行版信息 + 版本号）；不带参数是按手头知道的信息画（本地已经下好的那种）
   function openUpdateModal(release, tag) {
     const modal = document.getElementById('updateModal');
-    if (!modal || !pendingUpdate) return;
-    document.getElementById('updateSummary').textContent = `新版本 ${tag} · 当前版本 ${appBridge.getVersionName()}`;
-    const text = releaseNotes(release && release.body), notesEl = document.getElementById('updateNotes');
-    notesEl.textContent = text;
-    notesEl.hidden = !text;
-    document.getElementById('updateGoBtn').textContent = /\.apk$/i.test(pendingUpdate.url) ? '立即更新' : '去下载';
+    if (!modal || !appBridge) return;
+    const info = release || {};
+    const version = tag || (pendingUpdate && pendingUpdate.version);
+    if (version) {
+      const assets = Array.isArray(info.assets) ? info.assets : null;
+      const apk = assets ? assets.find(a => /\.apk$/i.test(a.name || '')) : null;
+      const url = apk ? apk.browser_download_url : (info.html_url || (pendingUpdate && pendingUpdate.version === version && pendingUpdate.url) || '');
+      pendingUpdate = { version, url, release: release || (pendingUpdate && pendingUpdate.release) || null };
+    }
+    if (!pendingUpdate) return;
+    renderUpdateUI();
     modal.classList.add('active');
   }
   function closeUpdateModal() { document.getElementById('updateModal').classList.remove('active'); }
-  function startAppUpdate() {
+  // 开始下载（或者从断点接着下）。force：本地已经有一份下好的也不要了，重新下载
+  function startAppUpdate(force) {
     if (!appBridge || !pendingUpdate) { closeUpdateModal(); return; }
     const url = pendingUpdate.url;
+    if (!isApkUrl(url)) { appBridge.openUrl(url); return; }               // 发行版没有附带安装包：去页面上下载
+    if (canSelfUpdate) { appBridge.downloadUpdate(url, pendingUpdate.version, !!force); return; }   // 弹窗不关：原地变成下载进度
+    appBridge.downloadUpdate(url);                                        // 老版本的壳：交给系统下载器，点了就关
     closeUpdateModal();
-    // 原生负责下载并调起系统安装器；没有安装包附件时打开发行版页面
-    if (/\.apk$/i.test(url)) appBridge.downloadUpdate(url);
-    else appBridge.openUrl(url);
   }
+  function cancelAppUpdate() { if (canSelfUpdate) appBridge.cancelUpdateDownload(); }
+  function installUpdate() {
+    if (!canSelfUpdate) { startAppUpdate(false); return; }
+    updateInstallLaunched = true;                                         // 回到应用时还显示着弹窗（见 applyUpdateState）
+    appBridge.installUpdate();
+  }
+  // 弹窗里的两个按钮按状态各干各的（见 renderUpdateUI）：这里是结构里写死的 onclick 的去处
+  function updatePrimary() { const fn = document.getElementById('updateGoBtn').onclick; if (fn) fn(); }
+  function updateSecondary() { const fn = document.getElementById('updateLaterBtn').onclick; if (fn) fn(); }
   // 启动后过一会儿在后台看一眼有没有新版本，最多 12 小时一次
   function autoCheckUpdate() {
     if (!appBridge) return;
@@ -6991,6 +7191,7 @@
     if (versionEl) versionEl.textContent = document.querySelector('meta[name="salary-app-version"]')?.content || '';
     // "检查更新""自动备份"这些行只在安卓安装包里有意义
     if (appBridge) $$('.set--app').forEach(row => row.classList.add('is-in-app'));
+    if (canSelfUpdate) setTimeout(syncUpdateState, 1500);                     // 本地有一份下好没装的安装包时，弹窗提示一次、那一行变成"立即安装"
     syncThemeDiag();
     syncAutoBackupUI();
     syncReminderUI();

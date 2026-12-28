@@ -3,12 +3,13 @@ package com.hukernel.salary;
 import android.Manifest;
 import android.app.DownloadManager;
 import android.app.KeyguardManager;
-import android.content.BroadcastReceiver;
+import android.content.ContentResolver;
+import android.content.ContentUris;
 import android.content.ContentValues;
 import android.content.Context;
 import android.content.Intent;
-import android.content.IntentFilter;
 import android.content.SharedPreferences;
+import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
 import android.content.res.Configuration;
 import android.database.Cursor;
@@ -18,6 +19,7 @@ import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Environment;
+import android.os.SystemClock;
 import android.provider.MediaStore;
 import android.provider.Settings;
 import android.util.Base64;
@@ -54,11 +56,19 @@ import androidx.core.view.WindowInsetsCompat;
 import androidx.fragment.app.FragmentActivity;
 import androidx.webkit.WebViewAssetLoader;
 
+import org.json.JSONException;
 import org.json.JSONObject;
 
 import java.io.File;
+import java.io.FileInputStream;
 import java.io.FileOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
 import java.io.OutputStream;
+import java.net.HttpURLConnection;
+import java.net.SocketTimeoutException;
+import java.net.URL;
+import java.net.UnknownHostException;
 
 /**
  * 安卓安装包的外壳：把仓库里的网页（salary.html）装进应用，用一个 WebView 显示。
@@ -75,7 +85,21 @@ public class MainActivity extends FragmentActivity {
     private static final String ASSET_HOST = "appassets.androidplatform.net";
     private static final String START_URL = "https://" + ASSET_HOST + "/salary/salary.html";
     private static final String APK_MIME = "application/vnd.android.package-archive";
-    private static final String UPDATE_FILE = "salary-app-update.apk";
+    /* 应用内更新（见下面"应用内更新"一段）：下好的安装包放在应用私有目录的 update/ 子目录里（FileProvider 只开放这一个目录） */
+    private static final String UPDATE_DIR = "update";
+    private static final String UPDATE_APK = "salary-app-update.apk";            // 下好并校验过的安装包：留着随时一键安装
+    private static final String UPDATE_PART = "salary-app-update.apk.part";      // 还没下完的那一段：断了能接着下
+    private static final String UPDATE_PUBLIC_PREFIX = "salary-app-";            // 公开"下载"目录里那一份的文件名开头（salary-app-<版本>.apk）
+    private static final String PREFS_UPDATE = "update";
+    private static final String KEY_UPDATE_URL = "url";                          // .part / 安装包对应的下载地址（同一个地址才能接着下）
+    private static final String KEY_UPDATE_VERSION = "version";                  // 它是哪个版本（版本名）
+    private static final String KEY_UPDATE_TOTAL = "total";                      // .part 对应的文件总长度（没下完时给页面显示进度用）
+    private static final String KEY_UPDATE_PUBLIC = "public";                    // 公开"下载"目录里那一份存到了哪
+    /** 给页面的状态：没事 / 正在下载 / 没下完（用户取消了或者断了，能接着下）/ 出错了（能接着下）/ 下好校验过、等着装 */
+    private static final String STATE_NONE = "none", STATE_DOWNLOADING = "downloading", STATE_PAUSED = "paused",
+            STATE_FAILED = "failed", STATE_READY = "ready";
+    /** 下载进度推给页面的最小间隔（毫秒）；状态变化不等，马上推 */
+    private static final long UPDATE_PUSH_INTERVAL = 150;
     /** 只允许打开 / 安装本项目 GitHub 发行版里的东西 */
     private static final String RELEASE_PAGE_PREFIX = "https://github.com/HuKernel/salary-app/releases";
     private static final String RELEASE_DOWNLOAD_PREFIX = RELEASE_PAGE_PREFIX + "/download/";
@@ -102,8 +126,21 @@ public class MainActivity extends FragmentActivity {
     private String lastSavedUri;
     private ValueCallback<Uri[]> fileCallback;
     private Uri pendingInstall;
-    private long updateDownloadId = -1;
-    private BroadcastReceiver downloadReceiver;
+
+    /** 应用内更新的现状。下载线程和界面线程都会碰，全都锁在 updateLock 上（volatile 的那几个除外，它们只做单向的信号） */
+    private final Object updateLock = new Object();
+    private String updateState = STATE_NONE;
+    private long updateDownloaded = 0, updateTotal = 0;
+    private String updateUrl = null;             // 正在下 / 下了一半 / 下好的那个安装包的下载地址
+    private String updateVersion = null;         // 它是哪个版本（版本名）
+    private String updateError = null;           // 下载失败的原因（已经是一句给用户看的话）
+    private String updatePublicPath = null;      // 公开"下载"目录里那一份存到了哪（没存成是 null）
+    private int updateGeneration = 0;            // 每开始 / 停止一次下载加一：过期的线程发现自己不是最新那一次就停手，不再改状态
+    private Thread updateThread = null;
+    private volatile HttpURLConnection updateConnection = null;   // 取消时从界面线程 disconnect()：堵着的 read 立刻返回
+    private volatile boolean updateCancelRequested = false;
+    private volatile long updateLastPush = 0;    // 上一次推进度的时间（下载线程上记，省得往界面线程灌一堆重复的）
+    private boolean resumed = false;             // 活动在前台：下完那一刻要不要马上调起安装器看它
     private boolean pageReady = false;      // 网页加载完了（至少执行到了脚本末尾）
     private boolean pagePainted = false;    // 网页已经画出第一帧带内容的画面
     private View splashHold;                // Android 12 起接管过来的系统启动画面：留着它，等网页画出第一帧再撤
@@ -156,6 +193,9 @@ public class MainActivity extends FragmentActivity {
         webView = findViewById(R.id.web);
         setupWindowInsets();
         applySystemBars();
+        // 应用内更新：本地要是留着一份安装包，新版本已经装上了就清掉，还没装就让页面知道随时可以一键安装
+        migrateLegacyUpdate();
+        refreshUpdateState();
         // Android 12 起系统的启动画面在"应用画出第一帧"时就撤，而那一刻网页还没画出来，中间是一段只有底色的空白。
         // 把启动画面留住，等网页画出第一帧（Bridge.pagePainted）再淡出
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) holdSplash();
@@ -368,10 +408,15 @@ public class MainActivity extends FragmentActivity {
         }
         // 提醒的闹钟按设置再对一遍（开机、权限变了之后可能已经被系统清掉了）
         ReminderScheduler.ensure(this);
+        // 回到前台：本地有没有下好没装的安装包再看一眼（在后台下完的就是靠这一下让页面提示的）
+        resumed = true;
+        refreshUpdateState();
+        pushUpdateState();
     }
 
     @Override
     protected void onPause() {
+        resumed = false;
         if (internalLaunch) pausedSinceLaunch = true;
         if (lockEnabled) {
             // 要离开应用了：先盖上遮罩，并且不让系统把内容截进"最近任务"
@@ -384,10 +429,7 @@ public class MainActivity extends FragmentActivity {
 
     @Override
     protected void onDestroy() {
-        if (downloadReceiver != null) {
-            unregisterReceiver(downloadReceiver);
-            downloadReceiver = null;
-        }
+        cancelUpdateDownload();             // 活动没了下载线程也停（下了一半的 .part 留着，下次接着下）
         if (webView != null) {
             webView.removeJavascriptInterface("SalaryApp");
             webView.destroy();
@@ -819,11 +861,33 @@ public class MainActivity extends FragmentActivity {
             });
         }
 
-        /** 下载发行版里的新安装包，下载完调起系统安装器 */
+        /** 更新的现状（JSON：state / version / downloaded / total / percent / publicPath / error / url，见 updateStateJson）。
+         *  每次都先看一眼本地：新版本已经装上了就清掉残留的安装包，有下好没装的就是 ready（页面启动、回到前台、
+         *  打开"显示与外观"、点"检查更新"时都会来问） */
         @JavascriptInterface
-        public void downloadUpdate(String url) {
+        public String getUpdateState() {
+            refreshUpdateState();
+            return updateStateJson();
+        }
+
+        /** 下载（或者从断点接着下）发行版里的新安装包。本地已经有下好、校验过的新版安装包而又没要求重来（force）时什么都不做：
+         *  那一份是留着随时一键安装的，绝不删掉重下 */
+        @JavascriptInterface
+        public void downloadUpdate(String url, String version, boolean force) {
             if (url == null || !url.startsWith(RELEASE_DOWNLOAD_PREFIX)) return;
-            runOnUiThread(() -> startUpdateDownload(url));
+            runOnUiThread(() -> beginUpdateDownload(url, version, force));
+        }
+
+        /** 不下了：下了一半的留着，下次从断点接着下 */
+        @JavascriptInterface
+        public void cancelUpdateDownload() {
+            runOnUiThread(MainActivity.this::cancelUpdateDownload);
+        }
+
+        /** 装本地那份下好的新版本（调起系统安装器；第一次会先去系统设置里允许"安装未知应用"） */
+        @JavascriptInterface
+        public void installUpdate() {
+            runOnUiThread(MainActivity.this::installUpdate);
         }
 
         /** 在系统浏览器里打开一个发行版页面（发行版没有附带安装包时，让用户去页面上下载） */
@@ -931,54 +995,486 @@ public class MainActivity extends FragmentActivity {
         return cleaned.length() > 120 ? cleaned.substring(cleaned.length() - 120) : cleaned;
     }
 
-    private void startUpdateDownload(String url) {
-        DownloadManager manager = (DownloadManager) getSystemService(DOWNLOAD_SERVICE);
-        if (manager == null) {
-            toast(R.string.update_download_failed);
-            return;
-        }
-        File old = new File(getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS), UPDATE_FILE);
-        if (old.exists()) old.delete();                        // 上次没装成的包，先清掉
+    /* ---------- 应用内更新：原生自己流式下载 ----------
+       原来是交给系统的 DownloadManager：国内连 GitHub 慢，切到后台 / 锁屏容易被挂起；在后台下完了，Android 10+ 又不让后台应用
+       拉起安装器，回到应用里毫无反应（下载记录还只存在内存里）；三星的"自动拦截程序"拦下安装器之后再去点"立即更新"，
+       还会把刚下好的包删掉重下。现在由这里用一个后台线程直接下（HttpURLConnection，跟住 GitHub 发行版到对象存储的 302），
+       支持断点续传，进度实时推给页面；下完先校验（是本应用的包、版本号要比现在装着的新）才改名成正式的安装包，
+       这一份一直留着随时一键安装，另外往公开的"下载 / 资产分配"存一份，被安全功能拦下时用户自己也能找到它 */
 
-        DownloadManager.Request request = new DownloadManager.Request(Uri.parse(url));
-        request.setTitle(getString(R.string.update_notification_title));
-        request.setDescription(getString(R.string.update_notification_text));
-        request.setMimeType(APK_MIME);
-        request.setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);
-        request.setDestinationInExternalFilesDir(this, Environment.DIRECTORY_DOWNLOADS, UPDATE_FILE);
-        updateDownloadId = manager.enqueue(request);
+    private File updateApkFile() { return new File(getFilesDir(), UPDATE_DIR + "/" + UPDATE_APK); }
+    private File updatePartFile() { return new File(getFilesDir(), UPDATE_DIR + "/" + UPDATE_PART); }
+    private SharedPreferences updatePrefs() { return getSharedPreferences(PREFS_UPDATE, MODE_PRIVATE); }
 
-        if (downloadReceiver == null) {
-            downloadReceiver = new BroadcastReceiver() {
-                @Override
-                public void onReceive(Context context, Intent intent) {
-                    long id = intent.getLongExtra(DownloadManager.EXTRA_DOWNLOAD_ID, -1);
-                    if (id == updateDownloadId) onUpdateDownloaded();
-                }
-            };
-            ContextCompat.registerReceiver(this, downloadReceiver,
-                    new IntentFilter(DownloadManager.ACTION_DOWNLOAD_COMPLETE), ContextCompat.RECEIVER_EXPORTED);
-        }
-        toast(R.string.update_download_started);
+    /** 安装包所在的子目录（FileProvider 只开放它）。建不出来返回 false */
+    private boolean ensureUpdateDir() {
+        File dir = updateApkFile().getParentFile();
+        return dir == null || dir.isDirectory() || dir.mkdirs();
     }
 
-    private void onUpdateDownloaded() {
-        DownloadManager manager = (DownloadManager) getSystemService(DOWNLOAD_SERVICE);
-        if (manager != null) {
-            try (Cursor cursor = manager.query(new DownloadManager.Query().setFilterById(updateDownloadId))) {
-                if (cursor != null && cursor.moveToFirst()
-                        && cursor.getInt(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS))
-                        == DownloadManager.STATUS_SUCCESSFUL) {
-                    File file = new File(getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS), UPDATE_FILE);
-                    Uri uri = FileProvider.getUriForFile(this, getPackageName() + ".fileprovider", file);
-                    installApk(uri);
+    /** 读一个安装包文件的信息（不安装）。坏包、半截包系统解析不了：返回 null */
+    @SuppressWarnings("deprecation")
+    private PackageInfo readArchive(String path) {
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                return getPackageManager().getPackageArchiveInfo(path, PackageManager.PackageInfoFlags.of(0));
+            }
+            return getPackageManager().getPackageArchiveInfo(path, 0);
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    @SuppressWarnings("deprecation")
+    private static long versionCodeOf(PackageInfo info) {
+        return Build.VERSION.SDK_INT >= Build.VERSION_CODES.P ? info.getLongVersionCode() : info.versionCode;
+    }
+
+    /** 这个包是不是本应用的、而且比现在装着的版本新（防坏包 / 半截包 / 旧包） */
+    private boolean isNewerApk(PackageInfo info) {
+        return info != null && getPackageName().equals(info.packageName) && versionCodeOf(info) > BuildConfig.VERSION_CODE;
+    }
+
+    /** 看一眼本地：新版本已经装上了就把残留的安装包清掉；有下好没装的就是 ready；有下了一半的就是 paused。
+     *  正在下载时什么都不改（状态由下载线程说了算）；刚失败的留着失败的原因，不清成 paused */
+    private void refreshUpdateState() {
+        synchronized (updateLock) {
+            if (STATE_DOWNLOADING.equals(updateState) || STATE_FAILED.equals(updateState)) return;
+            SharedPreferences prefs = updatePrefs();
+            File apk = updateApkFile(), part = updatePartFile();
+            PackageInfo info = apk.isFile() ? readArchive(apk.getPath()) : null;
+            if (apk.isFile() && !isNewerApk(info)) {                    // 新版本已经装上了（或者包坏了）：残留的清掉
+                clearUpdateFiles(prefs);
+                return;
+            }
+            if (apk.isFile()) {                                          // 下好校验过、还没装：随时可以一键安装
+                updateState = STATE_READY;
+                updateVersion = info.versionName == null ? prefs.getString(KEY_UPDATE_VERSION, "") : info.versionName;
+                updateUrl = prefs.getString(KEY_UPDATE_URL, null);
+                updatePublicPath = prefs.getString(KEY_UPDATE_PUBLIC, null);
+                updateDownloaded = updateTotal = apk.length();
+                return;
+            }
+            if (part.isFile() && part.length() > 0 && prefs.getString(KEY_UPDATE_URL, null) != null) {   // 上次下了一半：能接着下
+                updateState = STATE_PAUSED;
+                updateVersion = prefs.getString(KEY_UPDATE_VERSION, null);
+                updateUrl = prefs.getString(KEY_UPDATE_URL, null);
+                updatePublicPath = null;
+                updateDownloaded = part.length();
+                updateTotal = prefs.getLong(KEY_UPDATE_TOTAL, 0);
+                return;
+            }
+            clearUpdateFiles(prefs);                                     // 什么都没有（.part 没有对应的地址，是过期的）
+        }
+    }
+
+    /** 安装包、没下完的那一段、记着的地址全部清掉，回到 none（调用方拿着 updateLock） */
+    private void clearUpdateFiles(SharedPreferences prefs) {
+        updateApkFile().delete();
+        updatePartFile().delete();
+        prefs.edit().clear().apply();
+        updateState = STATE_NONE;
+        updateUrl = updateVersion = updateError = updatePublicPath = null;
+        updateDownloaded = updateTotal = 0;
+    }
+
+    /** 开始下载（界面线程）。force：不要本地那份了，重新下载 */
+    private void beginUpdateDownload(String url, String version, boolean force) {
+        synchronized (updateLock) {
+            if (STATE_DOWNLOADING.equals(updateState) && url.equals(updateUrl)) return;   // 已经在下这一个了
+            SharedPreferences prefs = updatePrefs();
+            if (!force) {
+                File apk = updateApkFile();
+                if (apk.isFile() && isNewerApk(readArchive(apk.getPath()))) {            // 本地已经有下好的新版安装包：绝不重下
+                    updateState = STATE_NONE;
+                    refreshUpdateState();                                              // 按"下好没装"重算一遍（synchronized 可以重入）
+                    pushUpdateState();
                     return;
                 }
+            }
+            stopUpdateThread();                                                        // 正在下别的版本：先停
+            if (force) clearUpdateFiles(prefs);                                        // 用户要求重来：本地那份不要了
+            File part = updatePartFile();
+            if (part.isFile() && !url.equals(prefs.getString(KEY_UPDATE_URL, null))) {   // 下了一半的是别的地址的：不要了
+                part.delete();
+                prefs.edit().remove(KEY_UPDATE_TOTAL).apply();
+            }
+            updateState = STATE_DOWNLOADING;
+            updateUrl = url;
+            updateVersion = version;
+            updateError = null;
+            updatePublicPath = null;
+            updateDownloaded = part.isFile() ? part.length() : 0;
+            updateTotal = prefs.getLong(KEY_UPDATE_TOTAL, 0);
+            updateCancelRequested = false;
+            final int gen = ++updateGeneration;
+            updateThread = new Thread(() -> updateDownloadLoop(url, version, gen), "salary-update");
+            updateThread.start();
+        }
+        pushUpdateState();
+    }
+
+    /** 停掉正在跑的下载线程（调用方拿着 updateLock）：它读不到数据就自己发现过期了、不再改状态 */
+    private void stopUpdateThread() {
+        updateGeneration++;
+        updateCancelRequested = true;
+        HttpURLConnection conn = updateConnection;
+        updateConnection = null;
+        if (conn != null) {
+            try {
+                conn.disconnect();
             } catch (Exception ignored) {
-                // 查不到下载记录或文件没了：按失败处理
+                // 早就断开了
             }
         }
-        toast(R.string.update_download_failed);
+    }
+
+    /** 不下了（界面线程）：线程停掉，下了一半的留着，状态是 paused */
+    private void cancelUpdateDownload() {
+        synchronized (updateLock) {
+            if (!STATE_DOWNLOADING.equals(updateState)) return;
+            stopUpdateThread();
+            updateState = STATE_PAUSED;
+            File part = updatePartFile();
+            updateDownloaded = part.isFile() ? part.length() : 0;
+        }
+        pushUpdateState();
+    }
+
+    /** 调起系统安装器装本地那份下好的新版本（界面线程） */
+    private void installUpdate() {
+        File apk = updateApkFile();
+        if (!apk.isFile() || isFinishing()) return;
+        Uri uri;
+        try {
+            uri = FileProvider.getUriForFile(this, getPackageName() + ".fileprovider", apk);
+        } catch (Exception e) {
+            return;                                     // file_paths.xml 没开放这个目录
+        }
+        installApk(uri);
+    }
+
+    /** 下好了（界面线程）。这一刻应用正在前台、没锁着，就顺手调起一次安装器；在后台 / 锁屏时不强拉——Android 10+ 会把
+     *  后台应用拉起安装器的请求直接吞掉——回到前台时页面会把"已下载完成，立即安装"醒目地摆出来 */
+    private void onUpdateReady() {
+        if (!resumed || locked || isFinishing()) return;
+        installUpdate();
+    }
+
+    /** 下载线程：从 url 下（或者接着）写到 .part，下完校验、改名、存公开的一份；状态变了推给页面 */
+    private void updateDownloadLoop(String url, String version, final int gen) {
+        SharedPreferences prefs = updatePrefs();
+        File part = updatePartFile();
+        HttpURLConnection conn = null;
+        String outcome = STATE_FAILED, error = null;
+        try {
+            if (!ensureUpdateDir()) throw new IOException("mkdir");
+            long have = 0;
+            if (part.isFile() && url.equals(prefs.getString(KEY_UPDATE_URL, null))) have = part.length();   // 上次下了一半的同一个地址：接着下
+            else {
+                part.delete();
+                prefs.edit().remove(KEY_UPDATE_TOTAL).apply();
+            }
+            // 记下这一段是哪个地址、哪个版本的：断了（锁屏、断网、进程被杀）之后回来才接得上
+            prefs.edit().putString(KEY_UPDATE_URL, url).putString(KEY_UPDATE_VERSION, version).apply();
+
+            conn = openUpdateConnection(url, have > 0 ? "bytes=" + have + "-" : null);
+            if (!adoptConnection(conn, gen)) throw new IOException("cancelled");
+            int code = conn.getResponseCode();
+            boolean append = code == 206 && have > 0;                   // 206：接着写；200：服务器不支持续传（或者文件换了），从头写
+            if (!append && code == 416 && have > 0) {                   // 已有的那一段对不上（文件换了、或者其实已经下完）：删掉从头来
+                conn.disconnect();
+                part.delete();
+                have = 0;
+                conn = openUpdateConnection(url, null);
+                if (!adoptConnection(conn, gen)) throw new IOException("cancelled");
+                code = conn.getResponseCode();
+            }
+            if (!append && code != 200) throw new IOException("HTTP " + code);
+            long length = Math.max(0, conn.getContentLengthLong());
+            long total = append ? contentRangeTotal(conn.getHeaderField("Content-Range"), have + length) : length;
+            prefs.edit().putLong(KEY_UPDATE_TOTAL, total).apply();
+            synchronized (updateLock) {
+                if (gen == updateGeneration) {
+                    updateDownloaded = append ? have : 0;
+                    updateTotal = total;
+                }
+            }
+            publishUpdateProgress(true);
+            try (InputStream in = conn.getInputStream(); OutputStream out = new FileOutputStream(part, append)) {
+                byte[] buffer = new byte[64 * 1024];
+                int n;
+                while ((n = in.read(buffer)) > 0) {
+                    out.write(buffer, 0, n);
+                    have += n;
+                    synchronized (updateLock) {
+                        if (gen == updateGeneration) updateDownloaded = have;
+                    }
+                    publishUpdateProgress(false);
+                    if (gen != updateGeneration || updateCancelRequested) break;
+                }
+            }
+            if (gen != updateGeneration) return;                        // 过期了：状态已经由停它的那一方改好
+            if (updateCancelRequested) {
+                outcome = STATE_PAUSED;
+            } else {
+                error = finishUpdateDownload(part, url, version);
+                outcome = error == null ? STATE_READY : STATE_FAILED;
+            }
+        } catch (Exception e) {
+            outcome = (gen != updateGeneration || updateCancelRequested) ? STATE_PAUSED : STATE_FAILED;
+            error = STATE_FAILED.equals(outcome) ? describeUpdateError(e) : null;
+        } finally {
+            try {
+                conn.disconnect();
+            } catch (Exception ignored) {
+                // 没连上
+            }
+            synchronized (updateLock) {
+                if (gen == updateGeneration) {
+                    updateConnection = null;
+                    updateThread = null;
+                    updateState = outcome;
+                    updateError = error;
+                }
+            }
+        }
+        final boolean ready = STATE_READY.equals(outcome);
+        runOnUiThread(() -> {
+            pushUpdateState();
+            if (ready) onUpdateReady();
+        });
+    }
+
+    /** 下载线程记下自己当前的连接（取消的时候要断开它）；发现自己已经过期就把它断开、返回 false */
+    private boolean adoptConnection(HttpURLConnection conn, int gen) {
+        synchronized (updateLock) {
+            if (gen != updateGeneration) {
+                conn.disconnect();
+                return false;
+            }
+            updateConnection = conn;
+            return true;
+        }
+    }
+
+    /** 打开下载连接：自己跟重定向（GitHub 发行版的地址会 302 到对象存储上），每一跳都带着续传的 Range；
+     *  15 秒连不上、20 秒读不到数据算超时 */
+    private HttpURLConnection openUpdateConnection(String address, String range) throws IOException {
+        String current = address;
+        for (int hop = 0; hop < 6; hop++) {
+            URL url = new URL(current);
+            if (!"https".equals(url.getProtocol())) throw new IOException("not https");   // 第一跳的地址已经限定在发行版里，之后的也只走 https
+            HttpURLConnection conn = (HttpURLConnection) url.openConnection();
+            conn.setInstanceFollowRedirects(false);
+            conn.setConnectTimeout(15000);
+            conn.setReadTimeout(20000);
+            conn.setRequestProperty("User-Agent", "salary-app/" + BuildConfig.VERSION_NAME + " (Android " + Build.VERSION.SDK_INT + ")");
+            conn.setRequestProperty("Accept-Encoding", "identity");     // 不要 gzip：二进制的安装包按原始长度算进度和续传
+            if (range != null) conn.setRequestProperty("Range", range);
+            int code = conn.getResponseCode();
+            if (code == HttpURLConnection.HTTP_MOVED_PERM || code == HttpURLConnection.HTTP_MOVED_TEMP
+                    || code == HttpURLConnection.HTTP_SEE_OTHER || code == 307 || code == 308) {
+                String location = conn.getHeaderField("Location");
+                conn.disconnect();
+                if (location == null || location.isEmpty()) throw new IOException("redirect without Location");
+                current = new URL(url, location).toString();
+                continue;
+            }
+            if (code >= 400 && code != 416) {                   // 416（已有的那一段对不上）交给调用方：它删掉 .part 从头来
+                conn.disconnect();
+                throw new IOException("HTTP " + code);
+            }
+            return conn;
+        }
+        throw new IOException("too many redirects");
+    }
+
+    /** Content-Range: bytes 100-999/1234 里的总长度（1234）；服务器没给（"*"）就用 fallback */
+    private static long contentRangeTotal(String header, long fallback) {
+        if (header == null) return fallback;
+        int slash = header.lastIndexOf('/');
+        if (slash < 0) return fallback;
+        try {
+            return Math.max(0, Long.parseLong(header.substring(slash + 1).trim()));
+        } catch (NumberFormatException e) {
+            return fallback;
+        }
+    }
+
+    /** 下载线程上：把进度推给页面（最多每 150 毫秒一次；状态变化不等） */
+    private void publishUpdateProgress(boolean force) {
+        long now = SystemClock.uptimeMillis();
+        if (!force && now - updateLastPush < UPDATE_PUSH_INTERVAL) return;
+        updateLastPush = now;
+        runOnUiThread(MainActivity.this::pushUpdateState);
+    }
+
+    /** 把现状推给页面（界面线程）：页面上的 window.__salaryUpdateState 接住 */
+    private void pushUpdateState() {
+        WebView view = webView;
+        if (view == null || !pageReady) return;
+        view.evaluateJavascript("(function(){try{window.__salaryUpdateState&&window.__salaryUpdateState(" + updateStateJson()
+                + ")}catch(e){}})()", null);
+    }
+
+    private String updateStateJson() {
+        synchronized (updateLock) {
+            try {
+                return new JSONObject()
+                        .put("state", updateState)
+                        .put("version", updateVersion == null ? "" : updateVersion)
+                        .put("downloaded", updateDownloaded)
+                        .put("total", updateTotal)
+                        .put("percent", updateTotal > 0 ? (int) Math.min(100, updateDownloaded * 100 / updateTotal) : 0)
+                        .put("publicPath", updatePublicPath == null ? "" : updatePublicPath)
+                        .put("error", updateError == null ? "" : updateError)
+                        .put("url", updateUrl == null ? "" : updateUrl)
+                        .toString();
+            } catch (JSONException e) {
+                return "{\"state\":\"none\"}";
+            }
+        }
+    }
+
+    /** 下完了（下载线程上）：校验——是本应用的包、版本号要比现在装着的新；通过才改名成正式的安装包，
+     *  再往公开的"下载 / 资产分配"存一份。返回 null 表示成功，否则是失败的原因 */
+    private String finishUpdateDownload(File part, String url, String version) {
+        PackageInfo info = readArchive(part.getPath());
+        if (!isNewerApk(info)) {
+            part.delete();
+            prefsForgetPart();
+            return getString(R.string.update_error_package);
+        }
+        File apk = updateApkFile();
+        if (apk.isFile()) {
+            PackageInfo old = readArchive(apk.getPath());
+            if (isNewerApk(old) && versionCodeOf(old) >= versionCodeOf(info)) {    // 已经有一份一样新（或者更新）的了：留着那份
+                part.delete();
+                return null;
+            }
+            apk.delete();
+        }
+        if (!part.renameTo(apk)) {                      // 同一个目录里改名一般都能成；万一不行就复制一份
+            try (InputStream in = new FileInputStream(part); OutputStream out = new FileOutputStream(apk)) {
+                copyStream(in, out);
+            } catch (IOException e) {
+                apk.delete();
+                return getString(R.string.update_error_io);
+            }
+            part.delete();
+        }
+        String name = info.versionName == null || info.versionName.isEmpty() ? version : info.versionName;
+        String where = copyApkToDownloads(apk, name);   // 公开的那一份：存不存成都不影响安装
+        updatePrefs().edit()
+                .putString(KEY_UPDATE_PUBLIC, where)
+                .putString(KEY_UPDATE_VERSION, name)
+                .putString(KEY_UPDATE_URL, url)
+                .apply();
+        synchronized (updateLock) {
+            updatePublicPath = where;
+            updateVersion = name;
+        }
+        return null;
+    }
+
+    private void prefsForgetPart() {
+        updatePrefs().edit().remove(KEY_UPDATE_URL).remove(KEY_UPDATE_VERSION).remove(KEY_UPDATE_TOTAL).apply();
+    }
+
+    private String describeUpdateError(Exception e) {
+        if (e instanceof SocketTimeoutException) return getString(R.string.update_error_timeout);
+        if (e instanceof UnknownHostException) return getString(R.string.update_error_network);
+        String message = e.getMessage();
+        if (message != null && message.startsWith("HTTP ")) return getString(R.string.update_error_http, message.substring(5));
+        if ("mkdir".equals(message)) return getString(R.string.update_error_io);
+        return getString(R.string.update_error_network);
+    }
+
+    private static void copyStream(InputStream in, OutputStream out) throws IOException {
+        byte[] buffer = new byte[64 * 1024];
+        int n;
+        while ((n = in.read(buffer)) > 0) out.write(buffer, 0, n);
+        out.flush();
+    }
+
+    /** 下好的安装包另外存一份到公开的"下载 / 资产分配"（和备份文件同一个目录）：应用私有目录里的那份在"我的文件"里看不见，
+     *  被系统的安全功能拦下时，用户自己也能找到安装包点安装。这个目录里以前的自动更新包（同名、旧版本的）先删掉，不越攒越多。
+     *  返回存到了哪；存不成返回 null（不影响安装） */
+    private String copyApkToDownloads(File apk, String versionName) {
+        String name = UPDATE_PUBLIC_PREFIX + safeFileName(versionName) + ".apk";
+        String folder = getString(R.string.app_name);
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                ContentResolver resolver = getContentResolver();
+                Uri collection = MediaStore.Downloads.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY);
+                String relative = Environment.DIRECTORY_DOWNLOADS + "/" + folder;
+                String[] columns = { MediaStore.MediaColumns._ID, MediaStore.MediaColumns.RELATIVE_PATH };
+                try (Cursor cursor = resolver.query(collection, columns,
+                        MediaStore.MediaColumns.DISPLAY_NAME + " LIKE ? AND " + MediaStore.MediaColumns.DISPLAY_NAME + " LIKE ?",
+                        new String[]{ UPDATE_PUBLIC_PREFIX + "%", "%.apk" }, null)) {
+                    while (cursor != null && cursor.moveToNext()) {
+                        String where = cursor.getString(1);
+                        if (where == null || where.startsWith(relative)) {
+                            try {
+                                resolver.delete(ContentUris.withAppendedId(collection, cursor.getLong(0)), null, null);
+                            } catch (Exception ignored) {
+                                // 别人正在用它就先留着
+                            }
+                        }
+                    }
+                }
+                ContentValues values = new ContentValues();
+                values.put(MediaStore.MediaColumns.DISPLAY_NAME, name);
+                values.put(MediaStore.MediaColumns.MIME_TYPE, APK_MIME);
+                values.put(MediaStore.MediaColumns.RELATIVE_PATH, relative);
+                values.put(MediaStore.MediaColumns.IS_PENDING, 1);
+                Uri inserted = resolver.insert(collection, values);
+                if (inserted == null) return null;
+                try (InputStream in = new FileInputStream(apk); OutputStream out = resolver.openOutputStream(inserted, "w")) {
+                    if (out == null) throw new IOException("no stream");
+                    copyStream(in, out);
+                    values.clear();
+                    values.put(MediaStore.MediaColumns.IS_PENDING, 0);
+                    resolver.update(inserted, values, null, null);
+                    return relative + "/" + name;
+                } catch (Exception e) {
+                    try {
+                        resolver.delete(inserted, null, null);        // 没写完的那条删掉，不留一个空文件
+                    } catch (Exception ignored) {
+                        // 删不掉也无妨：没写完的记录本来就不会显示出来
+                    }
+                    return null;
+                }
+            }
+            // Android 10 之前没有免权限写公共目录的办法（和 saveFile 一样）：存到应用自己的目录里
+            File dir = getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS);
+            if (dir == null) dir = getFilesDir();
+            File target = new File(dir, name);
+            try (InputStream in = new FileInputStream(apk); OutputStream out = new FileOutputStream(target)) {
+                copyStream(in, out);
+            }
+            return target.getAbsolutePath();
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    /** 老版本的壳把下载的安装包放在外部私有目录（交给 DownloadManager 的那个时代）：比现在装着的新就挪到现在的地方，否则删掉 */
+    private void migrateLegacyUpdate() {
+        File dir = getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS);
+        if (dir == null) return;
+        File legacy = new File(dir, UPDATE_APK);
+        if (!legacy.isFile()) return;
+        File apk = updateApkFile();
+        if (isNewerApk(readArchive(legacy.getPath())) && !apk.isFile() && ensureUpdateDir()) {
+            try (InputStream in = new FileInputStream(legacy); OutputStream out = new FileOutputStream(apk)) {
+                copyStream(in, out);
+            } catch (IOException e) {
+                apk.delete();
+            }
+        }
+        legacy.delete();
     }
 
     private void installApk(Uri uri) {
