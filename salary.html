@@ -6,10 +6,10 @@
   <meta name="description" content="工资分配与收支记账：四账户比例分配、趋势图表、分类构成、月度预算">
   <!-- 版本标记：发布后用来确认线上已是新版。语义化版本号 主.次.修订（如 1.0.0）：修 bug 加修订号，加功能加次版本号，不兼容的大改加主版本号。
        发行版的标签就是它前面加个 v；发布流程见 .github/workflows/android-release.yml -->
-  <meta name="salary-app-version" content="1.5.0">
+  <meta name="salary-app-version" content="1.5.1">
   <!-- 安卓内部的整数版本号（用户看不到）：每次发版都要加大，手机才允许覆盖安装。
        最早三个版本用的是日期编号，整数版本号排到了 2026122703，从 2026122704 起接着排 -->
-  <meta name="salary-app-version-code" content="2026122801">
+  <meta name="salary-app-version-code" content="2026122802">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="apple-mobile-web-app-title" content="资产分配">
@@ -349,6 +349,10 @@
       .pages.is-dragging, .pages.is-settling { will-change: transform; }
       .pages.is-dragging { user-select: none; -webkit-user-select: none; }
       .pages.is-dragging .rec:active { transform: none; }
+      /* 翻页途中铺在两侧的邻页会把文档撑宽。手机浏览器一看内容比屏幕宽，就把布局视口放大（window.innerHeight 跟着变大），
+         当前页要是正滚着，滚动位置被夹回去、整页跳一下。拖动 / 回弹期间（脚本给 body 加 is-paging）在骨架上把左右裁掉：
+         邻页是从屏幕边外面滑进来的，裁掉的本来就在屏幕外；上下不裁（clip 不产生滚动容器，顶栏照旧吸顶） */
+      body.is-paging .shell { overflow-x: clip; }
       /* 三页叠放：三页平时都排好版、叠在同一位置，只有当前页看得见——其余的透明度 0、压在当前页下面，
          高出来的部分被容器裁掉（只裁上下：左右还得留给翻页时铺在两侧的邻页；多留 48 像素，卡片四周的阴影不被切）。
          切换只是换一下透明度和层级，不必把新一页从头排一遍：那一遍重排是切换"先顿一下才出来"的主因
@@ -366,8 +370,11 @@
         /* 一块一块地展开（见脚本里的 warmStep）：页放出来了，还没轮到的卡片先收着 */
         .page.is-warming > :not(.is-warm) { content-visibility: hidden; }
         .pages.is-dragging > .page:not(.active), .pages.is-settling > .page:not(.active) { opacity: 1; }
-        /* 翻页途中不裁：铺在两侧的邻页可能比当前页高，让它整个露出来（和叠放之前一样），翻完了再裁 */
+        /* 翻页途中不裁：铺在两侧的邻页可能比当前页高，让它整个露出来（和叠放之前一样），翻完了再裁。
+           例外（脚本加的 is-peek-up）：邻页切过去时会落到它记住的滚动位置，比现在滚得多的话它的上半截会顶出容器上沿，
+           叠在透明的顶栏和大标题背后（记账页在顶部横滑预览滚到半腰的总览页时就是这样）。这时贴着容器裁、不留余量 */
         .pages.is-dragging, .pages.is-settling { overflow-y: visible; overflow-clip-margin: 0; }
+        .pages.is-dragging.is-peek-up, .pages.is-settling.is-peek-up { overflow-y: clip; overflow-clip-margin: 0px; }
       }
     }
     /* 入场动画分两种，都挂在"用完即摘"的类上——页面收起再展开时，里面的 CSS 动画会从头重播，常驻的话每次切换都会重演一遍：
@@ -5011,7 +5018,13 @@
   // 只停某一行自己的动画（不传 row 时全停）：滑开别的行时，上一行正在关上的动画不能被半路取消
   function stopRecAnim(row) { if (recAnim && (!row || recAnim.row === row)) { recAnim.anim.cancel(); recAnim = null; } }
   // 藏在右边的操作区：行关着时既不在 Tab 顺序里、读屏也读不到（宽屏上操作区是摊开的，见样式表里的 --rec-inline）
-  const recInline = () => { const first = $('.rec'); return !!first && getComputedStyle(first).getPropertyValue('--rec-inline').trim() === '1'; };   // 宽屏：操作区摊在行尾，不滑动
+  // 宽屏（内容区 ≥ 760px，见样式表里的容器查询）操作区摊在行尾，不滑动。按内容区的宽度算，窗口大小变了才重量：
+  // 原来每次都找全页第一行读样式——那一行多半在藏着的页里，提交之后那一页刚被标成 .is-stale，读它等于逼着浏览器把藏着的页也算一遍样式
+  let recInlineWidth = -1;
+  const recInline = () => {
+    if (recInlineWidth < 0) recInlineWidth = document.querySelector('.main')?.clientWidth || 0;
+    return recInlineWidth >= 760;
+  };
   function syncRecActsInert() {
     const inline = recInline();
     $$('.rec').forEach(row => {
@@ -5051,7 +5064,7 @@
     const swipe = e.target.closest('.rec__swipe');
     if (!swipe || e.pointerType === 'mouse' && e.button !== 0) return;
     const row = swipe.parentElement;
-    if (!recActs(row) || getComputedStyle(row).getPropertyValue('--rec-inline').trim() === '1') return;   // 宽屏上操作区是摊开的，不用滑
+    if (!recActs(row) || recInline()) return;                                         // 宽屏上操作区是摊开的，不用滑
     recDrag = { id: e.pointerId, row, x0: e.clientX, y0: e.clientY, start: recX(row), lastX: e.clientX, lastT: e.timeStamp, v: 0, active: false, wasOpen: openRec === row };
   });
   document.addEventListener('pointermove', e => {
@@ -5235,6 +5248,7 @@
     }
     const last = track[track.length - 1];
     const at = time => {                                 // 某一刻（毫秒）的位置和速度
+      if (track.length < 2) return [target, 0];            // 起手就在终点上（没动就松了）：只有一个点，没什么可插值
       const s = Math.min(last[0], Math.max(0, time) / 1000);
       let i = 1; while (i < track.length - 1 && track[i][0] < s) i++;
       const p = track[i - 1], q = track[i], f = q[0] > p[0] ? (s - p[0]) / (q[0] - p[0]) : 1;
@@ -5639,6 +5653,23 @@
     const near = clamp(Math.round(k), 0, list.length - 1);
     list.forEach((b, i) => b.classList.toggle('is-over', i === near && i !== index));
     if (dropMotion.on) dropFollow(tabPill, -v * step / w);               // 页面滑动时导航栏的水滴也跟着走
+    paintTopbarTween(k, index);
+  }
+  // 顶栏跟着翻页走：邻页切过去时会落到它记住的滚动位置，按那个位置顶栏该收多少，拖动（和松手后的回弹）途中按露出来的比例
+  // 先跟着收——不然松手翻过去之后顶栏才突然收一下（记账页在顶部横滑预览滚到半腰的总览页时最明显）。
+  // 没翻成、拉回来了：同一个式子随着页面回到现在这一页的进度。k 是胶囊所在的"小数页码"（见 paintPages）
+  function paintTopbarTween(k, index) {
+    if (!narrowScreen.matches) return;
+    const toward = clamp(k > index ? index + 1 : k < index ? index - 1 : index, 0, PAGE_ORDER.length - 1);   // 回弹会冲过目标一丁点：夹在头尾之间
+    if (toward === index) return;
+    const thereY = Math.max(0, pageScroll[PAGE_ORDER[toward]] || 0), there = clamp(thereY / BAR_TRAVEL, 0, 1), here = clamp(window.scrollY / BAR_TRAVEL, 0, 1);
+    if (there === here) { if (barTweened) paintTopbar(here); return; }     // 这一页和现在收得一样多，没什么可插值（之前被拖动带偏的放回去）
+    if (barAnim) { cancelAnimationFrame(barAnim); barAnim = 0; }
+    const t = clamp(Math.abs(k - index), 0, 1);
+    paintTopbar(here + (there - here) * t);
+    barTweened = true;
+    // 收起之后露出来的小标题：过半就是要去的那一页停在自己记住的位置时的那一块（落定之后 syncTopbar 再按实际位置对一遍）
+    setBarTitle(t > 0.5 ? topbarSectionTitle(PAGE_ORDER[toward], thereY) : topbarSectionTitle());
   }
   function beginPageDrag(d) {
     try { pagesEl.setPointerCapture(d.id); } catch (err) { /* 指针已经抬起时忽略 */ }
@@ -5647,14 +5678,18 @@
     d.base = pagesX;                                                      // 上一次翻页还没停稳时，从当前位置接着拖
     lastSwipeAt = performance.now();
     pagesEl.classList.add('is-dragging');
+    document.body.classList.add('is-paging');                             // 外层骨架左右裁掉（见样式表）：邻页撑宽文档，布局视口会被放大、滚动位置被夹回去
     // 导航栏的滑块同时化成水滴：页面滑过去的时候，它折射着从下面经过的内容
     if (tabPill && tabPill.offsetWidth && dropShow(tabPill)) { dropFollow(tabPill); tabHost.classList.add('is-dropping'); }
     const top = Math.max(0, window.scrollY);                              // 已滚动时把邻页顶到新页停留的位置（顶栏下方），翻过去后不会跳
+    let up = false;
     pageEls.forEach((pg, i) => {
+      if (pg !== pageEls[d.index] && top - Math.max(0, pageScroll[pg.dataset.page] || 0) < 0) up = true;   // 邻页落地时比现在滚得多：它的上半截会顶出容器上沿
       // 这一页切过去时会落到它记住的滚动位置（switchPage）：现在露出来的就按那个位置摆，松手翻过去前后是同一屏
       pg.style.setProperty('--peek-top', (top - Math.max(0, pageScroll[pg.dataset.page] || 0)) + 'px');
       pg.style.setProperty('--peek-left', (i - d.index) * 100 + '%');    // 按相对位置排开，拖动时只有紧邻的一页会露出来
     });
+    pagesEl.classList.toggle('is-peek-up', up);                          // 这种时候翻页途中贴着容器上沿裁（见样式表），不穿到透明的顶栏背后
     pageEls.forEach(pg => finishWarm(pg));                                // 邻页刚被重新渲染过的话先让它参与排版（手机上三页叠放，见 markStale）
     syncPills();                                                          // 邻页刚从藏着的页变成可见，里面的胶囊这时才量得到尺寸
     resetTrendPointer();                                                  // 手指按在图表上起手的滑动不算点按
@@ -5667,13 +5702,17 @@
     const v = Math.sign(v0) === Math.sign(to) || to === 0 ? v0 : 0;      // 手速与去向一致时继承，轻扫也有惯性感
     const done = () => {
       pageSettle = null;
-      pagesEl.classList.remove('is-settling'); pagesEl.style.transform = ''; pagesX = 0;
+      pagesEl.classList.remove('is-settling', 'is-peek-up'); document.body.classList.remove('is-paging'); pagesEl.style.transform = ''; pagesX = 0;
       tabs().forEach(b => b.classList.remove('is-over'));
       const st = pillMotion.get(tabHost); if (st && st.anim) st.anim.cancel();
       const list = tabs(), step = (list[list.length - 1].offsetLeft - list[0].offsetLeft) / (list.length - 1);
       pillMotion.set(tabHost, { x: target * step, v: 0, anim: null });
       if (target !== index) switchPage(PAGE_ORDER[target], { fromSwipe: true, instant: true });
-      else movePill(tabHost);
+      else {
+        movePill(tabHost);
+        barTweened = false;
+        if (narrowScreen.matches) animateTopbar(clamp(window.scrollY / BAR_TRAVEL, 0, 1));   // 拖动途中顶栏跟着收了一点，没翻成：放回去
+      }
       dropSettle(tabPill);                                              // 翻页落定：水滴化回实心高亮
     };
     if (reducedMotion()) { paintPages(to, 0, index, g); done(); return; }
@@ -5693,12 +5732,18 @@
     pst.anim = playTrack(tabPill, track.map(([t, x, vel]) => [t, (index - x / w) * step, -vel * step / w]), (x, vel) => pillTransform(x, vel, false), (x, vel) => { pst._x = x; pst._v = vel; });
     const pageAnim = playTrack(pagesEl, track, x => `translate3d(${x}px, 0, 0)`, x => { pagesX = x; }, done);
     pageSettle = { anim: pst.anim, cancel() { pageAnim.cancel(); pst.anim.cancel(); } };
+    if (narrowScreen.matches) {                                             // 这一段页面是合成器播的：顶栏每帧只读一下它播到哪儿，跟着收 / 放到底（见 paintTopbarTween）
+      const me = pageSettle;
+      const follow = () => { if (pageSettle !== me) return; paintTopbarTween(index - pageAnim.x / w, index); requestAnimationFrame(follow); };
+      requestAnimationFrame(follow);
+    }
   }
   function cancelPageSettle() { if (pageSettle) { pageSettle.cancel(); pageSettle = null; } }
   function cancelPager() {
     const busy = (pageDrag && pageDrag.dir) || pageSettle;
     pageDrag = null; cancelPageSettle();
-    pagesEl.classList.remove('is-dragging', 'is-settling'); pagesEl.style.transform = ''; pagesX = 0;
+    if (busy && barTweened) syncTopbar();                                   // 翻页半路被别的操作打断（点了标签、跨过 900px）：顶栏放回现在这一页的进度
+    pagesEl.classList.remove('is-dragging', 'is-settling', 'is-peek-up'); document.body.classList.remove('is-paging'); pagesEl.style.transform = ''; pagesX = 0;
     tabs().forEach(b => b.classList.remove('is-over'));
     if (busy && tabHost) { pillMotion.delete(tabHost); movePill(tabHost); }
     // 只有翻页手势真的在进行时才收起水珠。在导航栏上拖动滑块松手时，选项的点击也会走到这里（switchPage），
@@ -5801,7 +5846,7 @@
   const topbarTitleEl = document.getElementById('topbarTitle');
   const narrowScreen = matchMedia('(max-width: 899px)');
   const BAR_TRAVEL = 38;                           // 滚过这么多像素，大标题完全收起
-  let barShown = NaN, barAnim = 0, barTitle = '';
+  let barShown = NaN, barAnim = 0, barTitle = '', barTweened = false;   // barTweened：翻页拖动带着顶栏收 / 放过，还没由 syncTopbar 归位
 
   function paintTopbar(progress) {
     if (progress === barShown) return;
@@ -5829,8 +5874,15 @@
     if (page && page.classList.contains('is-warming')) return false;    // 卡片还在逐块展开：这时量不到，放完（finishWarm）会再标脏
     const sections = page ? $$('[data-title]', page) : [];
     titleDirty = false;
-    titleGeo = { naturalTop: layoutDocTop(topbarEl.parentElement), h: topbarEl.offsetHeight, narrow: narrowScreen.matches, docH: document.documentElement.scrollHeight,
-      sections: sections.map(el => ({ el, title: el.dataset.title, top: layoutDocTop(el), h: el.offsetHeight })) };   // 顶栏是 .main 的第一行，.main 没有内边距
+    // 文档能滚多长按"总览在前台"算（小标题只跟总览的板块有关）：现在看着的是别的页时（翻页拖动途中问的是邻页），
+    // 叠放里撑着文档的是那一页，把它换成总览的高度
+    const act = pageEls.find(el => el.classList.contains('active'));
+    let docH = document.documentElement.scrollHeight;
+    if (page && act && act !== page && page.offsetHeight && act.offsetHeight) docH += page.offsetHeight - act.offsetHeight;
+    // 翻页拖动途中，邻页按它落地的位置摆（top: var(--peek-top) 是排版、不是位移）：板块位置要把这一段扣掉，按"这一页在前台"算
+    const shift = page && getComputedStyle(page).position === 'absolute' ? page.offsetTop : 0;
+    titleGeo = { naturalTop: layoutDocTop(topbarEl.parentElement), h: topbarEl.offsetHeight, narrow: narrowScreen.matches, docH,
+      sections: sections.map(el => ({ el, title: el.dataset.title, top: layoutDocTop(el) - shift, h: el.offsetHeight })) };   // 顶栏是 .main 的第一行，.main 没有内边距
     if ('ResizeObserver' in window) {                                    // 板块自己变高变矮（图表重画、内容增减）也要重量
       if (!titleRO) titleRO = new ResizeObserver(() => { markTitleDirty(); syncTopbar(); });
       // 只盯新出现的板块、放开已经不在的。同一块解除再盯一次会马上再触发一遍，变成每帧都重量
@@ -5839,12 +5891,13 @@
     }
     return true;
   }
-  function topbarSectionTitle() {
-    const page = pageEls.find(el => el.classList.contains('active'));
-    const fallback = PAGE_TITLE[page ? page.dataset.page : ''] || '资产分配';
+  // 默认问的是正在看的这一页、此刻的位置；翻页拖动途中也拿它问"要去的那一页停在它记住的位置时该显示哪一块"（见 paintTopbarTween）
+  function topbarSectionTitle(pageName = activePageName(), y = window.scrollY) {
+    const page = pageEls.find(el => el.dataset.page === pageName);
+    const fallback = PAGE_TITLE[pageName] || '资产分配';
     if (!page || page.dataset.page !== 'overview') return fallback;
     if (titleDirty) measureTitleGeo();
-    const y = window.scrollY, g = titleGeo;
+    const g = titleGeo;
     if (!g) return fallback;
     // 顶栏下沿：没吸顶时跟着页面走，吸顶后贴着屏幕顶
     const bar = g.narrow ? Math.max(g.h, g.naturalTop - y + g.h) : Math.max(0, g.naturalTop - y + g.h);
@@ -5866,6 +5919,16 @@
     });
     return title;
   }
+  // 顶栏的收起进度用一小段动画过渡到 target：位置一下跳过去的时候（切页回到顶部、恢复滚动位置、翻页拉回来）用它，不闪
+  function animateTopbar(target) {
+    const from = barShown, t0 = performance.now(), duration = reducedMotion() ? 0 : 220;
+    const step = now => {
+      const k = duration ? Math.min(1, (now - t0) / duration) : 1;
+      paintTopbar(from + (target - from) * (1 - Math.pow(1 - k, 3)));
+      barAnim = k < 1 ? requestAnimationFrame(step) : 0;
+    };
+    barAnim = requestAnimationFrame(step);
+  }
   function syncTopbar() {
     if (!topbarEl) return;
     const next = topbarSectionTitle();                                   // 读在写之前
@@ -5875,26 +5938,19 @@
       // 正常滚动：直接贴合，严格跟手
       if (barAnim) { cancelAnimationFrame(barAnim); barAnim = 0; }
       paintTopbar(target);
-    } else {
-      // 位置一下跳过去（切页回到顶部、恢复滚动位置）：用一小段动画过渡，不闪
-      const from = barShown, t0 = performance.now(), duration = reducedMotion() ? 0 : 220;
-      const step = now => {
-        const k = duration ? Math.min(1, (now - t0) / duration) : 1;
-        paintTopbar(from + (target - from) * (1 - Math.pow(1 - k, 3)));
-        barAnim = k < 1 ? requestAnimationFrame(step) : 0;
-      };
-      barAnim = requestAnimationFrame(step);
-    }
-    // 小标题：换了字就轻轻浮上来一下（只在看得见的时候）。一开始就有四成多不透明、只播 180 毫秒：
-    // 原来从全透明淡入 240 毫秒，换字的那一下看着像慢了半拍
-    if (next !== barTitle) {
-      barTitle = next;
-      if (topbarTitleEl) {
-        topbarTitleEl.textContent = next;
-        if (topbarEl.classList.contains('is-condensed') && !reducedMotion() && topbarTitleEl.animate) {
-          topbarTitleEl.animate([{ opacity: .45, transform: 'translateY(5px)' }, { opacity: 1, transform: 'none' }], { duration: 180, easing: 'cubic-bezier(.32,.72,0,1)' });
-        }
-      }
+    } else animateTopbar(target);
+    barTweened = false;                                                     // 这一下是权威的：翻页拖动途中带着顶栏走的到此为止
+    setBarTitle(next);
+  }
+  // 小标题换成 next（一样就不动）：换了字轻轻浮上来一下（只在看得见的时候）。一开始就有四成多不透明、只播 180 毫秒：
+  // 原来从全透明淡入 240 毫秒，换字的那一下看着像慢了半拍
+  function setBarTitle(next) {
+    if (next === barTitle) return;
+    barTitle = next;
+    if (!topbarTitleEl) return;
+    topbarTitleEl.textContent = next;
+    if (topbarEl.classList.contains('is-condensed') && !reducedMotion() && topbarTitleEl.animate) {
+      topbarTitleEl.animate([{ opacity: .45, transform: 'translateY(5px)' }, { opacity: 1, transform: 'none' }], { duration: 180, easing: 'cubic-bezier(.32,.72,0,1)' });
     }
   }
   // 在滚动事件里直接更新，不等下一帧：滚动的位置和标题在同一帧里对上（滚动事件本来就是每帧一次）
@@ -5980,67 +6036,78 @@
      （走各自的关闭函数，备份弹层"导入还没撤销"的那套确认照旧），不然弹回去。
      内容还能往上滚的时候，竖向拖动照旧是浏览器在滚内容（它一接手会送来 pointercancel） */
   let sheetDrag = null;
-  if (!wideScreen.matches) {
-    // 按钮、链接上起手也允许：手指一动过那一点距离，本来就不会再当成点击，弹层跟着走才自然。
-    // 真正靠拖动的控件（滑块、开关、分段控件、输入框）不碰，它们手上有自己的事
-    const controls = 'input, select, textarea, .seg, .switch, [contenteditable], [role="slider"]';
-    document.addEventListener('pointerdown', e => {
-      const box = e.target.closest('.modal-box');
-      if (!box || (e.pointerType === 'mouse' && e.button !== 0) || e.target.closest(controls)) return;   // 靠拖动的控件不归这里
-      const overlay = box.closest('.modal-overlay');
-      if (!overlay || sheetStack[sheetStack.length - 1] !== overlay.id) return;            // 只拖最上面那个
-      if (box._dragAnim) { box._dragAnim.cancel(); box._dragAnim = null; }                // 弹回去的半路又按住了：从当前位置接着拖
-      sheetDrag = { id: e.pointerId, box, overlay, y0: e.clientY, top: !!e.target.closest('.grabber, .sheet__head'), active: false, dy: 0, v: 0, lastY: e.clientY, lastT: e.timeStamp };
-    }, { passive: true });
-    document.addEventListener('pointermove', e => {
-      const d = sheetDrag; if (!d || e.pointerId !== d.id) return;
-      const dy = e.clientY - d.y0;
-      if (!d.active) {
-        if (dy < 8) return;
-        if (!d.top && d.box.scrollTop > 0) { sheetDrag = null; return; }                  // 内容没滚到顶：这是在滚内容，不归这里
-        d.active = true;
-        d.box.style.transition = 'none';                                                  // 跟手期间不走过渡
-        try { d.box.setPointerCapture(e.pointerId); } catch (err) { /* 指针已经抬起时忽略 */ }
-      }
-      (d.hist = d.hist || []).push([e.timeStamp, e.clientY]);               // 手速等松手时按最近约 100ms 的一段算（见 endSheetDrag）
-      if (d.hist.length > 8) d.hist.shift();
-      d.lastY = e.clientY; d.lastT = e.timeStamp;
-      d.dy = Math.max(0, dy);
-      d.box.style.transform = `translate3d(0, ${d.dy}px, 0)`;
-    }, { passive: true });
-    const endSheetDrag = e => {
-      const d = sheetDrag; if (!d || e.pointerId !== d.id) return;
-      sheetDrag = null;
-      if (!d.active) return;
-      const box = d.box, h = box.offsetHeight || 1;
-      // 手速：最近 100ms 左右那一段的位移 / 时间。松手前停了一下（80ms 以上没动）就不算带速度。
-      // 逐次平滑在这上面不可靠：手指快速一带时事件挤在几毫秒里，平滑后的值一路往下掉，明明很快也判成慢
-      const hist = d.hist || [], last = hist[hist.length - 1];
-      let v = 0;
-      if (last && e.timeStamp - last[0] <= 80 && hist.length > 1) {
-        let k = hist.length - 2;
-        while (k > 0 && last[0] - hist[k - 1][0] <= 100) k--;
-        v = (last[1] - hist[k][1]) / Math.max(1, last[0] - hist[k][0]) * 1000;
-      }
-      const back = () => {                                                                // 弹回去（过渡等落位之后再恢复，不然会再走一遍）
-        const done = () => { box._dragAnim = null; box.style.transform = ''; void box.offsetWidth; box.style.transition = ''; };
-        if (reducedMotion() || !box.animate) { done(); return; }
-        box._dragAnim = playTrack(box, springTrack(d.dy, v, 0, 320, 26), y => `translate3d(0, ${Math.max(0, y).toFixed(2)}px, 0)`, null, done);
-      };
-      if (e.type === 'pointercancel' || !(d.dy > Math.min(140, h * 0.22) || v > 480)) { back(); return; }
-      box.style.transition = '';                                                          // 关的时候要有关闭过渡：从松手的位置滑下去
-      CLOSE_FN[d.overlay.id]?.();
-      if (d.overlay.classList.contains('active')) { box.style.transition = 'none'; back(); }   // 没关成（比如在等确认）：弹回去
-      else box.style.transform = '';
+  // 按钮、链接上起手也允许：手指一动过那一点距离，本来就不会再当成点击，弹层跟着走才自然。
+  // 真正靠拖动的控件（滑块、开关、分段控件、输入框、分类管理的排序把手）不碰，它们手上有自己的事——
+  // 尤其是自己也要 setPointerCapture 的（.cat-drag）：这里一抢，那边就再也收不到移动，排序失效、整个弹层被拉走
+  const sheetControls = 'input, select, textarea, .seg, .switch, .cat-drag, [contenteditable], [role="slider"]';
+  // 弹层里可能还套着能滚动的容器（明细列表、更新说明）：从按下的地方到弹层本身，中间能纵向滚动的几层都找出来
+  const sheetScrollers = (target, box) => {
+    const out = [];
+    for (let n = target; n && n.nodeType === 1; n = n.parentElement) {
+      if (n.scrollHeight > n.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(n).overflowY)) out.push(n);
+      if (n === box) break;
+    }
+    return out;
+  };
+  // 这几层是不是都滚在顶上——都在顶上（或者按在把手、标题上），往下拉才是拖弹层；有一层没到顶，就还是滚那一层
+  const sheetAtTop = d => d.scrollers.every(n => n.scrollTop <= 0);
+  document.addEventListener('pointerdown', e => {
+    if (wideScreen.matches) return;                                      // 宽屏是居中的卡片，没有"往下拖关掉"；窗口跨过 900px 时以按下这一刻为准
+    const box = e.target.closest('.modal-box');
+    if (!box || (e.pointerType === 'mouse' && e.button !== 0) || e.target.closest(sheetControls)) return;   // 靠拖动的控件不归这里
+    const overlay = box.closest('.modal-overlay');
+    if (!overlay || sheetStack[sheetStack.length - 1] !== overlay.id) return;            // 只拖最上面那个
+    if (box._dragAnim) { box._dragAnim.cancel(); box._dragAnim = null; }                // 弹回去的半路又按住了：从当前位置接着拖
+    sheetDrag = { id: e.pointerId, box, overlay, scrollers: sheetScrollers(e.target, box), y0: e.clientY, top: !!e.target.closest('.grabber, .sheet__head'), active: false, dy: 0, v: 0, lastY: e.clientY, lastT: e.timeStamp };
+  }, { passive: true });
+  document.addEventListener('pointermove', e => {
+    const d = sheetDrag; if (!d || e.pointerId !== d.id) return;
+    const dy = e.clientY - d.y0;
+    if (!d.active) {
+      if (dy < 8) return;
+      if (!d.top && !sheetAtTop(d)) { sheetDrag = null; return; }                       // 弹层自己或者里面套着的列表还没滚到顶：这是在滚内容，不归这里
+      d.active = true;
+      d.box.style.transition = 'none';                                                  // 跟手期间不走过渡
+      try { d.box.setPointerCapture(e.pointerId); } catch (err) { /* 指针已经抬起时忽略 */ }
+    }
+    (d.hist = d.hist || []).push([e.timeStamp, e.clientY]);               // 手速等松手时按最近约 100ms 的一段算（见 endSheetDrag）
+    if (d.hist.length > 8) d.hist.shift();
+    d.lastY = e.clientY; d.lastT = e.timeStamp;
+    d.dy = Math.max(0, dy);
+    d.box.style.transform = `translate3d(0, ${d.dy}px, 0)`;
+  }, { passive: true });
+  const endSheetDrag = e => {
+    const d = sheetDrag; if (!d || e.pointerId !== d.id) return;
+    sheetDrag = null;
+    if (!d.active) return;
+    const box = d.box, h = box.offsetHeight || 1;
+    // 手速：最近 100ms 左右那一段的位移 / 时间。松手前停了一下（80ms 以上没动）就不算带速度。
+    // 逐次平滑在这上面不可靠：手指快速一带时事件挤在几毫秒里，平滑后的值一路往下掉，明明很快也判成慢
+    const hist = d.hist || [], last = hist[hist.length - 1];
+    let v = 0;
+    if (last && e.timeStamp - last[0] <= 80 && hist.length > 1) {
+      let k = hist.length - 2;
+      while (k > 0 && last[0] - hist[k - 1][0] <= 100) k--;
+      v = (last[1] - hist[k][1]) / Math.max(1, last[0] - hist[k][0]) * 1000;
+    }
+    const back = () => {                                                                // 弹回去（过渡等落位之后再恢复，不然会再走一遍）
+      const done = () => { box._dragAnim = null; box.style.transform = ''; void box.offsetWidth; box.style.transition = ''; };
+      if (reducedMotion() || !box.animate) { done(); return; }
+      box._dragAnim = playTrack(box, springTrack(d.dy, v, 0, 320, 26), y => `translate3d(0, ${Math.max(0, y).toFixed(2)}px, 0)`, null, done);
     };
-    document.addEventListener('pointerup', endSheetDrag);
-    document.addEventListener('pointercancel', endSheetDrag);
-    // 滚到顶之后的下拉，浏览器本来会当成滚动手势接手（接着就送来 pointercancel）：拖弹层期间拦下来
-    $$('.modal-box').forEach(box => box.addEventListener('touchmove', e => {
-      const d = sheetDrag;
-      if (d && d.box === box && e.touches.length === 1 && (d.active || ((d.top || box.scrollTop <= 0) && e.touches[0].clientY - d.y0 > 0))) e.preventDefault();
-    }, { passive: false }));
-  }
+    if (e.type === 'pointercancel' || !(d.dy > Math.min(140, h * 0.22) || v > 480)) { back(); return; }
+    box.style.transition = '';                                                          // 关的时候要有关闭过渡：从松手的位置滑下去
+    CLOSE_FN[d.overlay.id]?.();
+    if (d.overlay.classList.contains('active')) { box.style.transition = 'none'; back(); }   // 没关成（比如在等确认）：弹回去
+    else box.style.transform = '';
+  };
+  document.addEventListener('pointerup', endSheetDrag);
+  document.addEventListener('pointercancel', endSheetDrag);
+  // 滚到顶之后的下拉，浏览器本来会当成滚动手势接手（接着就送来 pointercancel）：拖弹层期间拦下来
+  $$('.modal-box').forEach(box => box.addEventListener('touchmove', e => {
+    const d = sheetDrag;
+    if (d && d.box === box && e.touches.length === 1 && (d.active || ((d.top || sheetAtTop(d)) && e.touches[0].clientY - d.y0 > 0))) e.preventDefault();
+  }, { passive: false }));
   document.addEventListener('keydown', e => {
     if (e.key !== 'Escape') return;
     const top = sheetStack[sheetStack.length - 1];
@@ -6307,7 +6374,8 @@
   // 安卓上还要看系统 WebView 的新旧：光知道是 Chromium 不够，得确认它真的支持这种滤镜写法
   const canLens = !!(navigator.userAgentData ? navigator.userAgentData.brands.some(b => b.brand === 'Chromium') : window.chrome)
     && !!(window.CSS && CSS.supports('backdrop-filter', 'url(#lens)'));
-  // 触屏设备（手机、平板）默认关：折射是 SVG 滤镜，背后有东西在动的每一帧都要重算，手机上很吃性能；桌面上照旧
+  // 默认开着，用户在「显示与外观」里关过就记着关。折射是 SVG 滤镜，背后有东西在动的每一帧都要重算，手机上比较吃性能，
+  // 所以设置里留了开关，说明里也写了"觉得卡可以关掉"
   let lensOn = canLens && store.get('lens', '1') === '1';
   if (!canLens) {
     const note = document.getElementById('lensNote');
@@ -6989,7 +7057,7 @@
     cancelPager();
     clearTimeout(resizeTimer);
     // 换页时文档高度变了，桌面浏览器的滚动条会跟着出现或消失，也会走到这里：画布尺寸没变就不必重画
-    resizeTimer = setTimeout(() => { syncSafeInsets(); markTitleDirty(); resetPills(); syncRecActsInert(); if (!chartsFit()) renderCharts(false); }, 150);
+    resizeTimer = setTimeout(() => { syncSafeInsets(); markTitleDirty(); recInlineWidth = -1; resetPills(); syncRecActsInert(); if (!chartsFit()) renderCharts(false); }, 150);
   });
 
   // 回到前台时如果已经跨天，把"还停在旧默认值"的日期带到今天；用户手动选过的日期不动
