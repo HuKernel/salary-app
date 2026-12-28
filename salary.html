@@ -6,10 +6,10 @@
   <meta name="description" content="工资分配与收支记账：四账户比例分配、趋势图表、分类构成、月度预算">
   <!-- 版本标记：发布后用来确认线上已是新版。语义化版本号 主.次.修订（如 1.0.0）：修 bug 加修订号，加功能加次版本号，不兼容的大改加主版本号。
        发行版的标签就是它前面加个 v；发布流程见 .github/workflows/android-release.yml -->
-  <meta name="salary-app-version" content="1.7.0">
+  <meta name="salary-app-version" content="1.8.0">
   <!-- 安卓内部的整数版本号（用户看不到）：每次发版都要加大，手机才允许覆盖安装。
        最早三个版本用的是日期编号，整数版本号排到了 2026122703，从 2026122704 起接着排 -->
-  <meta name="salary-app-version-code" content="2026122804">
+  <meta name="salary-app-version-code" content="2026122805">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="apple-mobile-web-app-title" content="资产分配">
@@ -74,11 +74,27 @@
       --pop: cubic-bezier(.34, 1.36, .64, 1);
       --pill-mix: rgba(255, 255, 255, .5);
       --pop-fill: rgba(255, 255, 255, .64);
-      /* 滑块（各种滑动高亮）的玻璃底色与边缘：fill 用在玻璃容器里面的滑块，fill-thin 用在页面上的分段控件滑块 */
-      --pill-fill: linear-gradient(180deg, rgba(255, 255, 255, .68), rgba(255, 255, 255, .44) 52%, rgba(255, 255, 255, .58));
-      --pill-fill-thin: linear-gradient(180deg, rgba(255, 255, 255, .74), rgba(255, 255, 255, .38) 52%, rgba(255, 255, 255, .54));
-      --pill-edge: inset 0 1px 0 rgba(255, 255, 255, .98), inset 0 -1px 0 rgba(255, 255, 255, .40), inset 0 0 0 1px rgba(255, 255, 255, .44), inset 0 -9px 12px -9px rgba(30, 44, 84, .20), 0 7px 16px -8px rgba(30, 44, 84, .55);
-      --bar-fill: rgba(255, 255, 255, .44);
+      /* 滑块（分段控件 / 标签栏 / 侧栏 / 浮层 / 时间滚轮的高亮）和按住时接替它的水珠（.drop）共用同一套清透材质：中心只有极淡的透光，
+         靠左上一个集中的高光、底部一线透光、清晰的高光边线和贴身的影子显形。原来滑块静止时垫着 44%~74% 的乳白底，按住才化成清透的水珠，
+         一松手白底又盖回来，忽白忽透；现在全程是同一种玻璃 */
+      --bead-bg:
+        radial-gradient(46% 38% at 27% 2%, rgba(255, 255, 255, .62), rgba(255, 255, 255, 0) 74%),
+        radial-gradient(90% 70% at 50% 126%, rgba(255, 255, 255, .34), rgba(255, 255, 255, 0) 70%),
+        linear-gradient(180deg, rgba(255, 255, 255, .09), rgba(255, 255, 255, 0) 44%, rgba(255, 255, 255, 0) 62%, rgba(255, 255, 255, .09));
+      --bead-edge: inset 0 1px 0 rgba(255, 255, 255, .98), inset 0 -1px 0 rgba(255, 255, 255, .6), inset 0 0 0 1px rgba(255, 255, 255, .36), inset 0 -10px 14px -10px rgba(30, 44, 84, .24), 0 2px 4px rgba(30, 44, 84, .14), 0 9px 20px -9px rgba(30, 44, 84, .62);
+      --pill-fill: var(--bead-bg);
+      --pill-edge: var(--bead-edge);
+      /* 浮层里的高亮（下拉列表、时间滚轮）垫在白玻璃上：纯高光看不出来，底下多垫一层极淡的灰蓝，选中项才一眼能看见 */
+      --bead-tint: rgba(40, 56, 96, .09);
+      /* 分段控件的轨道：滑块是清透的水珠（中心透出轨道的颜色），轨道压深一点，水珠的高光边线才衬得出来 */
+      --seg-track: rgba(120, 132, 160, .20);
+      /* 底部导航栏 / 侧栏的底色：极淡的清透底，全靠折射（不支持时是磨砂）+ 边线和投影显形。顶栏吸顶时的磨砂玻璃要垫得实一点，另用 --bar-frost */
+      --bar-fill: rgba(255, 255, 255, .10);
+      --bar-frost: rgba(255, 255, 255, .44);
+      --nav-edge: inset 0 1px 0 rgba(255, 255, 255, .98), inset 0 -1px 0 rgba(255, 255, 255, .6), inset 0 0 0 1px rgba(255, 255, 255, .36), inset 0 -12px 16px -12px rgba(30, 44, 84, .2), 0 2px 4px rgba(30, 44, 84, .12), 0 16px 32px -14px rgba(30, 44, 84, .5);
+      /* 导航文字 / 图标贴身的对比光晕：底色清透之后，下面的内容再花也读得清。浅色是极淡的亮晕 */
+      --halo: 0 0 1px rgba(255, 255, 255, .95), 0 0 5px rgba(255, 255, 255, .6);
+      --halo-icon: drop-shadow(0 0 2px rgba(255, 255, 255, .85));
       --scrim: rgba(12, 18, 32, .34);
 
       /* 沿用旧脚本和内联样式里的变量名 */
@@ -118,10 +134,18 @@
       --b1: rgba(50, 120, 255, .46); --b2: rgba(20, 200, 150, .30); --b3: rgba(160, 90, 255, .36); --b4: rgba(255, 150, 70, .26);
       --pill-mix: rgba(16, 22, 34, .6);
       --pop-fill: rgba(20, 24, 40, .74);
-      --pill-fill: linear-gradient(180deg, rgba(255, 255, 255, .26), rgba(255, 255, 255, .12) 52%, rgba(255, 255, 255, .18));
-      --pill-fill-thin: linear-gradient(180deg, rgba(255, 255, 255, .30), rgba(255, 255, 255, .12) 52%, rgba(255, 255, 255, .20));
-      --pill-edge: inset 0 1px 0 rgba(255, 255, 255, .36), inset 0 -1px 0 rgba(255, 255, 255, .07), inset 0 0 0 1px rgba(255, 255, 255, .13), inset 0 -9px 12px -9px rgba(0, 0, 0, .55), 0 7px 16px -8px rgba(0, 0, 0, .85);
-      --bar-fill: rgba(22, 26, 40, .58);
+      --bead-bg:
+        radial-gradient(46% 38% at 27% 2%, rgba(255, 255, 255, .3), rgba(255, 255, 255, 0) 74%),
+        radial-gradient(90% 70% at 50% 126%, rgba(255, 255, 255, .12), rgba(255, 255, 255, 0) 70%),
+        linear-gradient(180deg, rgba(255, 255, 255, .05), rgba(255, 255, 255, 0) 44%, rgba(255, 255, 255, 0) 62%, rgba(255, 255, 255, .05));
+      --bead-edge: inset 0 1px 0 rgba(255, 255, 255, .34), inset 0 -1px 0 rgba(255, 255, 255, .08), inset 0 0 0 1px rgba(255, 255, 255, .14), inset 0 -10px 14px -10px rgba(0, 0, 0, .6), 0 2px 4px rgba(0, 0, 0, .3), 0 9px 20px -9px rgba(0, 0, 0, .9);
+      --bead-tint: rgba(255, 255, 255, .09);
+      --seg-track: rgba(120, 132, 160, .16);
+      --bar-fill: rgba(20, 26, 44, .26);
+      --bar-frost: rgba(22, 26, 40, .58);
+      --nav-edge: inset 0 1px 0 rgba(255, 255, 255, .34), inset 0 -1px 0 rgba(255, 255, 255, .08), inset 0 0 0 1px rgba(255, 255, 255, .14), inset 0 -12px 16px -12px rgba(0, 0, 0, .55), 0 2px 4px rgba(0, 0, 0, .3), 0 16px 32px -14px rgba(0, 0, 0, .8);
+      --halo: 0 0 1px rgba(0, 0, 0, .8), 0 0 6px rgba(0, 0, 0, .6);
+      --halo-icon: drop-shadow(0 0 2px rgba(0, 0, 0, .7));
       --scrim: rgba(0, 0, 0, .5);
     }
 
@@ -189,7 +213,10 @@
     }
     /* 实时玻璃：悬浮层用（标签栏、侧栏、弹层）。真实背景模糊 + 提饱和 */
     .glass--live { background: var(--sheen-a), var(--sheen-b), var(--g-live-fill); -webkit-backdrop-filter: blur(22px) saturate(1.9); backdrop-filter: blur(22px) saturate(1.9); }
-    /* 悬浮的导航条比弹层更"实"一点：下方内容滚动经过时，保证自身文字可读 */
+    /* 导航条（底部标签栏、宽屏侧栏）不走 .glass--live 的柔光 + 实底：全程是一块清透的玻璃，只有极淡的底色（--bar-fill），
+       靠顶边一道镜面高光、底边一线反光、一圈细细的边和外投影勾出轮廓（--nav-edge）；按住、拖动、松手都不变
+       （以前静止时垫着 44% 的白 + 大面积柔光，按住才抽淡，一松手白底又盖回来）。下面的内容靠折射 / 磨砂柔化，
+       文字和图标各自带一圈贴身的光晕保证可读 */
     /* 跟随指针的高光（仅支持 hover 的设备）：垫在底色之上、内容之下，所以带它的元素要自成一组 */
     .glass--sheen { isolation: isolate; }
     .glass--sheen::after {
@@ -237,6 +264,7 @@
       .side {
         display: flex; flex-direction: column; gap: 6px; position: sticky; top: calc(22px + var(--sat)); height: calc(100dvh - 44px - var(--sat) - var(--sab));
         padding: 14px; border-radius: var(--r-xl);
+        background: var(--bar-fill); box-shadow: var(--nav-edge);
       }
     }
     @media (min-width: 900px) and (max-width: 1179px) {
@@ -258,6 +286,9 @@
     .side__item:hover { color: var(--t1); }
     .side__item:active { transform: scale(.96); }
     .side__item.active, .side__item.is-over { color: var(--t1); }
+    /* 清透的侧栏：文字和图标贴身一圈光晕（--halo），隔着玻璃也读得清 */
+    .side__item { text-shadow: var(--halo); }
+    .side__item .icon { filter: var(--halo-icon); }
     .side__nav.is-dragging .side__item:active { transform: none; }
     .side__nav { touch-action: none; user-select: none; -webkit-user-select: none; }
     .side__pill { position: absolute; left: 0; top: 0; height: 48px; width: 100%; border-radius: 16px; pointer-events: none; will-change: transform; }
@@ -270,7 +301,7 @@
     }
     .topbar::before {
       content: ""; position: absolute; inset: 0; z-index: -1; border-radius: inherit;
-      background: var(--bar-fill); -webkit-backdrop-filter: blur(22px) saturate(1.9); backdrop-filter: blur(22px) saturate(1.9);
+      background: var(--bar-frost); -webkit-backdrop-filter: blur(22px) saturate(1.9); backdrop-filter: blur(22px) saturate(1.9);
       box-shadow: inset 0 1px 0 var(--g-hi), inset 0 0 0 1px var(--g-lo), 0 10px 30px -14px rgba(30, 44, 84, .3);
       /* 下边缘渐隐：滚动经过的内容从玻璃里平滑浮出，而不是被硬切一刀 */
       -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 16px), transparent); mask-image: linear-gradient(to bottom, #000 calc(100% - 16px), transparent);
@@ -310,8 +341,8 @@
     /* ===== 底部标签栏（手机）：悬浮胶囊，真实折射 ===== */
     .tabbar {
       position: fixed; z-index: 40; left: 50%; bottom: calc(var(--sab) + 12px);
-      width: min(420px, calc(100% - 24px)); height: 66px; border-radius: 999px; background: var(--sheen-a), var(--sheen-b), var(--bar-fill);
-      transform: translateX(-50%); transition: transform .55s var(--pop), opacity .3s var(--ease), background-color .45s var(--ease);
+      width: min(420px, calc(100% - 24px)); height: 66px; border-radius: 999px; background: var(--bar-fill); box-shadow: var(--nav-edge);
+      transform: translateX(-50%); transition: transform .55s var(--pop), opacity .3s var(--ease), background-color .45s var(--ease), box-shadow .45s var(--ease);
     }
     body.sheet-open .tabbar { transform: translateX(-50%) translateY(26px) scale(.86); opacity: 0; pointer-events: none; }
     /* 软键盘弹出来了（html.kb-open）：标签栏让开，页面底部也不再给标签栏留那一大块——键盘上面本来就只剩几行的地方 */
@@ -327,6 +358,9 @@
     .tab:active { transform: scale(.92); }
     .tab.active, .tab.is-over { color: var(--t1); }
     .tabbar__list.is-dragging .tab:active { transform: none; }
+    /* 清透的导航栏：文字和图标贴身一圈光晕（--halo），下方的内容滚过时依然读得清 */
+    .tab { text-shadow: var(--halo); }
+    .tab .icon { filter: var(--halo-icon); }
     .tab__pill { position: absolute; left: 0; top: 0; height: 100%; width: 33.33%; border-radius: 999px; pointer-events: none; will-change: transform; }
 
     /* ===== 页面与入场动效 ===== */
@@ -468,19 +502,21 @@
     .bar i { display: block; height: 100%; border-radius: inherit; background: var(--bar, var(--c-save)); transform-origin: left; transform: scaleX(var(--p, 0)); transition: transform .9s var(--pop) .15s; }
 
     /* 分段控件：滑动的玻璃胶囊 */
-    .seg { position: relative; display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; background: rgba(120, 132, 160, .15); border-radius: 999px; padding: 4px; box-shadow: inset 0 1px 2px rgba(20, 30, 60, .08); touch-action: pan-y pinch-zoom; user-select: none; -webkit-user-select: none; }
+    .seg { position: relative; display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; background: var(--seg-track); border-radius: 999px; padding: 4px; box-shadow: inset 0 1px 2px rgba(20, 30, 60, .08); touch-action: pan-y pinch-zoom; user-select: none; -webkit-user-select: none; }
     .seg--sm { grid-auto-columns: max-content; }
-    /* 滑块（分段控件 / 标签栏 / 侧栏 / 浮层 / 时间滚轮的高亮）共用的玻璃质感：
-       底色只是淡淡的，透出来的才像玻璃；靠顶边一道高光、底边一线透光、下半部一点暗面、下面一层投影做出"有厚度" */
+    /* 滑块（分段控件 / 标签栏 / 侧栏 / 浮层 / 时间滚轮的高亮）和按住时接替它的水珠（.drop）是同一种材质（--bead-bg / --bead-edge）：
+       没有乳白的底，只有左上一点集中的高光、底部一线透光，靠顶边一道高光、底边一线透光、下面一层贴身投影做出"有厚度"。
+       静止时就是一颗清透的水珠，按住时水珠从它身上膨起来、松手再落回去，材质和明度都不变 */
     .side__pill, .tab__pill, .seg__pill, .pop__pill, .time__band { background: var(--pill-fill); box-shadow: var(--pill-edge); }
-    /* 页面上的分段控件滑块是更"薄"的一层玻璃：背后的颜色透进来（模糊 + 提饱和，滑块会跟着背后的色斑变色）；
-       Chromium 下脚本再给它挂上和标签栏一样的真实边缘折射 */
+    /* 页面上的分段控件滑块：隔着它看到背后的颜色（模糊 + 提饱和） */
     .seg__pill {
       position: absolute; left: 0; top: 0; height: 100%; width: 0; border-radius: 999px; pointer-events: none; will-change: transform;
-      background: var(--pill-fill-thin); -webkit-backdrop-filter: blur(10px) saturate(1.8); backdrop-filter: blur(10px) saturate(1.8);
+      -webkit-backdrop-filter: blur(10px) saturate(1.8); backdrop-filter: blur(10px) saturate(1.8);
     }
-    /* 弹层里的滑块取样不到外面的内容：用更实一点的底色，不做背景模糊 */
-    .modal-box .seg__pill { background: var(--pill-fill); -webkit-backdrop-filter: none; backdrop-filter: none; }
+    /* 弹层里的滑块取样不到外面的内容：不做背景模糊 */
+    .modal-box .seg__pill { -webkit-backdrop-filter: none; backdrop-filter: none; }
+    /* 浮层里的高亮垫在白玻璃上，纯高光看不出来：水珠底下多垫一层极淡的灰蓝 */
+    .pop__pill, .time__band { background: linear-gradient(var(--bead-tint), var(--bead-tint)), var(--pill-fill); }
     .seg button { position: relative; z-index: 1; height: 40px; padding: 0 14px; border-radius: 999px; font-weight: 700; font-size: 14px; color: var(--t2); transition: color .3s var(--ease); white-space: nowrap; }
     .seg--sm button { height: 32px; font-size: 13px; padding: 0 12px; }
     .seg button.active, .seg button.is-over { color: var(--t1); }
@@ -812,7 +848,7 @@
     .cat-row__base { margin-left: 6px; padding: 1px 7px; border-radius: 999px; font-size: 11px; font-style: normal; font-weight: 600; color: var(--t3); background: var(--well); vertical-align: 1px; }
     .cat-drag { display: grid; place-items: center; flex: 0 0 auto; width: 44px; height: 44px; margin-right: -8px; border-radius: 14px; color: var(--t3); cursor: grab; touch-action: none; }
     .cat-drag:active { color: var(--t2); background: var(--well); }
-    .cat-row.is-dragging { position: relative; z-index: 2; transition: none; background: var(--bar-fill); box-shadow: var(--g-shadow); border-radius: 14px; cursor: grabbing; }
+    .cat-row.is-dragging { position: relative; z-index: 2; transition: none; background: var(--bar-frost); box-shadow: var(--g-shadow); border-radius: 14px; cursor: grabbing; }
     .list-scroll.is-sorting { user-select: none; -webkit-user-select: none; }
     .list-scroll.is-sorting .cat-row:not(.is-dragging) { pointer-events: none; }
     .note { font-size: 13px; color: var(--t3); line-height: 1.55; margin: 12px 0; }
@@ -913,32 +949,14 @@
     .drop-layer { position: fixed; inset: 0; z-index: 1600; pointer-events: none; overflow: hidden; }
     .drop {
       position: absolute; left: 0; top: 0; display: block; pointer-events: none; opacity: 0;
-      /* 一颗水珠的受光：左上一个集中的高光点、底部一线透光、整体只有很淡的白。
+      /* 一颗水珠的受光：左上一个集中的高光点、底部一线透光、整体只有很淡的白（和静止的滑块是同一套材质，见 --bead-bg）。
          形状主要靠高光边缘、下缘的一点厚度、贴身的影子和折射本身（放大 + 边缘弯折由脚本挂的透镜完成） */
-      background:
-        radial-gradient(46% 38% at 27% 2%, rgba(255, 255, 255, .62), rgba(255, 255, 255, 0) 74%),
-        radial-gradient(90% 70% at 50% 126%, rgba(255, 255, 255, .34), rgba(255, 255, 255, 0) 70%),
-        linear-gradient(180deg, rgba(255, 255, 255, .09), rgba(255, 255, 255, 0) 44%, rgba(255, 255, 255, 0) 62%, rgba(255, 255, 255, .09));
-      box-shadow:
-        inset 0 1px 0 rgba(255, 255, 255, .98), inset 0 -1px 0 rgba(255, 255, 255, .6), inset 0 0 0 1px rgba(255, 255, 255, .36),
-        inset 0 -10px 14px -10px rgba(30, 44, 84, .24),
-        0 2px 4px rgba(30, 44, 84, .14), 0 9px 20px -9px rgba(30, 44, 84, .62);
+      background: var(--bead-bg); box-shadow: var(--bead-edge);
       transition: opacity .18s var(--ease); will-change: transform;
     }
-    [data-theme="dark"] .drop {
-      background:
-        radial-gradient(46% 38% at 27% 2%, rgba(255, 255, 255, .3), rgba(255, 255, 255, 0) 74%),
-        radial-gradient(90% 70% at 50% 126%, rgba(255, 255, 255, .12), rgba(255, 255, 255, 0) 70%),
-        linear-gradient(180deg, rgba(255, 255, 255, .05), rgba(255, 255, 255, 0) 44%, rgba(255, 255, 255, 0) 62%, rgba(255, 255, 255, .05));
-      box-shadow:
-        inset 0 1px 0 rgba(255, 255, 255, .34), inset 0 -1px 0 rgba(255, 255, 255, .08), inset 0 0 0 1px rgba(255, 255, 255, .14),
-        inset 0 -10px 14px -10px rgba(0, 0, 0, .6),
-        0 2px 4px rgba(0, 0, 0, .3), 0 9px 20px -9px rgba(0, 0, 0, .9);
-    }
     .drop-layer.is-on .drop { opacity: 1; transition-duration: .1s; }
-    /* 按住拖动时导航栏变清透一些：平时为了文字可读垫了一层白，这时候让身后的内容透出来，水珠才有东西可以折射 */
-    .tabbar:has(.tabbar__list.is-dropping) { background: var(--sheen-a), var(--sheen-b), color-mix(in srgb, var(--bar-fill) 70%, transparent); }
-    /* 只有水滴真的接替了滑块（is-dropping）才让滑块淡出，避免两层叠在一起发白。
+    /* 导航栏全程清透，拖动时不再另抽淡底色。
+       只有水珠真的接替了滑块（is-dropping）才让滑块淡出，两层叠在一起会多出一道边线和影子。
        不支持折射、或折射被关掉时没有 is-dropping，滑块在拖动全程都正常显示 */
     .is-dropping > .js-pill { opacity: 0; }
     .js-pill { transition: opacity .16s var(--ease); }
@@ -6462,7 +6480,7 @@
   const isApkUrl = url => /\.apk($|\?)/i.test(url || '');
   const apkUrlFor = version => `${RELEASE_DOWNLOAD}v${version}/salary-app-${version}.apk`;   // 发行版附件的命名是固定的
   const mbText = (done, total) => { const dec = total >= 10 * 1048576 ? 0 : 1; return (done / 1048576).toFixed(dec) + ' / ' + (total / 1048576).toFixed(dec) + ' MB'; };   // 0.8 / 1.8 MB：单位只写一次
-  // 原生给的 "Download/资产分配/salary-app-1.7.0.apk" 说成 "下载 / 资产分配"；别的地方原样显示
+  // 原生给的 "Download/资产分配/salary-app-1.8.0.apk" 说成 "下载 / 资产分配"；别的地方原样显示
   const publicFolderText = path => { const m = /^Download\/([^/]+)/i.exec(path || ''); return m ? `下载 / ${m[1]}` : (path || ''); };
   // "下好了待安装"时的一句提示：尤其是调起过安装器又退回应用（被三星的"自动拦截程序"之类拦下）的时候，告诉用户安装包在哪、不用重下
   const updateReadyHint = s => {
@@ -6715,7 +6733,7 @@
     lensTargets.forEach(el => {
       const id = el._lensFilter;
       // 水滴几乎不模糊：隔着它看到的文字应该只是被玻璃弯折一下，而不是糊掉；外面的大玻璃容器照旧磨砂
-      const tail = el === dropEl ? ' saturate(1.6)' : ' blur(2px) saturate(1.9)';
+      const tail = el === dropEl ? ' saturate(1.6)' : ' blur(4px) saturate(1.9)';
       // 位移图还没挂上之前不引用滤镜（el._lensReady）：feDisplacementMap 的第二张图还没到位时，位移倍率会让整个取样偏掉半格
       const value = lensOn && id && el._lensReady ? `url(#${id})${tail}` : '';
       el.style.backdropFilter = value; el.style.webkitBackdropFilter = value;
