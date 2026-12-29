@@ -6,10 +6,10 @@
   <meta name="description" content="工资分配与收支记账：四账户比例分配、趋势图表、分类构成、月度预算">
   <!-- 版本标记：发布后用来确认线上已是新版。语义化版本号 主.次.修订（如 1.0.0）：修 bug 加修订号，加功能加次版本号，不兼容的大改加主版本号。
        发行版的标签就是它前面加个 v；发布流程见 .github/workflows/android-release.yml -->
-  <meta name="salary-app-version" content="1.8.0">
+  <meta name="salary-app-version" content="1.8.1">
   <!-- 安卓内部的整数版本号（用户看不到）：每次发版都要加大，手机才允许覆盖安装。
        最早三个版本用的是日期编号，整数版本号排到了 2026122703，从 2026122704 起接着排 -->
-  <meta name="salary-app-version-code" content="2026122805">
+  <meta name="salary-app-version-code" content="2026122806">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="apple-mobile-web-app-title" content="资产分配">
@@ -88,6 +88,10 @@
       --bead-tint: rgba(40, 56, 96, .09);
       /* 分段控件的轨道：滑块是清透的水珠（中心透出轨道的颜色），轨道压深一点，水珠的高光边线才衬得出来 */
       --seg-track: rgba(120, 132, 160, .20);
+      /* 灰槽里静止的分段滑块（浅色）：全透的水珠材质垫在灰槽上会透出灰底、像凹下去一块，底下多垫一层亮白的玻璃，比分段控件的轨道更清亮；
+         阴影也换成贴着槽的浅影。按住浮起来的水珠（.drop）和底栏上的滑块不受影响，深色外观照旧用清透的水珠 */
+      --seg-pill-bg: linear-gradient(rgba(255, 255, 255, .5), rgba(255, 255, 255, .5)), var(--bead-bg);
+      --seg-pill-edge: inset 0 1px 0 rgba(255, 255, 255, .98), inset 0 -1px 0 rgba(255, 255, 255, .7), inset 0 0 0 1px rgba(255, 255, 255, .55), 0 1px 2px rgba(30, 44, 84, .10), 0 4px 10px -6px rgba(30, 44, 84, .35);
       /* 底部导航栏 / 侧栏的底色：极淡的清透底，全靠折射（不支持时是磨砂）+ 边线和投影显形。顶栏吸顶时的磨砂玻璃要垫得实一点，另用 --bar-frost */
       --bar-fill: rgba(255, 255, 255, .10);
       --bar-frost: rgba(255, 255, 255, .44);
@@ -141,6 +145,8 @@
       --bead-edge: inset 0 1px 0 rgba(255, 255, 255, .34), inset 0 -1px 0 rgba(255, 255, 255, .08), inset 0 0 0 1px rgba(255, 255, 255, .14), inset 0 -10px 14px -10px rgba(0, 0, 0, .6), 0 2px 4px rgba(0, 0, 0, .3), 0 9px 20px -9px rgba(0, 0, 0, .9);
       --bead-tint: rgba(255, 255, 255, .09);
       --seg-track: rgba(120, 132, 160, .16);
+      --seg-pill-bg: var(--bead-bg);
+      --seg-pill-edge: var(--bead-edge);
       --bar-fill: rgba(20, 26, 44, .26);
       --bar-frost: rgba(22, 26, 40, .58);
       --nav-edge: inset 0 1px 0 rgba(255, 255, 255, .34), inset 0 -1px 0 rgba(255, 255, 255, .08), inset 0 0 0 1px rgba(255, 255, 255, .14), inset 0 -12px 16px -12px rgba(0, 0, 0, .55), 0 2px 4px rgba(0, 0, 0, .3), 0 16px 32px -14px rgba(0, 0, 0, .8);
@@ -507,10 +513,11 @@
     /* 滑块（分段控件 / 标签栏 / 侧栏 / 浮层 / 时间滚轮的高亮）和按住时接替它的水珠（.drop）是同一种材质（--bead-bg / --bead-edge）：
        没有乳白的底，只有左上一点集中的高光、底部一线透光，靠顶边一道高光、底边一线透光、下面一层贴身投影做出"有厚度"。
        静止时就是一颗清透的水珠，按住时水珠从它身上膨起来、松手再落回去，材质和明度都不变 */
-    .side__pill, .tab__pill, .seg__pill, .pop__pill, .time__band { background: var(--pill-fill); box-shadow: var(--pill-edge); }
-    /* 页面上的分段控件滑块：隔着它看到背后的颜色（模糊 + 提饱和） */
+    .side__pill, .tab__pill, .pop__pill, .time__band { background: var(--pill-fill); box-shadow: var(--pill-edge); }
+    /* 页面上的分段控件滑块：隔着它看到背后的颜色（模糊 + 提饱和）；底色和阴影按外观走（--seg-pill-bg / --seg-pill-edge） */
     .seg__pill {
       position: absolute; left: 0; top: 0; height: 100%; width: 0; border-radius: 999px; pointer-events: none; will-change: transform;
+      background: var(--seg-pill-bg); box-shadow: var(--seg-pill-edge);
       -webkit-backdrop-filter: blur(10px) saturate(1.8); backdrop-filter: blur(10px) saturate(1.8);
     }
     /* 弹层里的滑块取样不到外面的内容：不做背景模糊 */
@@ -1059,7 +1066,7 @@
 
   <div class="shell">
     <!-- 宽屏侧栏 -->
-    <aside class="side glass glass--live" data-lens data-lens-depth="26" aria-label="主导航">
+    <aside class="side glass glass--live" data-lens data-lens-depth="12" aria-label="主导航">
       <div class="side__brand"><i data-icon="wallet" class="icon"></i><b>资产分配</b></div>
       <nav class="side__nav" data-pill="y">
         <span class="side__pill js-pill"></span>
@@ -1351,7 +1358,7 @@
   </div>
 
   <!-- 手机底部标签栏 -->
-  <nav class="tabbar glass glass--live" data-lens data-lens-depth="22" data-lens-scale="56" aria-label="主导航">
+  <nav class="tabbar glass glass--live" data-lens data-lens-depth="12" aria-label="主导航">
     <div class="tabbar__list">
       <span class="tab__pill js-pill"></span>
       <button class="tab active" id="navOverview" data-nav="overview" onclick="switchPage('overview')"><i data-icon="grid" class="icon"></i><span>总览</span></button>
@@ -6311,12 +6318,15 @@
   const themeSeg = root.querySelector('.js-theme-seg');
   // 等主线程空下来再做的事；浏览器不支持 requestIdleCallback 时稍等一会儿
   const whenIdle = fn => (window.requestIdleCallback ? requestIdleCallback(fn, { timeout: 400 }) : setTimeout(fn, 50));
+  // 换外观时折射滤镜里"透过来的颜色"要跟着换（浅色提亮、深色收对比）：函数在折射那一节赋上，启动时那一次换外观它还没出生
+  let lensToneSync = null;
   function setTheme(t, redraw = true) {
     // 选项的高亮先换：点下去下一帧就有反馈，不用等整页重算样式
     $$('.js-theme-seg button').forEach(b => b.classList.toggle('active', b.dataset.themeMode === themeMode));
     const apply = () => {
       root.dataset.theme = t;
       if (metaTheme) metaTheme.content = t === 'dark' ? '#080b14' : '#e8edf6';
+      if (lensToneSync) lensToneSync();
     };
     // 安装包：窗口底色和状态栏图标的颜色跟着页面一起变（原生壳记下外观模式，下次冷启动直接按它铺底色）。
     // 等页面真的开始变的时候再通知：状态栏图标比页面先变的话，会在还没变色的页面顶上"消失"一会儿
@@ -6480,7 +6490,7 @@
   const isApkUrl = url => /\.apk($|\?)/i.test(url || '');
   const apkUrlFor = version => `${RELEASE_DOWNLOAD}v${version}/salary-app-${version}.apk`;   // 发行版附件的命名是固定的
   const mbText = (done, total) => { const dec = total >= 10 * 1048576 ? 0 : 1; return (done / 1048576).toFixed(dec) + ' / ' + (total / 1048576).toFixed(dec) + ' MB'; };   // 0.8 / 1.8 MB：单位只写一次
-  // 原生给的 "Download/资产分配/salary-app-1.8.0.apk" 说成 "下载 / 资产分配"；别的地方原样显示
+  // 原生给的 "Download/资产分配/salary-app-1.8.1.apk" 说成 "下载 / 资产分配"；别的地方原样显示
   const publicFolderText = path => { const m = /^Download\/([^/]+)/i.exec(path || ''); return m ? `下载 / ${m[1]}` : (path || ''); };
   // "下好了待安装"时的一句提示：尤其是调起过安装器又退回应用（被三星的"自动拦截程序"之类拦下）的时候，告诉用户安装包在哪、不用重下
   const updateReadyHint = s => {
@@ -6700,11 +6710,22 @@
      图按量化后的尺寸缓存（见"位移图的缓存与编码"），也是不压缩的 BMP（Blob URL） */
   const NS = 'http://www.w3.org/2000/svg';
   let lensSeq = 0;
+  // 大块玻璃（标签栏、侧栏）的边缘按一块厚玻璃的圆弧倒角来算：中心完全是平的，只有靠外 depth 像素的倒角里才弯折。
+  // 离边 s 处倒角表面的法线倾角 θ 满足 sin θ = 1 − s / depth（四分之一圆弧），视线在弧面上按斯涅尔定律折射（折射率 LENS_N），
+  // 出射光偏离视线的角度是 θ − asin(sin θ / LENS_N)，取样点往里偏的距离正比于它的正切。反正弦在 1 附近是陡的，
+  // 所以弯折集中在最外边的几个像素里，往里很快归于平坦。
+  // 位移图的 B 通道是"内部"的掩膜（位移只读 R / G）：倒角里是 0，从倒角的三分之一处往里羽化到 1，
+  // 滤镜靠它把重度的柔化只留在中心、倒角保持锐利（见 attachLens）
+  const LENS_N = 1.5;
+  const LENS_PRE = 3, LENS_SOFT = 5.5;         // 折射取样前先把背后柔化（倒角里的取样点隔几个像素就跳一截，不先柔化会把文字拉成一排条纹）；中心再重度柔化，两道合起来约等于 blur(12.5px)
+  const LENS_TONE = { light: [.84, .13], dark: [.92, 0] };   // 透过玻璃看到的颜色：浅色下把化开的黑字往亮里提一点，深色下只是把对比稍微收一收
+  const DROP_CA = [.92, 1, 1.08];              // 水珠的色散：R / G / B 各按略不同的倍率位移（蓝光折得多），边缘出现一线极细的棱镜色边
   function lensMap(w, h, r, depth) {
     return cachedMap('lens' + depth, quant2(w), quant2(h), Math.round(r), 1, (w, h, r) => {
       const c = document.createElement('canvas'); c.width = w; c.height = h;
       const ctx = c.getContext('2d'), img = ctx.createImageData(w, h), d = img.data;
-      const bw = w / 2 - r, bh = h / 2 - r;
+      const bw = w / 2 - r, bh = h / 2 - r, flat = depth / 3;                // 掩膜在倒角靠外的三分之一里是 0，从这儿开始往里羽化到 1
+      const edge = Math.tan(Math.PI / 2 - Math.asin(1 / LENS_N));             // 最边上（θ = 90°）的弯折量，用来归一化
       for (let y = 0; y < h; y++) {
         const py = y + 0.5 - h / 2;
         for (let x = 0; x < w; x++) {
@@ -6712,17 +6733,21 @@
           const qx = Math.abs(px) - bw, qy = Math.abs(py) - bh;
           const ox = Math.max(qx, 0), oy = Math.max(qy, 0);
           const sd = Math.hypot(ox, oy) + Math.min(Math.max(qx, qy), 0) - r;     // 到圆角矩形的带符号距离
-          let dx = 0, dy = 0;
-          if (sd > -depth) {
+          const s = -sd;                                                         // 离边的距离（边上是 0，往里为正）
+          let dx = 0, dy = 0, inner = 1;
+          if (s < depth) {
+            const u = Math.min(1, Math.max(0, 1 - s / depth)), theta = Math.asin(u);   // 法线倾角 θ；圆角外的点 clamp 到边上
+            const m = Math.tan(theta - Math.asin(u / LENS_N)) / edge;          // 斯涅尔定律折出来的弯折量，边上归一化到 1
             let gx, gy;
             if (qx > 0 && qy > 0) { const l = Math.hypot(ox, oy) || 1; gx = Math.sign(px) * ox / l; gy = Math.sign(py) * oy / l; }
             else if (qx > qy) { gx = Math.sign(px); gy = 0; }
             else { gx = 0; gy = Math.sign(py); }
-            const m = Math.pow(Math.min(1, 1 + sd / depth), 1.7);                 // 越靠边折射越强
             dx = -gx * m; dy = -gy * m;
+            const t = Math.min(1, Math.max(0, (s - flat) / (depth - flat)));
+            inner = t * t * (3 - 2 * t);
           }
           const i = (y * w + x) * 4;
-          d[i] = 127.5 + dx * 127.5; d[i + 1] = 127.5 + dy * 127.5; d[i + 2] = 128; d[i + 3] = 255;
+          d[i] = 127.5 + dx * 127.5; d[i + 1] = 127.5 + dy * 127.5; d[i + 2] = Math.round(inner * 255); d[i + 3] = 255;
         }
       }
       return { url: encodeMap(c, img), scale: null, loaded: false, inUse: false };
@@ -6732,8 +6757,8 @@
   function applyLens() {
     lensTargets.forEach(el => {
       const id = el._lensFilter;
-      // 水滴几乎不模糊：隔着它看到的文字应该只是被玻璃弯折一下，而不是糊掉；外面的大玻璃容器照旧磨砂
-      const tail = el === dropEl ? ' saturate(1.6)' : ' blur(4px) saturate(1.9)';
+      // 柔化、提饱和都在滤镜里面按区域做（见 attachLens），尾部不再接 blur：外面再来一道会把倒角刚折出来的边缘又抹平
+      const tail = el === dropEl ? ' saturate(1.6)' : '';
       // 位移图还没挂上之前不引用滤镜（el._lensReady）：feDisplacementMap 的第二张图还没到位时，位移倍率会让整个取样偏掉半格
       const value = lensOn && id && el._lensReady ? `url(#${id})${tail}` : '';
       el.style.backdropFilter = value; el.style.webkitBackdropFilter = value;
@@ -6753,17 +6778,42 @@
     const filter = document.createElementNS(NS, 'filter');
     filter.id = id;
     ['x=0', 'y=0', 'width=100%', 'height=100%', 'color-interpolation-filters=sRGB'].forEach(a => { const [k, v] = a.split('='); filter.setAttribute(k, v); });
-    const img = document.createElementNS(NS, 'feImage');
-    [['x', '0'], ['y', '0'], ['result', 'map'], ['preserveAspectRatio', 'none']].forEach(([k, v]) => img.setAttribute(k, v));
-    const disp = document.createElementNS(NS, 'feDisplacementMap');
+    const node = (tag, attrs) => { const n = document.createElementNS(NS, tag); for (const k in attrs) n.setAttribute(k, attrs[k]); filter.appendChild(n); return n; };   // 按顺序接进滤镜：最后一个就是滤镜的输出
+    const img = node('feImage', { x: 0, y: 0, result: 'map', preserveAspectRatio: 'none' });
     const scaleOf = () => el.dataset.lensScale || '44';
-    [['in', 'SourceGraphic'], ['in2', 'map'], ['scale', scaleOf()], ['xChannelSelector', 'R'], ['yChannelSelector', 'G']].forEach(([k, v]) => disp.setAttribute(k, v));
-    filter.append(img, disp); document.getElementById('defs').append(filter);
-    el._lensFilter = id; el._lensScale = () => { disp.setAttribute('scale', scaleOf()); };
+    let setScale;
+    if (mapFn) {
+      // 水珠：R / G / B 三个通道各按略不同的倍率位移（色散），用 feColorMatrix 拆成三张单通道的图，再 screen 叠回一张。
+      // 三张各占一个通道、互不重叠，screen 在这里就是相加：三个倍率一样时，结果和单次位移一模一样
+      const chan = (src, row) => node('feColorMatrix', { in: src, type: 'matrix', values: [0, 1, 2].map(i => (i === row ? '0 1 0 0 0' : '0 0 0 0 0')).join(' ') + ' 0 0 0 1 0', result: 'ch' + row });
+      const disp = DROP_CA.map((k, i) => node('feDisplacementMap', { in: 'SourceGraphic', in2: 'map', scale: (+scaleOf() * k).toFixed(2), xChannelSelector: 'R', yChannelSelector: 'G', result: 'disp' + i }));
+      disp.forEach((d, i) => chan('disp' + i, i));
+      node('feBlend', { mode: 'screen', in: 'ch0', in2: 'ch1', result: 'ca01' });
+      node('feBlend', { mode: 'screen', in: 'ca01', in2: 'ch2' });
+      setScale = s => disp.forEach((d, i) => d.setAttribute('scale', (+s * DROP_CA[i]).toFixed(2)));
+    } else {
+      // 大块玻璃（标签栏、侧栏）：背后先柔化，再按位移图折射（倒角里保持锐利）；同一张柔化图再重度柔化一遍、提饱和，
+      // 用位移图 B 通道的掩膜只留在中心——隔着玻璃压在下面的黑字化得开、不留灰影，倒角那一线折射不会被糊平。
+      // 提饱和只给中心：倒角里挤在一起的彩色文字再提饱和会变成一片鲜艳的毛刺，那里保持原本的饱和度。
+      // 最后按外观调一下透过来的颜色（浅色提亮，见 LENS_TONE）
+      node('feGaussianBlur', { in: 'SourceGraphic', stdDeviation: LENS_PRE, result: 'soft' });
+      const disp = node('feDisplacementMap', { in: 'soft', in2: 'map', scale: scaleOf(), xChannelSelector: 'R', yChannelSelector: 'G', result: 'lensed' });
+      node('feGaussianBlur', { in: 'soft', stdDeviation: LENS_SOFT, result: 'wide' });
+      node('feColorMatrix', { in: 'wide', type: 'saturate', values: '1.9', result: 'vivid' });
+      node('feColorMatrix', { in: 'map', type: 'matrix', values: '0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1 0 0', result: 'mask' });   // 位移图的 B 通道 → 透明度
+      node('feComposite', { in: 'vivid', in2: 'mask', operator: 'in', result: 'inner' });
+      node('feComposite', { in: 'inner', in2: 'lensed', operator: 'over', result: 'mixed' });
+      const tone = node('feComponentTransfer', { in: 'mixed' });
+      el._lensTone = ['R', 'G', 'B'].map(ch => { const f = document.createElementNS(NS, 'feFunc' + ch); f.setAttribute('type', 'linear'); tone.appendChild(f); return f; });
+      setScale = s => disp.setAttribute('scale', s);
+      el._lensScale = () => disp.setAttribute('scale', scaleOf());
+    }
+    document.getElementById('defs').append(filter);
+    el._lensFilter = id;
     let frame = 0, timer = 0, last = '', cur = null;                   // cur：滤镜此刻用的那张图（缓存淘汰时留着它）
     const swap = (map, scale) => {
       if (cur !== map) { if (cur) cur.inUse = false; cur = map; map.inUse = true; img.setAttribute('href', map.url); }
-      disp.setAttribute('scale', scale);
+      setScale(scale);
       el._lensReady = performance.now();                                // 记下挂上的时刻（测试用来确认它在首帧之后）
       applyLens();
     };
@@ -6794,6 +6844,12 @@
   // 只能折射卡片自己的灰白底，却要占着几路实时 SVG 滤镜合成。折射只留给标签栏、侧栏和水珠
   // 水珠在页面最顶层，永远取样得到页面内容；用它自己的凸透镜折射图
   attachLens(dropEl, 0, dropMap);
+  // 折射滤镜里"透过来的颜色"按外观走：浅色下提亮一点，深色下只收一收对比。启动时按当前的外观设一次，之后换外观时 setTheme 调它
+  lensToneSync = () => {
+    const [slope, intercept] = LENS_TONE[root.dataset.theme === 'dark' ? 'dark' : 'light'];
+    lensTargets.forEach(el => { if (el._lensTone) el._lensTone.forEach(f => { f.setAttribute('slope', slope); f.setAttribute('intercept', intercept); }); });
+  };
+  lensToneSync();
   // 按住拖动之前先把水珠的位移图备好：每个横向的滑块从最窄的项到最宽的项、每 2 像素一张，等页面画出来、主线程空下来时一张一张算。
   // 不备的话，第一次拖过一个分段控件时每换一种宽度都要现算（3 倍屏上一张几毫秒到十几毫秒），正压在手势上。
   // 算过的直接从缓存里拿，所以翻页、打开弹层之后再来一遍也很便宜
