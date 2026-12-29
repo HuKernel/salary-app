@@ -6,10 +6,10 @@
   <meta name="description" content="工资分配与收支记账：四账户比例分配、趋势图表、分类构成、月度预算">
   <!-- 版本标记：发布后用来确认线上已是新版。语义化版本号 主.次.修订（如 1.0.0）：修 bug 加修订号，加功能加次版本号，不兼容的大改加主版本号。
        发行版的标签就是它前面加个 v；发布流程见 .github/workflows/android-release.yml -->
-  <meta name="salary-app-version" content="1.10.0">
+  <meta name="salary-app-version" content="1.11.0">
   <!-- 安卓内部的整数版本号（用户看不到）：每次发版都要加大，手机才允许覆盖安装。
        最早三个版本用的是日期编号，整数版本号排到了 2026122703，从 2026122704 起接着排 -->
-  <meta name="salary-app-version-code" content="2026122808">
+  <meta name="salary-app-version-code" content="2026122809">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="apple-mobile-web-app-title" content="资产分配">
@@ -73,7 +73,10 @@
       --ease: cubic-bezier(.32, .72, 0, 1);
       --pop: cubic-bezier(.34, 1.36, .64, 1);
       --pill-mix: rgba(255, 255, 255, .5);
-      --pop-fill: rgba(255, 255, 255, .64);
+      --pop-fill: rgba(252, 253, 255, .78);
+      /* 浮层（下拉 / 日历 / 时间）里的高亮：贴着列表的柔和玻璃高亮（浅色）。深色下是水珠的边线和投影 */
+      --pop-pill-edge: inset 0 1px 0 rgba(255, 255, 255, .98), inset 0 0 0 1px rgba(255, 255, 255, .7), inset 0 -10px 14px -12px rgba(30, 44, 84, .10), 0 1px 2px rgba(30, 44, 84, .06), 0 4px 10px -6px rgba(30, 44, 84, .22);
+      --pop-edge: 0 0 0 1px rgba(30, 44, 84, .13), 0 2px 6px rgba(30, 44, 84, .08), 0 24px 56px -18px rgba(30, 44, 84, .32);
       /* 滑块（分段控件 / 标签栏 / 侧栏 / 浮层 / 时间滚轮的高亮）和按住时接替它的水珠（.drop）共用同一套清透材质：中心只有极淡的透光，
          靠左上一个集中的高光、底部一线透光、清晰的高光边线和贴身的影子显形。原来滑块静止时垫着 44%~74% 的乳白底，按住才化成清透的水珠，
          一松手白底又盖回来，忽白忽透；现在全程是同一种玻璃 */
@@ -138,6 +141,8 @@
       --b1: rgba(50, 120, 255, .46); --b2: rgba(20, 200, 150, .30); --b3: rgba(160, 90, 255, .36); --b4: rgba(255, 150, 70, .26);
       --pill-mix: rgba(16, 22, 34, .6);
       --pop-fill: rgba(20, 24, 40, .74);
+      --pop-pill-edge: var(--bead-edge);
+      --pop-edge: 0 0 0 1px rgba(0, 0, 0, .3), 0 24px 60px -18px rgba(0, 0, 0, .6);
       --bead-bg:
         radial-gradient(46% 38% at 27% 2%, rgba(255, 255, 255, .3), rgba(255, 255, 255, 0) 74%),
         radial-gradient(90% 70% at 50% 126%, rgba(255, 255, 255, .12), rgba(255, 255, 255, 0) 70%),
@@ -525,6 +530,7 @@
        没有乳白的底，只有左上一点集中的高光、底部一线透光，靠顶边一道高光、底边一线透光、下面一层贴身投影做出"有厚度"。
        静止时就是一颗清透的水珠，按住时水珠从它身上膨起来、松手再落回去，材质和明度都不变 */
     .side__pill, .tab__pill, .pop__pill, .time__band { background: var(--pill-fill); box-shadow: var(--pill-edge); }
+    /* 浮层里的高亮（下拉列表、时间滚轮）垫在浮层自己的玻璃上：阴影按 --pop-pill-edge 走——浅色下是贴着列表的柔和玻璃高亮，不是水珠那层浓黑投影 */
     /* 页面上的分段控件滑块：隔着它看到背后的颜色（模糊 + 提饱和）；底色和阴影按外观走（--seg-pill-bg / --seg-pill-edge） */
     .seg__pill {
       position: absolute; left: 0; top: 0; height: 100%; width: 0; border-radius: 999px; pointer-events: none; will-change: transform;
@@ -534,7 +540,7 @@
     /* 弹层里的滑块取样不到外面的内容：不做背景模糊 */
     .modal-box .seg__pill { -webkit-backdrop-filter: none; backdrop-filter: none; }
     /* 浮层里的高亮垫在白玻璃上，纯高光看不出来：水珠底下多垫一层极淡的灰蓝 */
-    .pop__pill, .time__band { background: linear-gradient(var(--bead-tint), var(--bead-tint)), var(--pill-fill); }
+    .pop__pill, .time__band { background: linear-gradient(var(--bead-tint), var(--bead-tint)), var(--pill-fill); box-shadow: var(--pop-pill-edge); }
     .seg button { position: relative; z-index: 1; height: 40px; padding: 0 14px; border-radius: 999px; font-weight: 700; font-size: 14px; color: var(--t2); transition: color .3s var(--ease); white-space: nowrap; }
     .seg--sm button { height: 32px; font-size: 13px; padding: 0 12px; }
     .seg button.active, .seg button.is-over { color: var(--t1); }
@@ -595,7 +601,12 @@
     .chart-empty { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; text-align: center; padding: 20px; font-size: 13px; line-height: 1.5; color: var(--t3); }
     .legendbar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; margin-bottom: 4px; font-size: 12.5px; color: var(--t2); }
     .legend-item { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; font-weight: 650; transition: opacity .15s ease; }
-    button.legend-item { cursor: pointer; user-select: none; -webkit-user-select: none; }
+    /* 图例按钮本身只有 18px 高，手机上很难点准：用一层透明的伪元素把触控热区扩到上下各 11px、左右各 6px（40px 高）。
+       用 ::before：::after 留给"暂无"那个角标。
+       按钮自己抬到 z-index 1（和上面分段控件的按钮同一层、排在文档后面，压得过它和下面的图表画布——不然热区的上下两截被它们盖住）；
+       抬在按钮上而不是伪元素上：净资产线隐藏时按钮带 opacity .38，自己成了一个层叠上下文，伪元素上的 z-index 只在按钮内部有效 */
+    button.legend-item { position: relative; z-index: 1; cursor: pointer; user-select: none; -webkit-user-select: none; }
+    button.legend-item::before { content: ""; position: absolute; inset: -11px -6px; }
     .legend-line { display: inline-block; width: 16px; height: 3px; border-radius: 999px; background: var(--c-expense); }
     .legend-line--net { background: var(--t1); }
     .legend-item.series-empty { opacity: .32; }
@@ -846,6 +857,9 @@
     .sheet__sub { font-size: 13px; color: var(--t2); line-height: 1.55; margin: -4px 0 12px; }
     .sheet__actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 14px; }
     .sheet__actions .btn { min-height: 46px; }
+    /* 备份密码框：派生 / 解密的那一下按钮转成"正在验证…"并禁用（见 confirmPwModal） */
+    #pwOkBtn:disabled { opacity: .72; }
+    #pwModal.is-busy .grabber, #pwModal.is-busy [data-close="pwModal"] { pointer-events: none; opacity: .5; }
     .sheet__body > .btn { margin-top: 10px; }
     .sheet__body > .btn:first-child { margin-top: 0; }
     .set { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 13px 2px; }
@@ -1026,9 +1040,15 @@
       /* 一颗水珠的受光：左上一个集中的高光点、底部一线透光、整体只有很淡的白（和静止的滑块是同一套材质，见 --bead-bg）。
          形状主要靠高光边缘、下缘的一点厚度、贴身的影子和折射本身（放大 + 边缘弯折由脚本挂的透镜完成） */
       background: var(--bead-bg); box-shadow: var(--bead-edge);
+      /* 顶部那个集中的高光随手速偏移（脚本写 --hx / --hy，见 paintDrop）：按层指定位置，只挪第一层（左上的高光），其余两层不动 */
+      background-position: var(--hx, 0px) var(--hy, 0px), 0 0, 0 0;
       transition: opacity .18s var(--ease); will-change: transform;
     }
     .drop-layer.is-on .drop { opacity: 1; transition-duration: .1s; }
+    /* 浮在卡片里的分段控件上（脚本给水珠层加 is-seg）：阴影换成静止滑块那层贴着槽的浅影（--seg-pill-edge 按外观走，深色下就是水珠自己的投影）。
+       底色不套滑块那层 50% 亮白——滑块垫在文字下面，亮白只压着轨道；水珠浮在文字上面，再垫亮白就把字盖住了。
+       "亮白"改在滤镜里做（dropToneSync：把透过来的光提亮同样的量），字还是清清楚楚地鼓在水珠里 */
+    .drop-layer.is-seg .drop { box-shadow: var(--seg-pill-edge); }
     /* 导航栏全程清透，拖动时不再另抽淡底色。
        只有水珠真的接替了滑块（is-dropping）才让滑块淡出，两层叠在一起会多出一道边线和影子。
        不支持折射、或折射被关掉时没有 is-dropping，滑块在拖动全程都正常显示 */
@@ -1041,10 +1061,10 @@
     .pop {
       position: absolute; left: 0; top: 0; pointer-events: auto; outline: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin;
       width: max-content; min-width: 168px; max-width: min(320px, calc(100vw - 20px)); padding: 6px; border-radius: 24px; color: var(--t1); background: var(--sheen-a), var(--sheen-b), var(--pop-fill);
-      box-shadow: inset 0 1px 0 var(--g-hi), inset 0 0 0 1px var(--g-lo), 0 24px 60px -18px rgba(10, 16, 30, .5);
+      box-shadow: inset 0 1px 0 var(--g-hi), inset 0 0 0 1px var(--g-lo), var(--pop-edge);
       transform-origin: var(--ox, 50%) var(--oy, 0);
       opacity: 0; transform: scale(.9) translateY(var(--dy, -10px));
-      transition: transform .5s var(--pop), opacity .22s var(--ease), top .32s var(--ease), left .32s var(--ease);   /* top / left：日历切换层级、高度变化时仍贴着按钮 */
+      transition: transform .5s var(--pop), opacity .22s var(--ease), top .32s var(--ease), left .32s var(--ease), max-height .32s var(--ease);   /* top / left / max-height：日历切换层级、软键盘收起时仍贴着按钮，不突兀跳 */
       will-change: transform, opacity;
     }
     .pop.is-in { opacity: 1; transform: none; }
@@ -1204,9 +1224,9 @@
                 <input type="month" id="monthSummaryPicker" class="pick-native" onchange="renderMonthSummary()" aria-label="选择要查看的月份" tabindex="-1" aria-hidden="true">
               </div>
               <div class="stats">
-                <div class="stat"><span class="label">收入</span><b class="num in" id="monthSummaryIn">¥0.00</b><small id="monthInCompare"></small></div>
+                <div class="stat"><span class="label">收入</span><b class="num in is-maskable" id="monthSummaryIn" onclick="privacyToggle('month:in')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();privacyToggle('month:in')}" role="button" tabindex="0" title="点按临时查看">¥0.00</b><small id="monthInCompare"></small></div>
                 <div class="stat"><span class="label">支出</span><b class="num out" id="monthSummaryOut">¥0.00</b><small id="monthOutCompare"></small></div>
-                <div class="stat"><span class="label">结余</span><b class="num" id="monthSummaryNet">¥0.00</b><small id="monthNetCompare"></small></div>
+                <div class="stat"><span class="label">结余</span><b class="num is-maskable" id="monthSummaryNet" onclick="privacyToggle('month:net')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();privacyToggle('month:net')}" role="button" tabindex="0" title="点按临时查看">¥0.00</b><small id="monthNetCompare"></small></div>
               </div>
               <div class="budget" id="budgetSection">
                 <div class="budget__setup" id="budgetSetup">
@@ -2254,8 +2274,9 @@
     out.set(aad); out.set(ct, aad.length);
     return out;
   }
-  // 解开。密码错、文件被改过都是 tag 校验失败（这里报 'password'）；文件头不对报 'format'
-  async function sbookDecrypt(bytes, password) {
+  // 文件头：magic + 长度 + JSON 头（版本、KDF 参数、盐、IV）。不对报 'format'（不是本应用的文件、长度不对）。
+  // 先验头再问密码：头都不对的文件不用让用户输密码，弹窗里也不用白等一次派生
+  function sbookHeader(bytes) {
     const magicLen = SBOOK_MAGIC.length;
     if (bytes.length < magicLen + 2 + 16 || String.fromCharCode.apply(null, bytes.subarray(0, magicLen)) !== SBOOK_MAGIC) throw new Error('format');
     const headLen = (bytes[magicLen] << 8) | bytes[magicLen + 1];
@@ -2266,11 +2287,18 @@
     if (!header || header.app !== 'salary-book' || header.kdf !== 'PBKDF2-SHA256' || typeof header.iter !== 'number' || header.iter < 1000 || header.iter > 10000000) throw new Error('format');
     const salt = b64ToBytes(header.salt), iv = b64ToBytes(header.iv);
     if (salt.length !== 16 || iv.length !== 12) throw new Error('format');
-    const key = await deriveBackupKey(password, salt, header.iter, false);
+    return { aad, salt, iv, iter: header.iter, ct: bytes.subarray(aad.length) };
+  }
+  // 用派生好的密钥解开。密码错、文件被改过都是 tag 校验失败（这里报 'password'）
+  async function sbookOpen(head, key) {
     try {
-      const plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv, additionalData: aad, tagLength: 128 }, key, bytes.subarray(aad.length));
+      const plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: head.iv, additionalData: head.aad, tagLength: 128 }, key, head.ct);
       return new TextDecoder().decode(plain);
     } catch (e) { throw new Error('password'); }
+  }
+  async function sbookDecrypt(bytes, password) {
+    const head = sbookHeader(bytes);
+    return sbookOpen(head, await deriveBackupKey(password, head.salt, head.iter, false));
   }
 
   /* ---------- 备份密钥放在哪 ----------
@@ -2299,26 +2327,31 @@
       await refreshBackupKeyInfo();                                          // 存完立刻刷新缓存的状态和密码行（派生要花时间，别让调用方拿到过期的"没设置"）
       return { salt: saltB64, iter: SBOOK_ITER, key };
     },
+    // 派生出的密钥和存着的是不是同一把：安装包里封着的就是这把密钥（逐字节比，不按位早退：比较花的时间不随对上几位变）；
+    // 网页里存的校验值是派生密钥的 SHA-256，多算一次哈希再比
+    async matches(key) {
+      const raw = new Uint8Array(await crypto.subtle.exportKey('raw', key));
+      const stored = canUnwrap() ? appBridge.unwrapBackupKey() : (safeParse(localStorage.getItem('salary_backup_verifier'), null) || {}).check;
+      const got = canUnwrap() ? b64FromBytes(raw) : b64FromBytes(new Uint8Array(await crypto.subtle.digest('SHA-256', raw)));
+      if (!stored || stored.length !== got.length) return false;
+      let diff = 0;
+      for (let k = 0; k < got.length; k++) diff |= got.charCodeAt(k) ^ stored.charCodeAt(k);
+      return diff === 0;
+    },
     async verify(password) {
       const i = await this.info();
       if (!i.set) return false;
-      const key = await deriveBackupKey(password, b64ToBytes(i.salt), i.iter, true);
-      const raw = b64FromBytes(new Uint8Array(await crypto.subtle.exportKey('raw', key)));
-      if (canUnwrap()) {
-        const stored = appBridge.unwrapBackupKey();
-        if (!stored || stored.length !== raw.length) return false;
-        let diff = 0;                                                    // 不按位早退：比较花的时间不随对上几位变
-        for (let k = 0; k < raw.length; k++) diff |= raw.charCodeAt(k) ^ stored.charCodeAt(k);
-        return diff === 0;
-      }
-      const v = safeParse(localStorage.getItem('salary_backup_verifier'), null);
-      return !!v && v.check === b64FromBytes(new Uint8Array(await crypto.subtle.digest('SHA-256', await crypto.subtle.exportKey('raw', key))));
+      return this.matches(await deriveBackupKey(password, b64ToBytes(i.salt), i.iter, true));
     },
-    // 拿密钥去加密：给了密码就现派生；安装包里不给密码就把封着的取出来；网页里不给密码拿不到
+    // 拿密钥去加密：给了密码就现派生（顺带核对，对不上返回 null——只派生一次，密码框里等的就是这一下）；
+    // 安装包里不给密码就把封着的取出来；网页里不给密码拿不到
     async key(password) {
       const i = await this.info();
       if (!i.set) return null;
-      if (password) return deriveBackupKey(password, b64ToBytes(i.salt), i.iter, false);
+      if (password) {
+        const key = await deriveBackupKey(password, b64ToBytes(i.salt), i.iter, true);
+        return (await this.matches(key)) ? key : null;
+      }
       if (!canUnwrap()) return null;
       const stored = appBridge.unwrapBackupKey();
       return stored ? crypto.subtle.importKey('raw', b64ToBytes(stored), 'AES-GCM', false, ['encrypt', 'decrypt']) : null;
@@ -2348,53 +2381,77 @@
     document.getElementById('backupPwClear').hidden = !backupKeyInfo.set;
   }
 
-  /* ---------- 备份密码弹窗：设置（输两遍）/ 输入 / 核对 ---------- */
-  let pwResolve = null;
+  /* ---------- 备份密码弹窗：设置（输两遍）/ 输入 / 核对 ----------
+     submit(pw) → Promise<{ ok, value, error }>：给了它，点「确定」之后弹窗不关——按钮转成"正在验证…"并禁用，验完对了才关、
+     resolve { pw, value }；不对就在弹窗里红字提示、清空重输。派生密钥要跑几十万次哈希（几百毫秒到一秒），
+     以前是先关弹窗再算，期间界面没反馈，密码错了还"关掉 → 等半秒 → 重新弹起"。取消 / 关掉是 null */
+  let pwResolve = null, pwSubmit = null, pwBusy = false, pwOkText = '确定', pwBusyText = '正在验证…';
   const pwField = () => document.getElementById('pwField');
+  const pwOkBtn = () => document.getElementById('pwOkBtn');
   function setPwError(msg) { const e = document.getElementById('pwError'); e.textContent = msg; e.hidden = !msg; }
-  // resolve 备份密码，取消 / 关掉是 null。confirm：设新密码时要输两遍（至少 6 位）
-  function passwordDialog({ title, desc = '', confirm = false, okText = '确定' }) {
+  function setPwBusy(on) {
+    pwBusy = on;
+    const b = pwOkBtn(); b.disabled = on; b.textContent = on ? pwBusyText : pwOkText;
+    document.getElementById('pwModal').classList.toggle('is-busy', on);
+  }
+  // resolve { pw, value }（value 是 submit 交出来的东西，比如派生好的密钥）；取消 / 关掉是 null。confirm：设新密码时要输两遍（至少 6 位）
+  function passwordDialog({ title, desc = '', confirm = false, okText = '确定', submit = null, busyText = '正在验证…' }) {
     return new Promise(resolve => {
       if (pwResolve) pwResolve(null);                                    // 同一时刻只留一个
-      pwResolve = resolve;
+      pwResolve = resolve; pwSubmit = submit || null; pwOkText = okText; pwBusyText = busyText;
+      setPwBusy(false);
       document.getElementById('pwTitle').textContent = title;
       document.getElementById('pwDesc').textContent = desc;
       document.getElementById('pwDesc').hidden = !desc;
       pwField().value = '';
       document.getElementById('pwField2').value = '';
       document.getElementById('pwField2Wrap').hidden = !confirm;
-      document.getElementById('pwOkBtn').textContent = okText;
       setPwError('');
       document.getElementById('pwModal').classList.add('active');
       setTimeout(() => pwField().focus(), 80);
     });
   }
-  function closePwModal() {
-    document.getElementById('pwModal').classList.remove('active');
+  function closePwModal(value = null) {
+    document.getElementById('pwModal').classList.remove('active', 'is-busy');
     pwField().value = ''; document.getElementById('pwField2').value = '';
-    if (pwResolve) { pwResolve(null); pwResolve = null; }
+    pwSubmit = null; pwBusy = false;
+    const r = pwResolve; pwResolve = null;
+    if (r) r(value);
   }
   function confirmPwModal() {
+    if (pwBusy) return;
     const f = pwField(), f2 = document.getElementById('pwField2'), setting = !document.getElementById('pwField2Wrap').hidden;
     if (!f.value) { setPwError('请输入备份密码'); return; }
     if (setting && f.value.length < 6) { setPwError('备份密码至少 6 位'); return; }
     if (setting && f.value !== f2.value) { setPwError('两次输入的密码不一样'); return; }
-    document.getElementById('pwModal').classList.remove('active');
-    const r = pwResolve; pwResolve = null;
-    if (r) r(f.value);
-    f.value = ''; f2.value = '';
+    const pw = f.value, r = pwResolve, submit = pwSubmit;
+    if (!submit) { closePwModal({ pw }); return; }                       // 不用验：关掉、把密码交出去
+    // 要验的（派生 / 解密要一会儿）：弹窗留着，按钮转成"正在验证…"，算完再决定
+    setPwBusy(true); setPwError('');
+    f2.value = '';
+    Promise.resolve().then(() => submit(pw)).then(res => {
+      pwBusy = false;
+      if (!r || pwResolve !== r) return;                                 // 等待期间被关掉了（取消、关掉、换了别的弹窗）
+      if (res && res.ok) { closePwModal({ pw, value: res.value }); return; }
+      setPwBusy(false); setPwError((res && res.error) || '备份密码不对');
+      f.value = ''; f.focus();
+    }, () => {
+      pwBusy = false;
+      if (!r || pwResolve !== r) return;
+      setPwBusy(false); setPwError('操作失败，请重试');
+      f.value = ''; f.focus();
+    });
   }
   ['pwField', 'pwField2'].forEach(id => document.getElementById(id).addEventListener('keydown', e => { if (e.key === 'Enter') confirmPwModal(); }));
 
   // 备份密码还没设：引导设一个（自动备份开启、第一次导出时）。已经设过返回 true；刚设好返回 save 的结果（带密钥）；取消返回 false
   async function ensureBackupPassword(purpose) {
     if (backupKeyInfo.set) return true;
-    const pw = await passwordDialog({ title: '设置备份密码', desc: `${purpose}之前先设一个备份密码。请牢记：换机恢复时必须用它解开备份，任何人（包括开发者）都无法代为找回`, confirm: true, okText: '设置并继续' });
-    if (!pw) return false;
-    try { return await backupKeyStore.save(pw); }
-    catch (e) { showToast('备份密码保存失败，请重试', 2800); return false; }
+    const r = await passwordDialog({ title: '设置备份密码', desc: `${purpose}之前先设一个备份密码。请牢记：换机恢复时必须用它解开备份，任何人（包括开发者）都无法代为找回`, confirm: true, okText: '设置并继续', busyText: '正在加密…',
+      submit: async pw => { try { return { ok: true, value: await backupKeyStore.save(pw) }; } catch (e) { return { ok: false, error: '备份密码保存失败，请重试' }; } } });
+    return r ? r.value : false;
   }
-  // 导出用的密钥：没设过密码就先设；安装包里直接取封着的密钥；网页里输密码核对
+  // 导出用的密钥：没设过密码就先设；安装包里直接取封着的密钥；网页里输密码核对（弹窗里现验，不对就原地重输）
   async function resolveBackupKey(purpose) {
     if (!backupKeyInfo.set) {
       const saved = await ensureBackupPassword(purpose);
@@ -2405,21 +2462,17 @@
       if (!key) { showToast('保存的备份密钥已失效（系统恢复过？），请清除后重新设置备份密码', 4200); return null; }
       return { key, salt: b64ToBytes(backupKeyInfo.salt), iter: backupKeyInfo.iter };
     }
-    for (let attempt = 0; attempt < 3; attempt++) {
-      const pw = await passwordDialog({ title: '导出加密备份', desc: '输入备份密码：这份备份用它加密，换机恢复时也要用它' });
-      if (!pw) return null;
-      if (await backupKeyStore.verify(pw)) return { key: await backupKeyStore.key(pw), salt: b64ToBytes(backupKeyInfo.salt), iter: backupKeyInfo.iter };
-      showToast('备份密码不对', 2000);
-    }
-    return null;
+    const r = await passwordDialog({ title: '导出加密备份', desc: '输入备份密码：这份备份用它加密，换机恢复时也要用它', busyText: '正在验证…',
+      submit: async pw => { const key = await backupKeyStore.key(pw); return key ? { ok: true, value: key } : { ok: false, error: '备份密码不对' }; } });
+    return r ? { key: r.value, salt: b64ToBytes(backupKeyInfo.salt), iter: backupKeyInfo.iter } : null;
   }
   // 改备份密码：先验一次是你本人（指纹 / 锁屏密码 / 旧密码），再设新的。已经导出的备份不受影响（它们用导出时的密码）
   async function changeBackupPassword() {
     if (backupKeyInfo.set && !(await verifyForSensitive('修改备份密码', '改密码不影响已经导出的备份'))) return;
-    const pw = await passwordDialog({ title: backupKeyInfo.set ? '修改备份密码' : '设置备份密码', desc: '请牢记备份密码：换机恢复时必须用它解开备份，任何人（包括开发者）都无法代为找回。已经导出的备份仍用导出时的密码解开', confirm: true, okText: '保存' });
-    if (!pw) return;
-    try { await backupKeyStore.save(pw); showToast('备份密码已保存'); runAutoBackup(); }
-    catch (e) { showToast('备份密码保存失败，请重试', 2800); }
+    const r = await passwordDialog({ title: backupKeyInfo.set ? '修改备份密码' : '设置备份密码', desc: '请牢记备份密码：换机恢复时必须用它解开，任何人（包括开发者）都无法代为找回。已经导出的备份仍用导出时的密码解开', confirm: true, okText: '保存', busyText: '正在加密…',
+      submit: async pw => { try { await backupKeyStore.save(pw); return { ok: true }; } catch (e) { return { ok: false, error: '备份密码保存失败，请重试' }; } } });
+    if (!r) return;
+    showToast('备份密码已保存'); runAutoBackup();
   }
   async function clearBackupPassword() {
     if (!(await verifyForSensitive('清除备份密码', '清除后自动备份会停，直到重新设置'))) return;
@@ -2444,15 +2497,10 @@
       if (state === 'pending') return waitForNative('device:confirm');
     }
     if (!backupKeyInfo.set) return true;
-    for (let attempt = 0; attempt < 3; attempt++) {
-      const pw = await passwordDialog({ title, desc: `${desc}。输入备份密码，确认是你本人` });
-      if (!pw) return false;
-      if (await backupKeyStore.verify(pw)) return true;
-      showToast('备份密码不对', 2000);
-    }
-    return false;
+    const r = await passwordDialog({ title, desc: `${desc}。输入备份密码，确认是你本人`, busyText: '正在验证…',
+      submit: async pw => (await backupKeyStore.key(pw)) ? { ok: true } : { ok: false, error: '备份密码不对' } });
+    return !!r;
   }
-
 
   // 导入：.sbook 输备份密码解开；旧版的明文 json 照样能导（导完提醒换成加密备份）
   function handleBackupImport(evt) {
@@ -2463,19 +2511,18 @@
     reader.onload = async () => {
       let data, legacy = false;
       if (isSbook(reader.result)) {
-        // 加密备份：密码不对、或者文件（连文件头）被改过一个字节，tag 校验都过不了
-        let plain = null;
-        for (let attempt = 0; attempt < 3 && !plain; attempt++) {
-          const pw = await passwordDialog({ title: '输入备份密码', desc: '这是一份加密备份，输入导出时设的备份密码' });
-          if (!pw) return;
-          try { plain = await sbookDecrypt(new Uint8Array(reader.result), pw); }
-          catch (e) {
-            if (e.message === 'format') { showToast('这不是本应用的加密备份文件，无法导入', 3000); return; }
-            showToast(attempt < 2 ? '备份密码不对，或者文件被改动过' : '备份密码不对', 2600);
-          }
-        }
-        if (!plain) return;
-        try { data = JSON.parse(plain); } catch (e) { showToast('备份文件内容损坏，无法导入', 2800); return; }
+        // 加密备份：文件头先验（不对的文件不用问密码）；密码不对、或者文件被改过一个字节，tag 校验都过不了——
+        // 在密码框里原地提示、清空重输（弹窗不关），解密的那一下按钮转成"正在解密…"
+        let head;
+        try { head = sbookHeader(new Uint8Array(reader.result)); }
+        catch (e) { showToast('这不是本应用的加密备份文件，无法导入', 3000); return; }
+        const r = await passwordDialog({ title: '输入备份密码', desc: '这是一份加密备份，输入导出时设的备份密码', busyText: '正在解密…',
+          submit: async pw => {
+            try { return { ok: true, value: await sbookOpen(head, await deriveBackupKey(pw, head.salt, head.iter, false)) }; }
+            catch (e) { return { ok: false, error: '备份密码不对，或者文件被改动过' }; }
+          } });
+        if (!r) return;
+        try { data = JSON.parse(r.value); } catch (e) { showToast('备份文件内容损坏，无法导入', 2800); return; }
       } else {
         legacy = true;
         try { data = JSON.parse(typeof reader.result === 'string' ? reader.result : new TextDecoder().decode(reader.result)); }
@@ -5193,24 +5240,30 @@
       return `${arrow} ${pct}% 环比`;
     };
 
+    // 余额打码时（见"余额隐私"）收入和结余也打码：顶上的「本月」标签遮着，紧挨着的这张卡不能把同一个数明文写出来。
+    // 支出照旧显示（两个未知数一个方程，反推不出收入）；收入 / 结余的环比小字一起遮——支出和它们的环比都露着的话，联立一下就把收入算回来了。
+    // 点某一格只临时看这一格（点别处照旧打码）
+    const inShown = privacyShown('month:in'), netShown = privacyShown('month:net');
     const inEl = document.getElementById('monthSummaryIn');
     const outEl = document.getElementById('monthSummaryOut');
     const netEl = document.getElementById('monthSummaryNet');
-    if (inEl) inEl.innerText = formatCompactMoney(monthIn);
+    if (inEl) inEl.innerText = maskMoney('month:in', formatCompactMoney(monthIn));
     if (outEl) outEl.innerText = formatCompactMoney(monthOut);
     if (netEl) {
-      netEl.innerText = formatCompactMoney(monthNet);
-      netEl.style.color = monthNet < 0 ? 'var(--expense)' : 'var(--text)';
+      netEl.innerText = maskMoney('month:net', formatCompactMoney(monthNet));
+      netEl.style.color = !netShown || monthNet >= 0 ? 'var(--text)' : 'var(--expense)';   // 打码时连"这个月是亏是盈"也不露（红色）
     }
+    if (inEl) inEl.setAttribute('aria-label', inShown ? '' : '收入已隐藏，点按查看');
+    if (netEl) netEl.setAttribute('aria-label', netShown ? '' : '结余已隐藏，点按查看');
 
-    // 环比小字（上月无任何记录时不显示）
+    // 环比小字（上月无任何记录时不显示——打码时也不摆占位：点开看时本来就没有环比，占位反而像出了错）
     const hasPrevData = prevIn + prevOut > 0;
     const cmpIn = document.getElementById('monthInCompare');
     const cmpOut = document.getElementById('monthOutCompare');
     const cmpNet = document.getElementById('monthNetCompare');
-    if (cmpIn) cmpIn.textContent = hasPrevData ? compareText(monthIn, prevIn) : '';
+    if (cmpIn) cmpIn.textContent = !hasPrevData ? '' : !inShown ? '环比 ••••' : compareText(monthIn, prevIn);
     if (cmpOut) cmpOut.textContent = hasPrevData ? compareText(monthOut, prevOut) : '';
-    if (cmpNet) cmpNet.textContent = hasPrevData ? compareText(monthNet, prevNet) : '';
+    if (cmpNet) cmpNet.textContent = !hasPrevData ? '' : !netShown ? '环比 ••••' : compareText(monthNet, prevNet);
 
     renderBudgetSection();
     renderHeroPill();
@@ -6122,6 +6175,7 @@
     let st = pillMotion.get(host);
     if (!st || !('_x' in st)) { st = pillState(st ? st.x : target, st ? st.v : 0); pillMotion.set(host, st); }   // 旧写法的状态对象换成能跟着动画走的
     if (st.anim) { st.anim.cancel(); st.anim = null; }
+    st.target = target;                                                   // 滑块这一程的终点：水珠落回时按它判断缩不缩（见 dropSettle）
     if (reducedMotion() || pillInstant || (st.x === target && !st.v)) { st.x = target; st.v = 0; paintPill(pill, target, 0, vertical); return; }
     st.anim = playTrack(pill, springTrack(st.x, st.v, target), (x, v) => pillTransform(x, v, vertical), (x, v) => { st._x = x; st._v = v; });
   }
@@ -6155,11 +6209,19 @@
   dropLayer.innerHTML = '<span class="drop"></span>';
   document.body.appendChild(dropLayer);
   const dropEl = dropLayer.firstElementChild;
-  const DROP_SWELL = 0.08;                         // 按住时水珠比滑块大多少（系统控件的做法：给透镜足够大的面积看清下方内容）
-  const dropMotion = { x: 0, y: 0, w: 0, h: 0, v: 0, on: false, host: null, r: 999, br: -1, vertical: false, glide: 0 };
+  const DROP_SWELL_X = 0.12;                       // 按住时水珠沿轨道方向比滑块大多少
+  const DROP_SWELL_Y = 0.28;                       // 垂直轨道方向的膨起；至少要鼓出轨道的边线（见 DROP_RIM），轨道的边线和旁边的文字才穿得过水珠的弧形边缘
+  const DROP_RIM = 2.5;                            // 水珠的上下沿至少鼓出轨道边线这么多像素（按"轨道比滑块多出的内缩量 + 它"折成比例，见 dropShow）
+  const DROP_STRETCH_MAX = 0.22;                   // 拉伸量上限（沿运动方向拉长 22%；垂直方向按面积守恒收腰）
+  const DROP_JELLY_K = 1700, DROP_JELLY_ZETA = 0.45;   // 拉伸量的果冻弹簧：欠阻尼（0.45），急停、换向、落定时带一点表面张力式的 Q 弹微颤
+  const dropMotion = { x: 0, y: 0, w: 0, h: 0, v: 0, on: false, host: null, r: 999, br: -1, vertical: false, glide: 0, perp: 1 + DROP_SWELL_Y };
   // 膨起量 0 → 1 的弹簧：出现时鼓起来（带一点过冲），落回时缩回去
   const growSt = { g: 0, v: 0, target: 0 };
-  // 水珠只有这一个逐帧循环：膨起的弹簧和"此刻跟着谁走"（追着滑块飞 / 落回）都在这里推进，每帧只写一次 transform。
+  // 拉伸量自己的弹簧状态：目标由手速决定（stretchOf），不直接照搬——手一停目标就归零，弹簧带着一点过冲追上去，水珠才"颤"得起来
+  const jelly = { s: 0, v: 0 };
+  const stretchOf = v => Math.max(-DROP_STRETCH_MAX, Math.min(DROP_STRETCH_MAX, v / 1150));
+  let dropHx = NaN;                                // 上一次写进去的高光偏移（没变就不写）
+  // 水珠只有这一个逐帧循环：膨起的弹簧、拉伸的果冻弹簧和"此刻跟着谁走"（追着滑块飞 / 落回）都在这里推进，每帧只写一次 transform。
   // 以前是两个循环各写各的（膨起一个、追踪一个），同一帧里水珠的 transform 被改两遍，每一遍都要再算一次样式；
   // 跟手（拖动）不进循环：指针事件只更新位置、把循环叫醒，还是这一帧里画
   const dropLoop = { raf: 0, last: 0, track: null };
@@ -6171,20 +6233,35 @@
     }
     const track = dropLoop.track;
     if (track) track(now);                                              // 追踪自己决定要不要继续（dropLoop.track），结束时会把水珠收起
+    const target = stretchOf(dropMotion.v);
+    if (jelly.s !== target || jelly.v !== 0) {
+      [jelly.s, jelly.v] = springAt(jelly.s, jelly.v, target, t, DROP_JELLY_K, DROP_JELLY_ZETA);
+      if (Math.abs(jelly.s - target) < 0.002 && Math.abs(jelly.v) < 0.02) { jelly.s = target; jelly.v = 0; }
+    }
     paintDrop(dropMotion.x, dropMotion.y, dropMotion.v);
-    dropLoop.raf = dropLoop.track || growSt.g !== growSt.target || growSt.v !== 0 ? requestAnimationFrame(dropTick) : 0;
+    dropLoop.raf = dropLoop.track || growSt.g !== growSt.target || growSt.v !== 0 || jelly.s !== target || jelly.v !== 0 ? requestAnimationFrame(dropTick) : 0;
   }
   const dropWake = () => { if (!dropLoop.raf) { dropLoop.last = performance.now(); dropLoop.raf = requestAnimationFrame(dropTick); } };
   const dropStop = () => { dropLoop.track = null; if (dropLoop.raf) { cancelAnimationFrame(dropLoop.raf); dropLoop.raf = 0; } };
   const growTo = target => { growSt.target = target; dropWake(); };
   const paintDrop = (x, y, v = 0) => {
     dropMotion.x = x; dropMotion.y = y; dropMotion.v = v;
-    // 水珠比页面里的滑块更"圆"：拉伸上限更小，快速甩动时也保持饱满的水珠形状，不会被压成一条
-    const stretch = Math.max(-0.1, Math.min(0.14, v / 4200));
-    const g = 1 + DROP_SWELL * growSt.g;
+    // 形变 = 膨起 × 拉伸：沿运动方向按 jelly.s 拉长，垂直方向除以同一个因子（面积守恒：拉长时收腰，像一颗被甩出去的水滴）。
+    // 拉伸量来自果冻弹簧而不是手速本身，停手 / 换向时它会自己回弹两下
+    const along = 1 + jelly.s, across = 1 / along;
+    // 排版尺寸已经是鼓满时的大小；膨起量 g 从 0（正好是滑块的尺寸）到 1（鼓满）：出现时从滑块身上鼓起来，落回时缩回滑块的尺寸
+    const a = along / (1 + DROP_SWELL_X * (1 - growSt.g));           // 沿轨道方向
+    const p = across / (1 + (dropMotion.perp - 1) * (1 - growSt.g)); // 垂直轨道方向（含鼓出轨道边线的那一截）
     dropEl.style.transform = dropMotion.vertical
-      ? `translate3d(${x}px, ${y}px, 0) scale(${(g - stretch * 0.7).toFixed(4)}, ${(g + stretch).toFixed(4)})`
-      : `translate3d(${x}px, ${y}px, 0) scale(${(g + stretch).toFixed(4)}, ${(g - stretch * 0.7).toFixed(4)})`;
+      ? `translate3d(${x}px, ${y}px, 0) scale(${p.toFixed(4)}, ${a.toFixed(4)})`
+      : `translate3d(${x}px, ${y}px, 0) scale(${a.toFixed(4)}, ${p.toFixed(4)})`;
+    // 顶部的高光随形变轻微偏移：往哪边拉，高光就往哪边挪一点（样式表里 background-position 读 --hx / --hy）。差不到 0.3px 不写
+    const hx = Math.round(jelly.s * 26 * 10) / 10;
+    if (hx !== dropHx) {
+      dropHx = hx;
+      dropEl.style.setProperty(dropMotion.vertical ? '--hy' : '--hx', hx + 'px');
+      dropEl.style.setProperty(dropMotion.vertical ? '--hx' : '--hy', '0px');
+    }
   };
   /* 位移图的缓存与编码（水珠的凸透镜、大块玻璃的边缘折射共用）。
      位移图按"量化后的尺寸"缓存在 Map 里：宽高各按 2 像素取整（拉伸不超过 1 像素，看不出来），再加上圆角、像素密度和折射图的种类，
@@ -6234,15 +6311,22 @@
     probe.onerror = () => { map.loaded = false; };
     probe.src = map.url;
   };
-  // 水珠的折射图：一颗平滑的凸透镜（鱼眼）+ 紧贴边缘的一线强弯折。它和外面的大块玻璃（标签栏、侧栏：只在边缘弯折）不一样：
-  // 整颗水珠范围内的内容都向中心收拢（= 放大），越靠边收拢得越多，所以隔着它看到的字会鼓起来、穿过去的线条在边缘折一下
+  // 水珠的折射图：一颗有厚度的圆顶透镜（球冠）。中心到中圈是均匀的放大（k = 0.14：隔着它看的字圆润地鼓起来），
+  // 靠外一圈宽 band 的倒角里，取样点顺着表面的弧度往里越折越多——从倒角内沿到边缘是一条二次曲线（t²）：内沿的斜率是 0
+  // （和中间的平放大一阶导数连续，没有硬拐点），越往外斜率线性涨，最陡的地方在边缘上（真正的厚玻璃就是这样：倒角最外一圈折得最厉害）。
+  // 中间试过 S 形曲线（斜率峰值在倒角正中）：压缩集中在带子中间，字的边上一圈被挤成一个环，像重影。
+  // 1.8.x：中心只放大 5.5%（几乎是平的），倒角只有 1.2px 宽却拉 2.6px（斜率 2：内容在那里被翻过去），叠上 ±8% 的色散，
+  // 最外一圈的汉字被撕出红蓝锯齿。现在带子放宽到短边三成（10~14px），边缘的斜率 0.6 + 中心的 0.14 = 0.74，离 1 还远
+  // 注意：这张图按水珠的排版尺寸生成，水珠静止时 transform 是单位矩阵。背景滤镜看到的是没拉伸的页面内容，transform 的拉伸
+  // 作用在滤镜的结果上——以前靠 scale(1.12, 1.4) 把水珠纵向鼓出轨道，水珠里的字也跟着被拉成竖长条（1.8.x 是等比的 1.08，看不出来）。
+  // 现在鼓出的那一截直接算进水珠的排版宽高（见 dropFollow），静止时不再拉伸；只有拖动的果冻拉伸是临时的非等比
   function dropMap(w, h, r) {
     // 全部按尺寸的比例来定（不写死像素）：小滑块和大滑块的观感一致。
-    // 硬约束：折射图上任何一段的位移变化都不能比像素间距快——变化率接近或超过 1 时，内容在那里被翻转、拉成条纹，字一进去就碎了。
-    // 所以放大是处处平滑的：中心约 5.5%，越靠边越大（边中点约 8.5%、四角约 11.5%），变化率最高 0.13；
-    // 强弯折只留贴边约 3% 高度的一线，落在按钮下沿的留白里，不碰文字
-    const k = 0.055, edge = 1.1;                                          // 中心放大率；越靠边放大越多的程度
-    const rim = h * 0.03, pull = h * 0.06;                                 // 贴边窄带的宽度、带到边缘时额外收拢的距离（两者之和要小于标签到下沿的留白，约 9% 高度）
+    // 硬约束：折射图上任何一段的位移变化都不能比像素间距快——变化率接近或超过 1 时，内容在那里被翻转、拉成条纹，字一进去就碎了
+    const k = 0.14;                                                        // 中心放大率（取样点向中心收拢的比例）
+    const band = clamp(Math.min(w, h) * 0.30, 10, 14);                     // 倒角带宽：短边的三成
+    const rimSlope = 0.6;                                                  // 边缘上的斜率；二次曲线 pull × t² 在边缘的斜率 = 2 × pull / band
+    const pull = band * rimSlope / 2;                                      // 边缘的弯折量（12px 的带子 3.6px）
     // 折射图按屏幕像素密度生成（每个物理像素一个采样点）。只按 CSS 像素生成的话，3 倍屏上会被拉开 3 倍，边缘发毛
     const dpr = clamp(window.devicePixelRatio || 1, 1, 3);
     return cachedMap('drop', quant2(w), quant2(h), Math.round(r), dpr, (w, h, r) => {
@@ -6256,18 +6340,16 @@
         const py = (y + 0.5) / dpr;
         for (let x = 0; x < cw; x++) {
           const px = (x + 0.5) / dpr;
-          const u = (px - cx) / cx, v = (py - cy) / cy;                      // 以水珠中心为原点、到各条边为 1 的坐标
-          const s = k * (1 + edge * (u * u + v * v) / 2);                    // 取样点向中心收拢的比例：越靠边越多
-          let dx = -(px - cx) * s, dy = -(py - cy) * s;
+          let dx = -(px - cx) * k, dy = -(py - cy) * k;                 // 中心：取样点向中心收拢 k（均匀放大）
           const qx = Math.abs(px - cx) - bw, qy = Math.abs(py - cy) - bh;
           const ox = Math.max(qx, 0), oy = Math.max(qy, 0);
           const sd = Math.hypot(ox, oy) + Math.min(Math.max(qx, qy), 0) - r;      // 到圆角矩形边框的带符号距离（边上为 0，内部为负）
-          if (sd > -rim) {                                                // 贴边窄带：沿外法线反向再收拢，越靠边越强
+          if (sd > -band) {                                                // 倒角：从内沿（t = 0）到边缘（t = 1）沿外法线反向收拢，二次曲线增长
+            const t = clamp(1 + sd / band, 0, 1), m = pull * t * t;          // t：倒角内沿 0 → 边缘 1
             let gx, gy;
             if (qx > 0 && qy > 0) { const l = Math.hypot(ox, oy) || 1; gx = (px > cx ? ox : -ox) / l; gy = (py > cy ? oy : -oy) / l; }
             else if (qx > qy) { gx = px > cx ? 1 : -1; gy = 0; }
             else { gx = 0; gy = py > cy ? 1 : -1; }
-            const m = clamp(1 + sd / rim, 0, 1) * pull;
             dx -= gx * m; dy -= gy * m;
           }
           const i = y * cw + x; dxs[i] = dx; dys[i] = dy;
@@ -6294,25 +6376,31 @@
     const x = st ? st.x : 0;                                              // 此刻的位移：动画在播就从轨迹上算（不逼排版）
     return { w: pill.offsetWidth || r.width, h: pill.offsetHeight || r.height, cx: r.left + r.width / 2 - (vertical ? 0 : x), cy: r.top + r.height / 2 - (vertical ? x : 0) };
   };
-  // 让水珠和某个滑块此刻的位置重合（视口坐标）。水珠自己有更温和的形变，不照搬滑块的拉伸量。
+  // 让水珠和某个滑块此刻的位置重合（视口坐标）。水珠自己有更饱满的形变（鼓出轨道边线 + 果冻拉伸），不照搬滑块的拉伸量。
   // pose：拖动中传滑块此刻的位移和宽度（脚本里本来就有）；不传就是在追踪一段弹簧动画——位移从 pillMotion 读，不读布局。
+  // v：滑块此刻沿轨道的速度（px/s），水珠的拉伸和高光偏移跟着它走；不传就沿用上一次的（落回的路上由 dropSettle 自己喂）
   // 水珠的框按 2 像素取整：和折射图的缓存对得上（差一两个像素看不出来），宽高和圆角只在真的变了时才写
-  const dropFollow = (pill, v = 0, pose = null) => {
+  const dropFollow = (pill, v, pose = null) => {
     const host = pill.parentElement, vertical = host.dataset.pill === 'y', st = pillMotion.get(host);
-    const x = pose ? pose.x : st ? st.x : 0, w = quant2(pose && pose.w ? pose.w : dropAnchor.w), h = quant2(dropAnchor.h);
+    const x = pose ? pose.x : st ? st.x : 0, [w, h] = dropSize(pill, pose && pose.w ? pose.w : dropAnchor.w, dropAnchor.h);
     if (w !== dropMotion.w) { dropMotion.w = w; dropEl.style.width = w + 'px'; }
     if (h !== dropMotion.h) { dropMotion.h = h; dropEl.style.height = h + 'px'; }
-    const br = Math.min(dropMotion.r, h / 2, w / 2);
+    const br = Math.min(dropMotion.r * dropMotion.perp, h / 2, w / 2);      // 圆角跟着纵向的膨起一起放大：静止时还是一个完整的胶囊
     if (br !== dropMotion.br) { dropMotion.br = br; dropEl.style.borderRadius = br + 'px'; }
     dropMotion.x = dropAnchor.cx + (vertical ? 0 : x) - w / 2;            // 水珠从自己的中心拉伸、膨起：位置按中心对齐到滑块中心
     dropMotion.y = dropAnchor.cy + (vertical ? x : 0) - h / 2;
+    if (v !== undefined) dropMotion.v = v;
     dropWake();
   };
   // 水珠出现：从滑块的尺寸鼓起一点；淡入由样式过渡
   // 按在未选中的项上时，滑块会自己弹到手指下；水滴得每帧贴着它一起过去（手指没动就没有拖动事件可跟，只能自己跑循环）
   function dropGlide(pill) {
     const token = dropMotion.glide = (dropMotion.glide || 0) + 1;
-    const track = () => { if (dropMotion.glide !== token || !dropMotion.on) { if (dropLoop.track === track) dropLoop.track = null; return; } dropFollow(pill); };
+    const track = () => {
+      if (dropMotion.glide !== token || !dropMotion.on) { if (dropLoop.track === track) dropLoop.track = null; return; }
+      const st = pillMotion.get(pill.parentElement);
+      dropFollow(pill, st ? st.v : 0);                                     // 速度取滑块弹簧自己的：水珠的拉伸和高光跟着一起动
+    };
     track.glide = true;
     dropLoop.track = track; dropWake();
   }
@@ -6320,17 +6408,32 @@
     dropMotion.glide = 0;                                                  // 令牌清零：追踪循环下一帧自己退出
     if (dropLoop.track && dropLoop.track.glide) dropLoop.track = null;
   };
+  // 垂直轨道方向的膨起比例：至少要鼓出轨道边线 DROP_RIM px——轨道比滑块多出来的那圈内缩（分段控件 4px、底栏 7px）加上它，折成滑块尺寸的比例。
+  // 1.8.x 膨起只有 8%（43px，比 48px 的轨道还矮）：水珠缩在灰槽里，没有任何边线穿过它的边缘，透镜只是一块死平的放大镜
+  const perpOf = (host, pill) => {
+    const vertical = host.dataset.pill === 'y', across = vertical ? pill.offsetWidth : pill.offsetHeight;
+    const inset = Math.max(0, ((vertical ? host.clientWidth : host.clientHeight) - across) / 2);
+    return 1 + Math.max(DROP_SWELL_Y, Math.min(0.5, (inset + DROP_RIM) * 2 / Math.max(1, across)));
+  };
+  // 水珠静止时的排版尺寸 = 滑块尺寸 ×（沿轨道 1 + DROP_SWELL_X，垂直轨道 perpOf）：鼓出来的一截直接算进排版宽高，不用 transform 拉
+  const dropSize = (pill, w, h) => { const along = 1 + DROP_SWELL_X, p = pill.parentElement.dataset.pill === 'y'; return [quant2(w * (p ? dropMotion.perp : along)), quant2(h * (p ? along : dropMotion.perp))]; };
   function dropShow(pill) {
     if (!canLens || !lensOn || reducedMotion() || !dropEl._lensFilter) { dropMotion.host = null; return false; }
     // 上一次的落回动画还在跑（松手后很快又按下去）：新的按下接管水珠
     dropStopGlide(); dropLoop.track = null;
-    dropMotion.host = pill.parentElement;
-    dropMotion.vertical = dropMotion.host.dataset.pill === 'y';         // 纵向排列的滑块（侧栏）：形变沿 y 轴
+    const host = dropMotion.host = pill.parentElement;
+    dropMotion.vertical = host.dataset.pill === 'y';                       // 纵向排列的滑块（侧栏）：形变沿 y 轴
     dropMotion.r = parseFloat(getComputedStyle(pill).borderTopLeftRadius) || 999;   // 圆角只在换了滑块时量一次
     dropAnchor = pillAnchor(pill);
+    dropMotion.perp = perpOf(host, pill);
+    // 浅色下浮在卡片里的分段控件上：水珠换上滑块那块更清亮的玻璃（样式表 .drop-layer.is-seg），透射光也提亮一点（dropToneSync）
+    dropLayer.classList.toggle('is-seg', host.classList.contains('seg'));
+    dropToneSync();
     dropMotion.w = 0; dropMotion.h = 0; dropMotion.br = -1;              // 下面的 dropFollow 会把框重新写一遍
+    dropMotion.v = 0; jelly.s = 0; jelly.v = 0; dropHx = NaN;              // 高光回正：上一颗水珠的偏移不带过来
+    dropEl.style.setProperty('--hx', '0px'); dropEl.style.setProperty('--hy', '0px');
     dropEl.style.transformOrigin = '50% 50%';
-    dropFollow(pill);
+    dropFollow(pill, 0);
     if (!dropMotion.on) { dropMotion.on = true; dropLayer.classList.add('is-on'); }
     growTo(1);
     return true;
@@ -6340,13 +6443,15 @@
     dropMotion.on = false;
     dropStop();                                                            // 追踪和弹簧一起停：水珠收起了，没什么可画的了
     growSt.g = 0; growSt.v = 0; growSt.target = 0;
-    dropLayer.classList.remove('is-on');
+    jelly.s = 0; jelly.v = 0;
+    dropLayer.classList.remove('is-on', 'is-seg');
     // 水珠收起后底下那块滑块要重新显示出来（拖动途中被打断、或者折射被关掉的情况）
     if (dropMotion.host) dropMotion.host.classList.remove('is-dropping');
   }
   // 松手：水珠带着惯性追着滑块落向终点（滑块自己也在弹簧动画里）。
   // 路上一直保持鼓起，临近终点——正是滑块减速的那一段——才缩回滑块的尺寸；缩到差不多时滑块才淡入（否则会看到两圈边缘），
-  // 等滑块的弹簧停稳、水珠贴上之后收起
+  // 等滑块的弹簧停稳、水珠贴上之后收起。
+  // 终点是滑块此刻的目标（pillMotion 里的 target，movePill 写的）：点按另一项时松手的那一下点击还没发生，目标随后才换——所以每帧读，不缓存
   function dropSettle(pill, onDone) {
     const host = dropMotion.host;
     if (!dropMotion.on) { if (host) host.classList.remove('is-dropping'); if (onDone) onDone(); return; }
@@ -6356,16 +6461,13 @@
     dropAnchor = pillAnchor(pill);
     dropFollow(pill);
     let still = 0, px = NaN, py = NaN, revealed = false;
-    // 终点 = 选中项的中心（松手后滑块自己弹过去）：松手时量一次，之后不再读布局
-    const act = host && [...host.children].find(el => el.tagName === 'BUTTON' && el.classList.contains('active'));
-    const ar = act && act.offsetWidth ? act.getBoundingClientRect() : null;
     const track = now => {
       const st = pillMotion.get(host), x = st ? st.x : 0;
       const cx = dropAnchor.cx + (vertical ? 0 : x), cy = dropAnchor.cy + (vertical ? x : 0);   // 比较中心点：水珠从中心拉伸，用外框左上角比较会被形变量带偏
       const tx = cx - dropMotion.w / 2, ty = cy - dropMotion.h / 2;
       // 按住没拖动、或者拖回了原来那一项：终点就在脚下，直接缩回
-      const dc = ar ? (vertical ? ar.top + ar.height / 2 : ar.left + ar.width / 2) : (vertical ? cy : cx);
-      const dcNow = vertical ? dropMotion.y + dropMotion.h / 2 : dropMotion.x + dropMotion.w / 2;
+      const dc = dropAnchor.cx + (vertical ? 0 : st && Number.isFinite(st.target) ? st.target : x);
+      const dcNow = vertical ? dropMotion.y + dropMotion.h / 2 : dropMotion.x + dropMotion.w / 2;   // 水珠自己的中心
       const range = Math.max(20, 0.5 * (vertical ? dropMotion.h : dropMotion.w));
       growTo(clamp(Math.abs(dc - dcNow) / range, 0, 1));
       if (!revealed && growSt.target < 0.12 && growSt.g < 0.12) { revealed = true; if (host) host.classList.remove('is-dropping'); }
@@ -6377,8 +6479,8 @@
       if (elapsed > life || (elapsed > 160 && still >= 3 && dist < 0.6)) {
         dropLoop.track = null; dropHide(); if (onDone) onDone(); return;
       }
-      // 跟随 + 惯性：离目标越近，形变越小
-      dropMotion.v = Math.max(-600, Math.min(600, (tx - dropMotion.x) * 9));
+      // 跟随 + 惯性：速度取滑块自己的（拉伸和高光跟着它），位置每帧追上 45%
+      dropMotion.v = st ? st.v : 0;
       dropMotion.x += (tx - dropMotion.x) * 0.45; dropMotion.y += (ty - dropMotion.y) * 0.45;
     };
     dropLoop.track = track; dropWake();
@@ -6446,15 +6548,18 @@
       if (!btn || !host.contains(btn) || btn.disabled || (e.pointerType === 'mouse' && e.button !== 0)) return;
       const list = items(), start = Math.max(0, list.indexOf(btn));
       // 按在未选中的项上：高亮和胶囊立刻朝它去，但这时什么都不触发
-      if (!btn.classList.contains('active')) { over(list, start); movePill(host, start); }
+      const other = !btn.classList.contains('active');
+      if (other) { over(list, start); movePill(host, start); }
       drag = { id: e.pointerId, x0: at(e), start, index: start, off: 0, f: start, v: 0, lastX: at(e), lastT: e.timeStamp, active: false, g: geometry(list) };
       // 按下去：滑块化成一颗玻璃水滴（轻轻按住不动也是"在摸它"）。
       // 不支持折射 / 关掉了折射时水滴不出现，滑块照常留着——只在它真的被接替时才淡出让位
       // 但不一按下去就出：水珠要每帧追着滑块跑，松手之后还得再追一小段（dropSettle），这段时间每帧都在重算样式、
       // 逼着排版——点底部标签切页时正好压在页面进场的路上。普通点按从按下到松开不到 100 毫秒，
-      // 所以水珠等一等：很快松手的点按不出水珠，按住不动或者拖动时才化出来
+      // 所以水珠等一等：很快松手的点按不出水珠，按住不动或者拖动时才化出来。
+      // 例外是按在别的项上（点一下就切过去的那种）：胶囊要跨项飞，水珠不等长按、现在就醒来，鼓起着追胶囊飞向目标、落定融回——
+      // 位移图空闲时已经备好（warmDropMaps），这一下不压手势。1.10.x 及之前这种点按是看不到水珠的
       clearTimeout(dropTimer);
-      dropTimer = setTimeout(showDrop, 110);
+      if (other) showDrop(); else dropTimer = setTimeout(showDrop, 110);
     });
     host.addEventListener('pointermove', e => {
       const d = drag; if (!d || e.pointerId !== d.id) return;
@@ -7240,7 +7345,7 @@
   const isApkUrl = url => /\.apk($|\?)/i.test(url || '');
   const apkUrlFor = version => `${RELEASE_DOWNLOAD}v${version}/salary-app-${version}.apk`;   // 发行版附件的命名是固定的
   const mbText = (done, total) => { const dec = total >= 10 * 1048576 ? 0 : 1; return (done / 1048576).toFixed(dec) + ' / ' + (total / 1048576).toFixed(dec) + ' MB'; };   // 0.8 / 1.8 MB：单位只写一次
-  // 原生给的 "Download/资产分配/salary-app-1.10.0.apk" 说成 "下载 / 资产分配"；别的地方原样显示
+  // 原生给的 "Download/资产分配/salary-app-1.11.0.apk" 说成 "下载 / 资产分配"；别的地方原样显示
   const publicFolderText = path => { const m = /^Download\/([^/]+)/i.exec(path || ''); return m ? `下载 / ${m[1]}` : (path || ''); };
   // "下好了待安装"时的一句提示：尤其是调起过安装器又退回应用（被三星的"自动拦截程序"之类拦下）的时候，告诉用户安装包在哪、不用重下
   const updateReadyHint = s => {
@@ -7469,7 +7574,10 @@
   const LENS_N = 1.5;
   const LENS_PRE = 3, LENS_SOFT = 5.5;         // 折射取样前先把背后柔化（倒角里的取样点隔几个像素就跳一截，不先柔化会把文字拉成一排条纹）；中心再重度柔化，两道合起来约等于 blur(12.5px)
   const LENS_TONE = { light: [.84, .13], dark: [.92, 0] };   // 透过玻璃看到的颜色：浅色下把化开的黑字往亮里提一点，深色下只是把对比稍微收一收
-  const DROP_CA = [.92, 1, 1.08];              // 水珠的色散：R / G / B 各按略不同的倍率位移（蓝光折得多），边缘出现一线极细的棱镜色边
+  const DROP_CA = [.975, 1, 1.025];           // 水珠的色散：R / G / B 各按略不同的倍率位移（蓝光折得多），边缘一线极细的棱镜色边。
+                                              // 1.8.1 是 ±8%：那时倒角是 1.2px 的断崖，三个通道在断崖上错开 0.4px，汉字边缘被撕出红蓝锯齿；现在倒角摊开了，±2.5% 只剩一丝微彩
+                                              // （试过 ±3.5%：字的边缘在倒角里被压缩后，三个通道错开的距离被放大，还能看出蓝 / 棕的边）
+  const DROP_PRE = 0.5;                       // 位移前先把背后柔化这么多像素：位移后的采样点是隔开取的，不先柔一下字边会出锯齿
   function lensMap(w, h, r, depth) {
     return cachedMap('lens' + depth, quant2(w), quant2(h), Math.round(r), 1, (w, h, r) => {
       const c = document.createElement('canvas'); c.width = w; c.height = h;
@@ -7533,13 +7641,17 @@
     const scaleOf = () => el.dataset.lensScale || '44';
     let setScale;
     if (mapFn) {
-      // 水珠：R / G / B 三个通道各按略不同的倍率位移（色散），用 feColorMatrix 拆成三张单通道的图，再 screen 叠回一张。
-      // 三张各占一个通道、互不重叠，screen 在这里就是相加：三个倍率一样时，结果和单次位移一模一样
+      // 水珠：先把背后极轻微地柔化（DROP_PRE，抗锯齿），再让 R / G / B 三个通道各按略不同的倍率位移（色散），
+      // 用 feColorMatrix 拆成三张单通道的图，screen 叠回一张（三张各占一个通道、互不重叠，screen 在这里就是相加：倍率一样时和单次位移一模一样），
+      // 最后按宿主和外观微调透射光的明度（feComponentTransfer，见 dropToneSync）
+      node('feGaussianBlur', { in: 'SourceGraphic', stdDeviation: DROP_PRE, result: 'soft' });
       const chan = (src, row) => node('feColorMatrix', { in: src, type: 'matrix', values: [0, 1, 2].map(i => (i === row ? '0 1 0 0 0' : '0 0 0 0 0')).join(' ') + ' 0 0 0 1 0', result: 'ch' + row });
-      const disp = DROP_CA.map((k, i) => node('feDisplacementMap', { in: 'SourceGraphic', in2: 'map', scale: (+scaleOf() * k).toFixed(2), xChannelSelector: 'R', yChannelSelector: 'G', result: 'disp' + i }));
+      const disp = DROP_CA.map((k, i) => node('feDisplacementMap', { in: 'soft', in2: 'map', scale: (+scaleOf() * k).toFixed(2), xChannelSelector: 'R', yChannelSelector: 'G', result: 'disp' + i }));
       disp.forEach((d, i) => chan('disp' + i, i));
       node('feBlend', { mode: 'screen', in: 'ch0', in2: 'ch1', result: 'ca01' });
-      node('feBlend', { mode: 'screen', in: 'ca01', in2: 'ch2' });
+      node('feBlend', { mode: 'screen', in: 'ca01', in2: 'ch2', result: 'ca' });
+      const tone = node('feComponentTransfer', { in: 'ca' });
+      el._lensTone = ['R', 'G', 'B'].map(ch => { const f = document.createElementNS(NS, 'feFunc' + ch); f.setAttribute('type', 'linear'); f.setAttribute('slope', '1'); f.setAttribute('intercept', '0'); tone.appendChild(f); return f; });
       setScale = s => disp.forEach((d, i) => d.setAttribute('scale', (+s * DROP_CA[i]).toFixed(2)));
     } else {
       // 大块玻璃（标签栏、侧栏）：背后先柔化，再按位移图折射（倒角里保持锐利）；同一张柔化图再重度柔化一遍、提饱和，
@@ -7595,9 +7707,17 @@
   // 水珠在页面最顶层，永远取样得到页面内容；用它自己的凸透镜折射图
   attachLens(dropEl, 0, dropMap);
   // 折射滤镜里"透过来的颜色"按外观走：浅色下提亮一点，深色下只收一收对比。启动时按当前的外观设一次，之后换外观时 setTheme 调它
+  // 水珠自己的那套（见 attachLens 里 mapFn 的分支）：浅色下浮在卡片里的分段控件上时把透射光提亮一点——它底下是灰色轨道，
+  // 不提亮就像一块灰泥（1.10.x 及之前一滑就"变深灰泥团"）；底栏、侧栏和深色外观不动（深色下提亮会把底下的东西洗白）
+  const dropToneSync = () => {
+    const fns = dropEl._lensTone; if (!fns) return;
+    const lift = root.dataset.theme !== 'dark' && dropLayer.classList.contains('is-seg') ? 0.045 : 0;
+    fns.forEach(f => { f.setAttribute('slope', '1'); f.setAttribute('intercept', String(lift)); });
+  };
   lensToneSync = () => {
     const [slope, intercept] = LENS_TONE[root.dataset.theme === 'dark' ? 'dark' : 'light'];
-    lensTargets.forEach(el => { if (el._lensTone) el._lensTone.forEach(f => { f.setAttribute('slope', slope); f.setAttribute('intercept', intercept); }); });
+    lensTargets.forEach(el => { if (el !== dropEl && el._lensTone) el._lensTone.forEach(f => { f.setAttribute('slope', slope); f.setAttribute('intercept', intercept); }); });
+    dropToneSync();
   };
   lensToneSync();
   // 按住拖动之前先把水珠的位移图备好：每个横向的滑块从最窄的项到最宽的项、每 2 像素一张，等页面画出来、主线程空下来时一张一张算。
@@ -7611,8 +7731,11 @@
       if (host.closest('.modal-overlay:not(.active), .page.is-stale') || !pill.offsetWidth) return;   // 关着的弹层、还收着的页：等它们出来再算（见 syncSheets / warmStep）
       const sizes = [...host.children].filter(el => el.tagName === 'BUTTON' && el.offsetWidth).map(el => el.offsetWidth);
       if (!sizes.length) return;
-      const h = pill.offsetHeight, r = Math.min(parseFloat(getComputedStyle(pill).borderTopLeftRadius) || 0, h / 2);
-      for (let w = quant2(Math.min(...sizes)); w <= quant2(Math.max(...sizes)); w += 2) jobs.push([w, h, r]);
+      const h = pill.offsetHeight, r = parseFloat(getComputedStyle(pill).borderTopLeftRadius) || 0;
+      // 水珠的排版尺寸是滑块鼓满时的大小（见 dropSize）、圆角跟着放大：预热的就是这一组
+      const perp = perpOf(host, pill), k = host.dataset.pill === 'y';
+      const dh = quant2(h * (k ? 1 + DROP_SWELL_X : perp)), dr = Math.min(r * perp, dh / 2);
+      for (let w = quant2(Math.min(...sizes)); w <= quant2(Math.max(...sizes)); w += 2) jobs.push([quant2(w * (k ? perp : 1 + DROP_SWELL_X)), dh, dr]);
     });
     if (!jobs.length) return;
     whenIdle(function step() {                                           // 一次空闲回调只算一张：一碰页面就停（下一次打开 / 翻页时再补）
@@ -7718,10 +7841,12 @@
   }
 
   // 浮层贴着触发按钮展开：下面放不下就翻到上方，左右不出屏幕；手机上底部给标签栏让位。
-  // 打开之后内容高度变了（日历切换层级）会再调用一次：保持原来朝上 / 朝下的方向，底边或顶边仍贴着按钮
+  // 打开之后内容高度变了（日历切换层级）、窗口高度变了（软键盘收起）会再调用一次：ctx.placed 已经是 true 时保持原来朝上 / 朝下的方向，
+  // 底边或顶边仍贴着按钮；调用方先把 placed 置回 false 才重新选方向
   function placePick(ctx) {
     const { trigger, pop } = ctx;
-    const vw = innerWidth, vh = innerHeight, edge = 10;
+    // 高度按"看得到的那一屏"算：浏览器里键盘弹出来时布局视口不变、只有 visualViewport 变矮（原生壳里两个一起变矮）
+    const vw = innerWidth, vh = Math.min(innerHeight, viewportH()), edge = 10;
     const topEdge = edge + safePx.top;                                     // 上面还有状态栏
     const bottom = (document.body.classList.contains('sheet-open') || wideScreen.matches ? edge : 96) + safePx.bottom;
     pop.style.maxHeight = '';
@@ -7730,6 +7855,7 @@
     // ① 触发按钮的位置。浮层至少和它一样宽（左右沿对齐）——列表类适用；
     //    时间滚轮和日历有自己的合适宽度，宽屏上不跟着输入框撑太宽（日历被撑宽后格子会变成椭圆）
     const r = trigger.getBoundingClientRect();
+    ctx.trg = [r.top, r.left];                                             // 按钮此刻相对视口的位置：之后 scroll 来了先比它（见 initPicks），没挪就不关
     const minW = ctx.type === 'time' ? 280 : ctx.type === 'list' ? r.width : Math.min(r.width, 316);
     pop.style.minWidth = `${Math.min(minW, vw - edge * 2)}px`;
     // ② 按内容铺开的宽度 + 没限高时的高度：定下宽度之后同一个数就用到底，限高后的高度 = min(它, 限高)，不必再量
@@ -7759,20 +7885,35 @@
     const pop = document.createElement('div');
     pop.className = 'pop glass glass--live'; pop.tabIndex = -1;
     pop.setAttribute('role', type === 'list' ? 'listbox' : 'dialog');
-    const ctx = { native, trigger, pop, type, keys: null, afterPlace: null, size: [innerWidth, innerHeight] };
+    // 软键盘还开着（输完金额直接点"支出分类"）：先让输入框失焦、把键盘收起来，再定位——
+    // 以前是先按键盘占着下半屏时的尺寸定位（下面放不下，被迫朝上翻），键盘一收、窗口一变高，resize / scroll 立刻把刚弹出的浮层当成"页面动了"关掉
+    const kbUp = inputFocused() || root.classList.contains('kb-open') || viewportH() < kbHeight - 80;
+    if (kbUp && document.activeElement && document.activeElement.blur) document.activeElement.blur();
+    const tr = trigger.getBoundingClientRect();                           // 还没定位时的基准（键盘收下去之前那段）：按钮此刻的位置
+    const ctx = { native, trigger, pop, type, keys: null, afterPlace: null, size: [innerWidth, innerHeight], vh: viewportH(), placed: false, trg: [tr.top, tr.left],
+      kbSettlingUntil: kbUp ? performance.now() + 650 : 0, pendingOpen: null };            // kbSettlingUntil：键盘收起的过渡窗口（收键盘 100~300ms），这期间的 scroll / 高度变化只重新贴合、不关
     (PICK_BUILDERS[type] || buildList)(ctx);
     pickLayer.appendChild(pop);
     // 第一次定位不能带过渡（否则会从左上角飞过来）：定位期间的样式全部按"没有过渡"算完，
     // 到下一帧恢复过渡、同时开始展开——不用再为了把"没有过渡"算一遍去逼一次排版
     pop.style.transition = 'none';
-    placePick(ctx);
     trigger.setAttribute('aria-expanded', 'true'); trigger.classList.add('is-open');
     pickOpen = ctx;
     syncBackIntercept();
-    if (ctx.afterPlace) ctx.afterPlace();
     pop.focus({ preventScroll: true });
-    // 下一帧再展开：保证是从"贴着按钮"的初始状态过渡过来的
-    requestAnimationFrame(() => { pop.style.transition = ''; pop.classList.add('is-in'); });
+    const reveal = () => {
+      if (pickOpen !== ctx) return;
+      ctx.pendingOpen = null;
+      placePick(ctx);
+      if (ctx.afterPlace) ctx.afterPlace();
+      // 下一帧再展开：保证是从"贴着按钮"的初始状态过渡过来的
+      requestAnimationFrame(() => { pop.style.transition = ''; pop.classList.add('is-in'); });
+    };
+    if (!kbUp) { reveal(); return; }
+    // 键盘还开着：等它收下去（窗口变高，见 initPicks 里的 resize）再定位、展开——不然先朝上翻出来、再飞回下面。
+    // 等了一会儿窗口还没变（个别环境 blur 之后键盘没收）：就照现在的尺寸展开，之后高度变了再重新贴合
+    ctx.pendingOpen = reveal;
+    setTimeout(() => { if (pickOpen === ctx && ctx.pendingOpen) reveal(); }, 240);
   }
 
   // 阻尼弹簧的解析解：给定"此刻的位置、速度、目标"和经过的时间，直接算出新的位置和速度。
@@ -8124,13 +8265,35 @@
       trigger.addEventListener('keydown', e => { if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); openPick(trigger); } });
       syncPick(native);
     });
-    // 点浮层外面、页面滚动、窗口尺寸变化：关闭
+    // 点浮层外面、页面滚动、窗口宽度变化：关闭
     document.addEventListener('pointerdown', e => {
       if (pickOpen && !(e.target.closest && e.target.closest('.pop, .pick'))) closePick(false);
     }, true);
-    window.addEventListener('scroll', e => { if (pickOpen && !pickOpen.pop.contains(e.target)) closePick(false); }, true);
-    // 窗口尺寸真的变了（转屏、桌面拖窗口）才关；有些环境会补发尺寸没变的 resize，不能因此把浮层关掉
-    window.addEventListener('resize', () => { if (pickOpen && (innerWidth !== pickOpen.size[0] || innerHeight !== pickOpen.size[1])) closePick(false); });
+    // 页面滚了：浮层是按按钮位置定位的，按钮走了它就对不上了，关掉。
+    // 例外：刚在软键盘开着时打开的（见 openPick）——键盘收起、.kb-open 摘除时页面会被动回弹一下，这不是用户在滚：只让浮层重新贴回按钮
+    window.addEventListener('scroll', e => {
+      const p = pickOpen; if (!p || (e.target instanceof Node && p.pop.contains(e.target))) return;
+      // 按钮相对视口没挪的 scroll 不算数：页面上别的滚动条动了、或者环境补发了一个没滚动的 scroll（浮层对着的位置一点没变）
+      const tr = p.trigger.getBoundingClientRect();
+      if (Math.abs(tr.top - p.trg[0]) < 0.5 && Math.abs(tr.left - p.trg[1]) < 0.5) return;
+      if (performance.now() < p.kbSettlingUntil) { if (!p.pendingOpen) placePick(p); return; }
+      closePick(false);
+    }, true);
+    // 只有视口宽度真的变了（转屏、桌面拖窗口）才关；有些环境会补发尺寸没变的 resize，不能因此把浮层关掉。
+    // 只是高度变了（软键盘收起 / 弹出、手机地址栏伸缩）：浮层留着，按新的空间重新贴合——键盘收下去之后下方放得下，就从朝上翻改成贴在按钮正下方
+    // （样式表里 top / left / max-height 带过渡，不会从旧位置突兀跳过去）。刚打开还等着键盘收下去的那个（pendingOpen）这时才定位、展开
+    const onPickResize = () => {
+      const p = pickOpen; if (!p) return;
+      if (Math.abs(innerWidth - p.size[0]) > 2) { closePick(false); return; }
+      const vh = viewportH();
+      if (innerHeight === p.size[1] && vh === p.vh) return;
+      p.size[1] = innerHeight; p.vh = vh;
+      p.placed = false;
+      if (p.pendingOpen) { p.pendingOpen(); return; }
+      placePick(p);
+    };
+    window.addEventListener('resize', onPickResize);
+    window.visualViewport?.addEventListener('resize', onPickResize);
     document.addEventListener('keydown', e => {
       if (!pickOpen) return;
       if (e.key === 'Escape') { e.stopPropagation(); closePick(true); }        // 只关浮层，不连带关掉后面的弹层
