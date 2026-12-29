@@ -6,10 +6,10 @@
   <meta name="description" content="工资分配与收支记账：四账户比例分配、趋势图表、分类构成、月度预算">
   <!-- 版本标记：发布后用来确认线上已是新版。语义化版本号 主.次.修订（如 1.0.0）：修 bug 加修订号，加功能加次版本号，不兼容的大改加主版本号。
        发行版的标签就是它前面加个 v；发布流程见 .github/workflows/android-release.yml -->
-  <meta name="salary-app-version" content="1.8.1">
+  <meta name="salary-app-version" content="1.9.0">
   <!-- 安卓内部的整数版本号（用户看不到）：每次发版都要加大，手机才允许覆盖安装。
        最早三个版本用的是日期编号，整数版本号排到了 2026122703，从 2026122704 起接着排 -->
-  <meta name="salary-app-version-code" content="2026122806">
+  <meta name="salary-app-version-code" content="2026122807">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="apple-mobile-web-app-title" content="资产分配">
@@ -629,6 +629,61 @@
     .legend li b { font-weight: 750; }
     .legend li small { color: var(--t3); font-size: 12px; margin-left: 4px; }
     .legend__more { display: block; grid-column: 1 / -1; font-size: 12.5px; color: var(--t3); padding-top: 2px; }
+
+    /* 筛选汇总卡：左上是范围标题（筛了之后才有"重置"），右上是按日 / 按月；下面是精确到分的合计和几个参考数。
+       没筛选时收成两行（全部流水 · 共几笔 / 收支合计），分段控件靠右竖着居中 */
+    .rsum { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "scope seg" "body body"; align-items: center; gap: 10px 12px; padding: 12px 12px 12px 16px; scroll-margin-top: calc(68px + var(--sat)); }
+    .rsum.is-compact { grid-template-areas: "scope seg" "inline seg"; padding-block: 9px; gap: 2px 12px; }
+    .rsum .js-records-seg { grid-area: seg; }
+    .rsum.is-compact .js-records-seg { grid-row: 1 / 3; }
+    .rsum__scope { grid-area: scope; display: flex; align-items: center; flex-wrap: wrap; gap: 4px 0; min-width: 0; font-size: 14px; font-weight: 700; color: var(--t1); }
+    .rsum__part { display: inline-flex; align-items: center; min-width: 0; }
+    .rsum__part .dot { width: 7px; height: 7px; margin-right: 6px; }
+    .rsum__sep { color: var(--t3); font-weight: 600; padding: 0 7px; }
+    .rsum__reset { position: relative; display: inline-flex; align-items: center; height: 26px; margin-left: 10px; padding: 0 10px; border-radius: 999px; font-size: 12.5px; font-weight: 700; color: var(--c-life-text); background: color-mix(in srgb, var(--c-life) 14%, transparent); }
+    .rsum__reset::after { content: ""; position: absolute; inset: -9px -4px; }     /* 可点区域撑到 44 高（不占布局） */
+    .rsum__reset:active { opacity: .6; }
+    .rsum__body { grid-area: body; min-width: 0; }
+    .rsum.is-compact .rsum__body { grid-area: inline; display: flex; align-items: baseline; flex-wrap: wrap; font-size: 13px; font-weight: 650; color: var(--t2); }
+    .rsum.is-compact .rsum__body b { font-size: 13.5px; }
+    .rsum__row { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 10px; }
+    .rsum__row--foot { margin-top: 8px; }
+    .rsum__big { font-size: 26px; font-weight: 800; line-height: 1.15; letter-spacing: -.01em; }
+    .rsum__count { font-size: 12.5px; font-weight: 650; color: var(--t3); }
+    .rsum__stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+    .rsum__stat { display: grid; gap: 2px; min-width: 0; }
+    .rsum__stat small { font-size: 12px; font-weight: 650; color: var(--t3); }
+    .rsum__stat b { font-size: 17px; font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .rsum__aux { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+    .rsum__chip b { color: var(--t1); font-weight: 750; }
+
+    /* 按月视图：一个月一行。左边是月份、标签、笔数和进度条，右边是精确到分的合计（点一行下钻到那个月的按日明细） */
+    .rmonth { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 12px; width: 100%; padding: 12px 12px 12px 16px; text-align: left; color: var(--t1); }
+    .rmonth + .rmonth { box-shadow: inset 0 1px 0 var(--divider); }
+    @media (hover: hover) {
+      .rmonth:hover { background: rgba(255, 255, 255, .26); }
+      [data-theme="dark"] .rmonth:hover { background: rgba(255, 255, 255, .05); }
+    }
+    .rmonth__main { display: grid; gap: 6px; min-width: 0; }
+    .rmonth__line { display: flex; align-items: center; gap: 6px; min-width: 0; }
+    .rmonth__label { font-size: 14.5px; font-weight: 700; white-space: nowrap; }
+    .rmonth__tag { font-style: normal; flex: 0 0 auto; padding: 1px 7px; border-radius: 999px; font-size: 11px; font-weight: 700; line-height: 16px; color: var(--t2); background: var(--well); white-space: nowrap; font-variant-numeric: tabular-nums; }
+    .rmonth__tag--peak { color: var(--tint); background: color-mix(in srgb, var(--tint) 16%, transparent); }
+    .rmonth__count { margin-left: auto; font-size: 12.5px; font-weight: 650; color: var(--t3); white-space: nowrap; }
+    .rmonth__line--sub { flex-wrap: wrap; row-gap: 2px; font-size: 12.5px; font-weight: 650; color: var(--t3); }
+    .rmonth__share b { font-weight: 750; color: var(--t2); }
+    .rmonth__line--sub b { font-size: 13px; }
+    .rmonth__line--sub .rsum__sep { padding: 0 2px; }
+    .rmonth__bars { display: grid; gap: 3px; }
+    .rmonth .bar { height: 6px; box-shadow: none; }
+    .rmonth--split .bar { height: 4px; }
+    .rmonth__right { display: grid; justify-items: end; gap: 1px; font-size: 15px; font-weight: 800; white-space: nowrap; }
+    .rmonth__right small { font-size: 11.5px; font-weight: 650; color: var(--t3); }
+    .rmonth__right .icon { margin-top: 2px; color: var(--t3); }
+    .rec-list.is-anim .rmonth { animation: rowIn .45s var(--ease) backwards; animation-delay: calc(var(--i, 0) * 30ms); }
+    /* 进度条从 0 长到各自的长度（--p 是这一行算好的比例） */
+    .rec-list.is-anim .rmonth .bar i { animation: barGrow .5s var(--pop) backwards; animation-delay: calc(var(--i, 0) * 30ms + 150ms); }
+    @keyframes barGrow { from { transform: scaleX(0); } to { transform: scaleX(var(--p, 0)); } }
 
     /* 记录列表：总览的"最近流水"和流水页共用。按天分组——同一天的记录装在同一张卡片里（行与行之间是一条细线），
        不同天之间留间隔 */
@@ -1346,6 +1401,13 @@
               <button type="button" class="chipwrap pick" data-pick="categoryFilter" aria-haspopup="listbox" aria-label="按分类筛选"><span class="pick__value"></span><i data-icon="chevron" class="icon icon--xs pick__chev"></i></button><select id="categoryFilter" class="pick-native" onchange="resetRecordPageAndRender()" aria-label="按分类筛选" tabindex="-1" aria-hidden="true"><option value="all">全部分类</option></select>
             </div>
           </div>
+          <!-- 筛选汇总：跟着上面的筛选条件实时变。没筛选时收成一行（全部流水 · 共几笔 + 收支合计）；
+               筛了之后展开：范围标题 + 一键重置、精确到分的合计、月均 / 单笔均 / 占比 / 环比。右上角的按日 / 按月切换下面的列表怎么看 -->
+          <section class="rsum glass" id="recordSummary" aria-label="筛选汇总">
+            <div class="rsum__scope" id="recordSummaryScope"></div>
+            <div class="seg seg--sm js-records-seg" role="group" aria-label="流水视图"><span class="seg__pill js-pill"></span><button type="button" class="active" data-records-view="day" onclick="setRecordsView('day')">按日</button><button type="button" data-records-view="month" onclick="setRecordsView('month')">按月</button></div>
+            <div class="rsum__body" id="recordSummaryBody"></div>
+          </section>
           <div class="rec-list" id="recordList"></div>
           <div class="pager" id="recordPagination" style="display:none;">
             <button class="pager__btn glass press" id="recordPrevBtn" onclick="changeRecordPage(-1)" aria-label="上一页"><i data-icon="chevron" class="icon" style="transform:rotate(180deg)"></i></button>
@@ -1640,10 +1702,57 @@
 
   let currentRecordPage = 1;
   const recordsPerPage = 10;
+  // 流水页的看法：按日（每天一张卡片，分页）/ 按月（把筛出来的流水按月聚合，整列列出；点某个月下钻回按日）
+  let recordsView = 'day';
+  // 分类下拉里"不分类"一项的内部值：选它筛出没有分类的支出。分类名都是非空字符串，不会和它撞
+  const UNCATEGORIZED = '__uncategorized__';
 
   function resetRecordPageAndRender() {
+    // 按月视图里把月份锁定到某一个月：按月看的是"每个月各有几笔"，只剩一行没有意义——回到按日看这个月的明细
+    if (recordsView === 'month' && document.getElementById('monthFilter').value !== 'all') setRecordsView('day', { render: false });
     currentRecordPage = 1;
     renderRecords();
+  }
+
+  // 切换流水页的看法。进按月时月份筛选先放开（只看某一个月时按月只剩一行），年份 / 类型 / 分类 / 关键字都保留。
+  // 点的是已经选中的那一项就什么都不做（不白重画一遍、不重播行滑入）
+  function setRecordsView(view, opts = {}) {
+    if (view !== 'month') view = 'day';
+    const changed = view !== recordsView;
+    recordsView = view;
+    if (changed && view === 'month') {
+      const monthSelect = document.getElementById('monthFilter');
+      if (monthSelect && monthSelect.value !== 'all') monthSelect.value = 'all';
+    }
+    currentRecordPage = 1;
+    syncRecordsSeg();
+    if (changed && (opts || {}).render !== false) renderRecords();
+  }
+  // 汇总卡右上角的按日 / 按月跟着状态走（胶囊由 pillWatcher 跟着 active 类移过去）
+  function syncRecordsSeg() {
+    $$('.js-records-seg [data-records-view]').forEach(b => b.classList.toggle('active', b.dataset.recordsView === recordsView));
+  }
+  // 汇总卡上的"重置"：四个筛选和搜索框一起清掉
+  function resetRecordFilters() {
+    ['listTypeFilter', 'yearFilter', 'monthFilter', 'categoryFilter'].forEach(id => { const el = document.getElementById(id); if (el) el.value = 'all'; });
+    const input = document.getElementById('recordSearchInput');
+    if (input) input.value = '';
+    resetRecordPageAndRender();
+  }
+  // 点按月视图里的某个月：回到按日，年份 / 月份落到那个月上，类型 / 分类 / 关键字都留着
+  function drillRecordsMonth(key) {
+    const [y, m] = String(key || '').split('-');
+    const yearSelect = document.getElementById('yearFilter'), monthSelect = document.getElementById('monthFilter');
+    if (!y || !m || !yearSelect || !monthSelect) return;
+    recordsView = 'day';
+    yearSelect.value = y; monthSelect.value = m;
+    currentRecordPage = 1;
+    syncRecordsSeg();
+    renderRecords();
+    // 列表回到顶部：汇总卡（现在是这个月的单月汇总）和这个月第一天的明细露出来。
+    // 手机上三页叠放，文档的高度靠占位块撑着、由 ResizeObserver 在排版之后才更新——按月换成按日后列表长了一大截，
+    // 不先 fitPages 一句，滚过去时文档还不够长，只能滚到一半
+    if (isPageActive('records')) { fitPages(); document.getElementById('recordSummary')?.scrollIntoView({ behavior: reducedMotion() ? 'auto' : 'smooth', block: 'start' }); }
   }
 
   // 搜索框打字：原来每敲一下就整页重画一遍（重画还要播一遍行滑入、重建三个筛选下拉），输入法组拼音的半截字母也会拿去搜。
@@ -3327,7 +3436,7 @@
     const selectedMonth = monthSelect.value;
     const selectedCategory = categorySelect ? categorySelect.value : 'all';
 
-    const allMonths = [...salaryRecords.map(r => r.month), ...expenseRecords.map(r => r.month)].filter(Boolean);
+    const allMonths = [...salaryRecords.map(r => r.month), ...expenseRecords.map(r => r.month), ...transferRecords.map(r => r.month)].filter(Boolean);
     const years = Array.from(new Set(allMonths.map(m => m.split('-')[0]))).sort().reverse();
     
     let yearOptions = '<option value="all">全部年</option>';
@@ -3357,7 +3466,7 @@
       // 第四个筛选项跟着"类型"走：全部类型 / 支出按支出分类筛，收入按来源（收入名称）筛，转账按涉及的账户筛。
       // 以前不管选的是什么类型都列支出分类：选了"收入"还能看到支出的分类，一选列表就空了
       const type = document.getElementById('listTypeFilter').value;
-      let allLabel = '全部分类', values, labelOf = v => v;
+      let allLabel = '全部分类', values, labelOf = v => v === UNCATEGORIZED ? '不分类' : v;
       if (type === 'salary') {
         allLabel = '全部来源';
         values = Array.from(new Set(salaryRecords.map(incomeSource))).sort();
@@ -3368,10 +3477,12 @@
         values = orderKeys.filter(k => used.has(k));
         labelOf = k => accountNames[k] || k;
       } else {
-        // 支出分类按用户排好的顺序列；记录里出现过、但已经不在分类列表里的名字排在后面
+        // 支出分类按用户排好的顺序列；记录里出现过、但已经不在分类列表里的名字排在后面。
+        // 有没分类的支出时最后补一项"不分类"（删掉自定义分类后那些记录就没有分类了，以前筛不到它们）
         const used = new Set(expenseRecords.map(r => r.category).filter(Boolean));
         const all = sortedCategories();
         values = [...all.filter(c => used.has(c)), ...[...used].filter(c => !all.includes(c)).sort()];
+        if (expenseRecords.some(r => !r.category)) values.push(UNCATEGORIZED);
       }
       let categoryOptions = `<option value="all">${allLabel}</option>`;
       values.forEach(c => {
@@ -4847,6 +4958,235 @@
     }
     return false;
   }
+  /* ---------- 流水页：查询、汇总卡、按月聚合 ----------
+     查询只有一份（queryRecords）：列表、汇总卡、按月聚合都从它来，标题、数字和列表说的永远是同一批记录 */
+  const recordMonthKey = r => String(r.month || r.date || '').slice(0, 7);
+  // 此刻的筛选条件：四个下拉 + 关键字（keyword 拿去匹配，不分大小写；keywordText 是原样，显示用）
+  const recordsQuery = () => {
+    const text = (document.getElementById('recordSearchInput')?.value || '').trim();
+    return {
+      type: document.getElementById('listTypeFilter').value,
+      year: document.getElementById('yearFilter').value,
+      month: document.getElementById('monthFilter').value,
+      category: document.getElementById('categoryFilter').value,
+      keyword: text.toLowerCase(),
+      keywordText: text,
+    };
+  };
+  // 按条件筛出来的流水，按时间倒序（同一天按录入先后）。返回的是新数组，怎么排都不动存着的记录
+  function queryRecords(q) {
+    let combined = [];
+    if (q.type === 'all' || q.type === 'salary') combined = combined.concat(salaryRecords);
+    if (q.type === 'all' || q.type === 'expense') combined = combined.concat(expenseRecords);
+    if (q.type === 'all' || q.type === 'transfer') combined = combined.concat(transferRecords);
+
+    // 第四个筛选项按类型解释：全部类型 / 支出 → 支出分类；收入 → 来源；转账 → 涉及的账户（转出或转入）
+    if (q.category !== 'all') {
+      if (q.type === 'salary') combined = combined.filter(r => r.type === 'salary' && incomeSource(r) === q.category);
+      else if (q.type === 'transfer') combined = combined.filter(r => r.type === 'transfer' && (r.from === q.category || r.to === q.category));
+      else if (q.category === UNCATEGORIZED) combined = combined.filter(r => r.type === 'expense' && !r.category);
+      else combined = combined.filter(r => r.type === 'expense' && r.category === q.category);
+    }
+
+    // 关键字搜索：匹配收入名称 / 支出备注 / 分类 / 转账备注。汉字本身包含关键字就算；关键字是拉丁字母时再按拼音对一遍
+    // （"cy"、"canyin" 都能搜到"餐饮"，见 pinyinHit）
+    if (q.keyword) {
+      const byPinyin = /[a-z]/.test(q.keyword);
+      combined = combined.filter(r => {
+        const fields = [
+          r.incomeName, r.note, r.category,
+          r.type === 'transfer' ? `${accountNames[r.from] || ''}→${accountNames[r.to] || ''}` : ''
+        ].filter(Boolean);
+        if (fields.some(f => f.toLowerCase().includes(q.keyword))) return true;
+        return byPinyin && fields.some(f => pinyinHit(f.toLowerCase(), q.keyword));
+      });
+    }
+
+    combined.sort((a, b) => recordSortKey(b).localeCompare(recordSortKey(a)) || (b.id || 0) - (a.id || 0));
+    return combined.filter(r => {
+      if (!r.month) return true;
+      const [y, m] = r.month.split('-');
+      return (q.year === 'all' || y === q.year) && (q.month === 'all' || m === q.month);
+    });
+  }
+
+  // 一串流水的分项合计。转账不计入收入也不计入支出，只单独数（transfer 是转账合计）；
+  // 给了账户（按账户筛转账时）再分出这个账户的转入 / 转出，两者不相加
+  function tallyRecords(list, account = null) {
+    const t = { n: list.length, income: 0, incomeN: 0, expense: 0, expenseN: 0, transfer: 0, transferN: 0, transferIn: 0, transferOut: 0, months: new Set() };
+    list.forEach(r => {
+      t.months.add(recordMonthKey(r));
+      if (r.type === 'salary') { t.income += Number(r.total) || 0; t.incomeN++; }
+      else if (r.type === 'transfer') {
+        t.transfer += Number(r.amount) || 0;
+        t.transferN++;
+        if (r.to === account) t.transferIn += Number(r.amount) || 0;
+        if (r.from === account) t.transferOut += Number(r.amount) || 0;
+      } else { t.expense += Number(r.amount) || 0; t.expenseN++; }
+    });
+    return t;
+  }
+  // 这串流水是哪一类：只有收入 / 支出 / 转账之一，还是混着的（一笔都没有时 'none'）
+  const recordsKind = t => {
+    const kinds = ['income', 'expense', 'transfer'].filter(k => t[k + 'N'] > 0);
+    return kinds.length > 1 ? 'mixed' : kinds[0] || 'none';
+  };
+  const TYPE_TINT = { salary: 'var(--c-income)', expense: 'var(--c-expense)', transfer: 'var(--c-transfer)' };   // 类型对应的颜色（TYPE_LABEL 见删除记录那里）
+  // 第四个筛选项此刻选的是什么、配什么颜色：转账按账户、收入按来源、支出按分类（"不分类"是灰色）
+  const recordsScopeName = q => q.type === 'transfer' ? (accountNames[q.category] || q.category) : q.category === UNCATEGORIZED ? '不分类' : q.category;
+  // 按账户看转账时选的那个账户（其它情况是 null：转账只数合计，不分转入 / 转出）
+  const recordsAccount = q => q.type === 'transfer' && q.category !== 'all' ? q.category : null;
+  const recordsTint = q => q.type === 'transfer' ? (ACCOUNT_COLOR[q.category] || 'var(--t3)')
+    : q.category === 'all' ? (TYPE_TINT[q.type] || 'var(--c-life)')
+    : q.type === 'salary' ? 'var(--c-income)'
+    : q.category === UNCATEGORIZED ? 'var(--t3)'
+    : categoryColor(q.category);
+  const signedMoney = v => (v < 0 ? '−' : '+') + formatMoney(Math.abs(v));
+  const pctText = p => `${p.toFixed(1)}%`;
+  // 跨了几个月：从最早有记录的月份到最后一个月份（中间没记录的月份也算进去），月均按它算
+  const monthSpan = keys => {
+    const idx = [...keys].filter(Boolean).map(k => Number(k.slice(0, 4)) * 12 + Number(k.slice(5, 7)));
+    return idx.length ? Math.max(...idx) - Math.min(...idx) + 1 : 0;
+  };
+  // 环比：锁定在某一年某一月时，和上一个自然月（同样的类型 / 分类 / 关键字）比；上个月没有可比的数就不显示
+  function recordsMoM(q, field, current) {
+    if (q.year === 'all' || q.month === 'all') return '';
+    const prev = new Date(Number(q.year), Number(q.month) - 2, 1);          // 上一个自然月（0 月自动回到上一年）
+    const before = tallyRecords(queryRecords({ ...q, year: String(prev.getFullYear()), month: pad2(prev.getMonth() + 1) }))[field];
+    if (!(before > 0)) return '';
+    const delta = (current - before) / before * 100;
+    return `${delta >= 0 ? '↑' : '↓'}${Math.abs(delta).toFixed(1)}%`;
+  }
+
+  // 汇总卡的数字：精确到分的合计 + 几个参考数（月均、单笔均、占同期、环比）。转账从不混进收入 / 支出里
+  function recordsSummaryBodyHTML(q, list, t) {
+    const kind = recordsKind(t);
+    if (kind === 'none') return '<div class="rsum__row"><span class="t3">这个范围内没有流水</span></div>';
+    const months = monthSpan(t.months);
+    const restricted = q.category !== 'all' || !!q.keyword;               // 只是全部支出 / 收入的一部分时，占比才有意义
+    const aux = [];
+    const add = (k, v) => aux.push(`<span class="chip-info rsum__chip">${k} <b class="num">${v}</b></span>`);
+    const count = `<span class="rsum__count">共 ${t.n} 笔</span>`;
+    const row = (big, cls) => `<div class="rsum__row"><b class="rsum__big num ${cls}">${big}</b>${count}</div>`;
+    const trio = items => `<div class="rsum__stats">${items.map(([k, v, cls]) => `<div class="rsum__stat"><small>${k}</small><b class="num ${cls}">${v}</b></div>`).join('')}</div>`;
+    const foot = note => `<div class="rsum__row rsum__row--foot">${[count, note].filter(Boolean).join('<span class="rsum__sep">·</span>')}</div>`;
+    let top, under = '';
+    if (kind === 'expense' || kind === 'income') {
+      const isExp = kind === 'expense', total = isExp ? t.expense : t.income, word = isExp ? '支出' : '收入';
+      top = row(`${isExp ? '−' : '+'}${formatMoney(total)}`, isExp ? 'out' : 'in');
+      if (months > 1) add('月均', formatMoney(total / months));
+      add('单笔均', formatMoney(total / (isExp ? t.expenseN : t.incomeN)));
+      if (restricted) {
+        const all = tallyRecords(queryRecords({ ...q, category: 'all', keyword: '' }))[isExp ? 'expense' : 'income'];
+        if (all > 0) add(`占同期总${word}`, pctText(total / all * 100));
+      }
+      const mom = recordsMoM(q, isExp ? 'expense' : 'income', total);
+      if (mom) add('环比', mom);
+    } else if (kind === 'transfer') {
+      if (q.category !== 'all' && q.type === 'transfer') {
+        top = trio([['转入', `+${formatMoney(t.transferIn)}`, 'in'], ['转出', `−${formatMoney(t.transferOut)}`, 'out'], ['净流向', signedMoney(t.transferIn - t.transferOut), t.transferIn >= t.transferOut ? 'in' : 'out']]);
+        under = foot('');
+      } else {
+        top = row(formatMoney(t.transfer), 'tr');
+        add('单笔均', formatMoney(t.transfer / t.transferN));
+      }
+    } else {
+      top = trio([['支出', `−${formatMoney(t.expense)}`, 'out'], ['收入', `+${formatMoney(t.income)}`, 'in'], ['结余', signedMoney(t.income - t.expense), t.income >= t.expense ? 'in' : 'out']]);
+      under = foot(t.transferN ? `<span class="rsum__count">另含转账 ${t.transferN} 笔</span>` : '');
+    }
+    return `${top}${under}${aux.length ? `<div class="rsum__aux">${aux.join('')}</div>` : ''}`;
+  }
+  // 汇总卡：没筛选时收成两行（全部流水 · 共几笔 / 收支合计）；筛了之后展开成范围标题 + 重置 + 上面的数字
+  function renderRecordSummary(q, list) {
+    const card = document.getElementById('recordSummary');
+    if (!card) return;
+    const t = tallyRecords(list, recordsAccount(q));
+    const compact = q.type === 'all' && q.year === 'all' && q.month === 'all' && q.category === 'all' && !q.keyword;
+    card.classList.toggle('is-compact', compact);
+    const paint = (id, html) => { const el = document.getElementById(id); if (el && el._html !== html) { el.innerHTML = html; el._html = html; } };
+    if (compact) {
+      paint('recordSummaryScope', `全部流水<span class="rsum__sep">·</span><b class="num">共 ${t.n} 笔</b>`);
+      paint('recordSummaryBody', [
+        t.incomeN ? `收 <b class="in num">${formatCompactMoney(t.income)}</b>` : '',
+        t.expenseN ? `支 <b class="out num">${formatCompactMoney(t.expense)}</b>` : '',
+        t.transferN ? `<span class="tr num">转账 ${t.transferN} 笔</span>` : '',
+      ].filter(Boolean).join('<span class="rsum__sep">·</span>') || '<span class="t3">还没有记录</span>');
+      return;
+    }
+    // 范围标题：时间 · 分类 / 来源 / 账户（带各自的色点）· 关键字。没限时间的范围是跨期的汇总，末尾写明是"全部汇总"还是"筛选汇总"
+    const scope = [];
+    if (q.year !== 'all' && q.month !== 'all') scope.push(`${q.year}年${Number(q.month)}月`);
+    else if (q.year !== 'all') scope.push(`${q.year}年`);
+    else if (q.month !== 'all') scope.push(`${Number(q.month)}月`);
+    if (q.category !== 'all') scope.push(`<i class="dot" style="--tint:${recordsTint(q)}"></i>${escapeHTML(recordsScopeName(q))}`);
+    else if (q.type !== 'all') scope.push(`<i class="dot" style="--tint:${TYPE_TINT[q.type]}"></i>${TYPE_LABEL[q.type]}`);
+    if (q.keyword) scope.push(`“${escapeHTML(q.keywordText)}”`);
+    if (q.year === 'all' && q.month === 'all') {
+      if (q.keyword) scope.push('筛选汇总');
+      else if (q.category !== 'all' || q.type !== 'all') scope.push('全部汇总');
+    }
+    paint('recordSummaryScope', `${scope.map(s => `<span class="rsum__part">${s}</span>`).join('<span class="rsum__sep">·</span>')}<button type="button" class="rsum__reset press" onclick="resetRecordFilters()">重置</button>`);
+    paint('recordSummaryBody', recordsSummaryBodyHTML(q, list, t));
+  }
+
+  // 按月视图：筛出来的流水按月聚合，一个月一行，整列列出。右边是精确到分的合计（点一行下钻到那个月的按日明细），
+  // 下面一根进度条以最多的那个月为满；只看了某一类（分类 / 关键字）时再写上它占那个月总支出的比例。
+  // 收入 / 支出混在一起、或按账户看转账时收、支各一根细条，不相加
+  function recordMonthsHTML(list, q) {
+    const account = recordsAccount(q);
+    const dim = recordsKind(tallyRecords(list, account));
+    const groups = new Map();
+    list.forEach(r => { const key = recordMonthKey(r); if (!groups.has(key)) groups.set(key, { key, rows: [] }); groups.get(key).rows.push(r); });   // list 已经倒序：先遇到的月份在前
+    const rows = [...groups.values()].map(g => ({ ...g, t: tallyRecords(g.rows, account) }));
+    const valueOf = t => dim === 'income' ? t.income : dim === 'transfer' ? t.transfer : t.expense;
+    const max = Math.max(...rows.map(g => valueOf(g.t)));
+    const peak = rows.length > 1 && max > 0 ? rows.find(g => valueOf(g.t) === max) : null;
+    const both = Math.max(0, ...rows.flatMap(g => [g.t.income, g.t.expense, g.t.transferIn, g.t.transferOut]));   // 双条时共用的满量程
+    // 占比的分母：那个月全部的支出 / 收入（不看分类和关键字）
+    const allOfMonth = new Map();
+    if ((dim === 'expense' || dim === 'income') && (q.category !== 'all' || q.keyword)) {
+      (dim === 'income' ? salaryRecords : expenseRecords).forEach(r => {
+        const k = recordMonthKey(r);
+        allOfMonth.set(k, (allOfMonth.get(k) || 0) + (Number(dim === 'income' ? r.total : r.amount) || 0));
+      });
+    }
+    const tint = recordsTint(q), split = dim === 'mixed' || !!account;
+    const bar = (v, color, full) => `<span class="bar rmonth__bar"><i style="--bar:${color};--p:${(full ? v / full : 0).toFixed(4)}"></i></span>`;
+    return `<section class="rec-group glass rmonths">${rows.map((g, i) => {
+      const t = g.t, [y, m] = g.key.split('-');
+      const label = g.key ? (q.year !== 'all' ? `${Number(m)}月` : `${y}年${Number(m)}月`) : '更早的记录';
+      const share = allOfMonth.size && t[dim] > 0 && allOfMonth.get(g.key) > 0
+        ? `<span class="rmonth__share">占该月总${dim === 'income' ? '收入' : '支出'} <b class="num">${pctText(t[dim] / allOfMonth.get(g.key) * 100)}</b></span>` : '';
+      const tags = peak === g ? `<i class="rmonth__tag rmonth__tag--peak" style="--tint:${tint}">最高</i>` : '';
+      let line2 = '', right, bars;
+      if (dim === 'mixed') {
+        const net = t.income - t.expense;
+        line2 = `收 <b class="in">+${formatCompactMoney(t.income)}</b><span class="rsum__sep">·</span>支 <b class="out">−${formatCompactMoney(t.expense)}</b>`;
+        right = `<small>结余</small><b class="num ${net >= 0 ? 'in' : 'out'}">${signedMoney(net)}</b>`;
+        bars = bar(t.income, 'var(--c-income)', both) + bar(t.expense, 'var(--c-expense)', both);
+      } else if (account) {
+        const net = t.transferIn - t.transferOut;
+        line2 = `转入 <b class="in">+${formatCompactMoney(t.transferIn)}</b><span class="rsum__sep">·</span>转出 <b class="out">−${formatCompactMoney(t.transferOut)}</b>`;
+        right = `<small>净流向</small><b class="num ${net >= 0 ? 'in' : 'out'}">${signedMoney(net)}</b>`;
+        bars = bar(t.transferIn, 'var(--c-income)', both) + bar(t.transferOut, 'var(--c-expense)', both);
+      } else {
+        const v = valueOf(t);
+        right = `<b class="num ${dim === 'income' ? 'in' : dim === 'transfer' ? 'tr' : 'out'}">${dim === 'income' ? '+' : dim === 'transfer' ? '' : '−'}${formatMoney(v)}</b>`;
+        bars = bar(v, tint, max);
+      }
+      const inner = `<span class="rmonth__main">
+          <span class="rmonth__line"><b class="rmonth__label">${label}</b>${tags}<span class="rmonth__count num">${t.n} 笔</span></span>
+          ${(line2 || share) ? `<span class="rmonth__line rmonth__line--sub num">${line2}${line2 && share ? '<span class="rsum__sep">·</span>' : ''}${share}</span>` : ''}
+          <span class="rmonth__bars">${bars}</span>
+        </span>
+        <span class="rmonth__right">${right}${g.key ? icon('chevron', 'icon icon--xs') : ''}</span>`;
+      const cls = `rmonth${split ? ' rmonth--split' : ''}`;
+      return g.key
+        ? `<button type="button" class="${cls}" style="--i:${Math.min(i, 10)};--tint:${tint}" onclick="drillRecordsMonth('${g.key}')">${inner}</button>`
+        : `<div class="${cls}" style="--tint:${tint}">${inner}</div>`;
+    }).join('')}</section>`;
+  }
+
   // 只刷新流水列表：搜索、筛选、翻页不必重算汇总和图表。
   // filters=false 不重建筛选下拉（只是关键字变了的时候）；anim=false 不播行滑入（打字时一拍一个动画太乱）
   function renderRecords(opts) {
@@ -4854,62 +5194,11 @@
     markStale(pageOf('records'));                                  // 手机上三页叠放：流水页不在前台时先不重排
     if (filters) populateFilters();
 
-    const yearFilter = document.getElementById('yearFilter').value;
-    const monthFilter = document.getElementById('monthFilter').value;
-    const typeFilter = document.getElementById('listTypeFilter').value;
-    const categoryFilter = document.getElementById('categoryFilter').value;
-    const searchInput = document.getElementById('recordSearchInput');
-    const keyword = (searchInput?.value || '').trim().toLowerCase();
+    const q = recordsQuery();
     const searchClear = document.getElementById('recordSearchClear');    // 有内容时才显示清除按钮
-    if (searchClear) searchClear.hidden = !keyword;
-
-    let combined = [];
-    if (typeFilter === 'all' || typeFilter === 'salary') {
-      combined = combined.concat(salaryRecords);
-    }
-    if (typeFilter === 'all' || typeFilter === 'expense') {
-      combined = combined.concat(expenseRecords);
-    }
-    if (typeFilter === 'all' || typeFilter === 'transfer') {
-      combined = combined.concat(transferRecords);
-    }
-
-    // 第四个筛选项按类型解释：全部类型 / 支出 → 支出分类；收入 → 来源；转账 → 涉及的账户（转出或转入）
-    if (categoryFilter !== 'all') {
-      if (typeFilter === 'salary') combined = combined.filter(r => r.type === 'salary' && incomeSource(r) === categoryFilter);
-      else if (typeFilter === 'transfer') combined = combined.filter(r => r.type === 'transfer' && (r.from === categoryFilter || r.to === categoryFilter));
-      else combined = combined.filter(r => r.type === 'expense' && r.category === categoryFilter);
-    }
-
-    // 关键字搜索：匹配收入名称 / 支出备注 / 分类 / 转账备注。汉字本身包含关键字就算；关键字是拉丁字母时再按拼音对一遍
-    // （"cy"、"canyin" 都能搜到"餐饮"，见 pinyinHit）
-    if (keyword) {
-      const byPinyin = /[a-z]/.test(keyword);
-      combined = combined.filter(r => {
-        const fields = [
-          r.incomeName, r.note, r.category,
-          r.type === 'transfer' ? `${accountNames[r.from] || ''}→${accountNames[r.to] || ''}` : ''
-        ].filter(Boolean);
-        if (fields.some(f => f.toLowerCase().includes(keyword))) return true;
-        return byPinyin && fields.some(f => pinyinHit(f.toLowerCase(), keyword));
-      });
-    }
-
-    combined.sort((a, b) => {
-      const dateA = a.date || (a.month ? `${a.month}-01` : '');
-      const dateB = b.date || (b.month ? `${b.month}-01` : '');
-      return dateB.localeCompare(dateA) || (b.id || 0) - (a.id || 0);
-    });
-
-    const filtered = combined.filter(r => {
-      if (!r.month) return true;
-      const parts = r.month.split('-');
-      const y = parts[0];
-      const m = parts[1];
-      const matchYear = (yearFilter === 'all' || y === yearFilter);
-      const matchMonth = (monthFilter === 'all' || m === monthFilter);
-      return matchYear && matchMonth;
-    });
+    if (searchClear) searchClear.hidden = !q.keyword;
+    const filtered = queryRecords(q);
+    renderRecordSummary(q, filtered);
 
     const listEl = document.getElementById('recordList');
     const paginationEl = document.getElementById('recordPagination');
@@ -4917,6 +5206,15 @@
     const pageTotalEl = document.getElementById('recordPageTotal');
     const prevBtn = document.getElementById('recordPrevBtn');
     const nextBtn = document.getElementById('recordNextBtn');
+
+    if (recordsView === 'month') {
+      // 按月：筛出来的流水按月聚合，整列列出（不分页）
+      if (paginationEl) paginationEl.style.display = 'none';
+      currentRecordPage = 1;
+      if (!filtered.length) { listEl.innerHTML = '<div class="empty glass">暂无明细流水<br><span class="t3">换个筛选条件，或先去记一笔</span></div>'; return; }
+      paintList(listEl, recordMonthsHTML(filtered, q), anim);
+      return;
+    }
 
     if (filtered.length === 0) {
       listEl.innerHTML = '<div class="empty glass">暂无明细流水<br><span class="t3">换个筛选条件，或先去记一笔</span></div>';
@@ -4937,8 +5235,9 @@
     if (prevBtn) prevBtn.disabled = currentRecordPage <= 1;
     if (nextBtn) nextBtn.disabled = currentRecordPage >= totalRecordPages;
 
+    // 日小计按完整的 filtered 算（totalsFrom）：同一天的几笔被分页切开时，两边显示的都是这一天的全额
     // 按天分组：每天一张卡片，标题右侧是这一天的收 / 支合计
-    paintList(listEl, recordGroupsHTML(pageRecords, { totals: true }), anim);
+    paintList(listEl, recordGroupsHTML(pageRecords, { totals: true, totalsFrom: filtered }), anim);
   }
 
   /* ======================================================================
@@ -5174,8 +5473,18 @@
   document.addEventListener('pointercancel', endRecDrag);
 
   // 把一串已排好序的记录按天分组：每天一张卡片，标题是日期；行与行之间是细线，卡片之间才有间隔。
-  // totals：在日期右侧显示这一天的收 / 支合计（流水页用。总览只显示最后几笔，算合计没有意义）
-  function recordGroupsHTML(list, { totals = false } = {}) {
+  // totals：在日期右侧显示这一天的收 / 支合计（流水页用。总览只显示最后几笔，算合计没有意义）。
+  // totalsFrom：日小计按这一列完整的结果算。流水页一页只放 10 行，同一天的几笔可能被分页切开，只按本页的算会少
+  function recordGroupsHTML(list, { totals = false, totalsFrom = null } = {}) {
+    const dayOf = r => dateLabel(recordSortKey(r)).key;
+    const sums = new Map();
+    if (totals && totalsFrom && totalsFrom !== list) {
+      totalsFrom.forEach(r => {
+        const k = dayOf(r); if (!sums.has(k)) sums.set(k, { income: 0, expense: 0 });
+        const s = sums.get(k);
+        if (r.type === 'salary') s.income += Number(r.total) || 0; else if (r.type === 'expense') s.expense += Number(r.amount) || 0;
+      });
+    }
     const groups = new Map();
     list.forEach(r => {
       const day = dateLabel(recordSortKey(r));
@@ -5185,7 +5494,8 @@
     let i = 0;
     return [...groups.values()].map(({ day, rows }) => {
       const sumOf = type => rows.filter(r => r.type === type).reduce((sum, r) => sum + (Number(type === 'salary' ? r.total : r.amount) || 0), 0);
-      const income = sumOf('salary'), expense = sumOf('expense');
+      const full = sums.get(day.key);
+      const income = full ? full.income : sumOf('salary'), expense = full ? full.expense : sumOf('expense');
       const sumText = totals && (income || expense)
         ? `<span class="rec-group__sum num">${[income ? `收 ${formatCompactMoney(income)}` : '', expense ? `支 ${formatCompactMoney(expense)}` : ''].filter(Boolean).join(' · ')}</span>`
         : '';
@@ -5367,8 +5677,11 @@
     // 宿主还藏着时（display:none 的页面、手机上的侧栏）量到的尺寸全是 0，等它显示后再量
     if (!on.offsetWidth) return;
     const vertical = host.dataset.pill === 'y';
-    pill.style.width = on.offsetWidth + 'px'; pill.style.height = on.offsetHeight + 'px';
-    pill.style.left = items[0].offsetLeft + 'px'; pill.style.top = items[0].offsetTop + 'px';
+    // 值没变就不写：写一下内联样式就把它标脏，下一个滑块量尺寸时得先重算一遍——syncPills 一个接一个地量，
+    // 等于每个滑块都逼一次排版。切页时胶囊的尺寸位置基本都是原样，省掉的就是这些
+    const size = (prop, v) => { const s = v + 'px'; if (pill.style[prop] !== s) pill.style[prop] = s; };
+    size('width', on.offsetWidth); size('height', on.offsetHeight);
+    size('left', items[0].offsetLeft); size('top', items[0].offsetTop);
     const target = vertical ? on.offsetTop - items[0].offsetTop : on.offsetLeft - items[0].offsetLeft;
     let st = pillMotion.get(host);
     if (!st || !('_x' in st)) { st = pillState(st ? st.x : target, st ? st.v : 0); pillMotion.set(host, st); }   // 旧写法的状态对象换成能跟着动画走的
@@ -6490,7 +6803,7 @@
   const isApkUrl = url => /\.apk($|\?)/i.test(url || '');
   const apkUrlFor = version => `${RELEASE_DOWNLOAD}v${version}/salary-app-${version}.apk`;   // 发行版附件的命名是固定的
   const mbText = (done, total) => { const dec = total >= 10 * 1048576 ? 0 : 1; return (done / 1048576).toFixed(dec) + ' / ' + (total / 1048576).toFixed(dec) + ' MB'; };   // 0.8 / 1.8 MB：单位只写一次
-  // 原生给的 "Download/资产分配/salary-app-1.8.1.apk" 说成 "下载 / 资产分配"；别的地方原样显示
+  // 原生给的 "Download/资产分配/salary-app-1.9.0.apk" 说成 "下载 / 资产分配"；别的地方原样显示
   const publicFolderText = path => { const m = /^Download\/([^/]+)/i.exec(path || ''); return m ? `下载 / ${m[1]}` : (path || ''); };
   // "下好了待安装"时的一句提示：尤其是调起过安装器又退回应用（被三星的"自动拦截程序"之类拦下）的时候，告诉用户安装包在哪、不用重下
   const updateReadyHint = s => {
