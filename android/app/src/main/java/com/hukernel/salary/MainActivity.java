@@ -22,6 +22,8 @@ import android.os.Environment;
 import android.os.SystemClock;
 import android.provider.MediaStore;
 import android.provider.Settings;
+import android.security.keystore.KeyGenParameterSpec;
+import android.security.keystore.KeyProperties;
 import android.util.Base64;
 import android.view.HapticFeedbackConstants;
 import android.view.View;
@@ -70,6 +72,12 @@ import java.net.HttpURLConnection;
 import java.net.SocketTimeoutException;
 import java.net.URL;
 import java.net.UnknownHostException;
+import java.nio.ByteBuffer;
+import java.security.KeyStore;
+import javax.crypto.Cipher;
+import javax.crypto.KeyGenerator;
+import javax.crypto.SecretKey;
+import javax.crypto.spec.GCMParameterSpec;
 
 /**
  * 安卓安装包的外壳：把仓库里的网页（salary.html）装进应用，用一个 WebView 显示。
@@ -118,9 +126,23 @@ public class MainActivity extends FragmentActivity {
     /** 用户在页面里选的外观：auto（跟随系统）/ light / dark */
     private static final String KEY_THEME_MODE = "theme_mode";
     private static final String KEY_AUTO_BACKUP_URI = "auto_backup_uri";
+    /** 旧版明文自动备份清理过了（cleanupLegacyPlaintextBackup 只跑一次） */
+    private static final String KEY_LEGACY_CLEANUP_DONE = "legacy_plaintext_cleaned";
     /** 应用锁的开关 */
     private static final String PREFS_SECURITY = "security";
     private static final String KEY_APP_LOCK = "app_lock";
+    /** 备份加密密码派生出的备份密钥：用系统密钥库里一把不可导出的主密钥封起来，封好的存在这里（见 Bridge.getBackupKeyInfo）。
+     *  页面从不把密码或密钥本身存进 localStorage；自动备份要用的密钥每次经 Bridge.unwrapBackupKey 临时取回 */
+    private static final String PREFS_BACKUP = "backup_key";
+    private static final String KEY_BACKUP_SALT = "salt";          // base64
+    private static final String KEY_BACKUP_ITER = "iter";          // PBKDF2 的迭代次数
+    private static final String KEY_BACKUP_WRAPPED = "wrapped";    // base64(iv ‖ 密文 + tag)
+    private static final String KEYSTORE_ALIAS = "salary_backup_wrap";
+    /** 1.9.x 及之前的自动备份是明文 json，固定叫这个名字：升级后要把公共目录里那一份删掉（见 cleanupLegacyPlaintextBackup） */
+    private static final String LEGACY_AUTO_BACKUP = "账本自动备份-最新.json";
+    /** 离开应用时叫页面把临时展开的余额全部收起（页面上也有 visibilitychange / pagehide，这里再叫一次兜底） */
+    private static final String JS_PRIVACY_RELOCK =
+            "(function(){try{window.__salaryPrivacyRelock&&window.__salaryPrivacyRelock();}catch(e){}})()";
 
     private WebView webView;
     /** 这次存文件用的是哪一条 MediaStore 记录（自动备份下次直接写回同一条） */
@@ -161,6 +183,8 @@ public class MainActivity extends FragmentActivity {
     private boolean internalLaunch;         // 刚发起了自己人的跳转（选文件、问权限、系统安装器、锁屏密码的验证界面），回来时不用重新验证
     private boolean pausedSinceLaunch;      // 发起那次跳转之后确实离开过
     private boolean launchIsAuth;           // 那次跳转是锁屏密码的验证界面
+    /** 页面要的一次"验证一下再继续"（导出明文表格、改备份密码）正等着结果：结果回报给页面的动作名。应用锁自己的验证不用它 */
+    private String confirmAction;
 
     /** "导入备份"用的文件选择器 */
     private final ActivityResultLauncher<Intent> filePicker =
@@ -174,6 +198,7 @@ public class MainActivity extends FragmentActivity {
     /** 应用锁在没有指纹可用（或者系统太旧）时，用系统的锁屏密码界面验证 */
     private final ActivityResultLauncher<Intent> credentialLauncher =
             registerForActivityResult(new ActivityResultContracts.StartActivityForResult(), result -> {
+                if (confirmAction != null) { onConfirmResult(result.getResultCode() == RESULT_OK); return; }   // 页面要的二次确认，不是应用锁
                 if (result.getResultCode() == RESULT_OK) unlock(); else authInFlight = false;
             });
 
@@ -197,6 +222,8 @@ public class MainActivity extends FragmentActivity {
         // 应用内更新：本地要是留着一份安装包，新版本已经装上了就清掉，还没装就让页面知道随时可以一键安装
         migrateLegacyUpdate();
         refreshUpdateState();
+        // 1.10.0 起备份是加密的 .sbook：老版本留在公共"下载"目录里的明文自动备份删掉
+        cleanupLegacyPlaintextBackup();
         // Android 12 起系统的启动画面在"应用画出第一帧"时就撤，而那一刻网页还没画出来，中间是一段只有底色的空白。
         // 把启动画面留住，等网页画出第一帧（Bridge.pagePainted）再淡出
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) holdSplash();
@@ -384,9 +411,9 @@ public class MainActivity extends FragmentActivity {
     @Override
     protected void onResume() {
         super.onResume();
+        // 回到前台：去掉"最近任务里不显示内容"的标记（1.10.0 起离开时不管开没开应用锁都会加，见 onPause），再看应用锁要不要验证
+        getWindow().clearFlags(WindowManager.LayoutParams.FLAG_SECURE);
         if (lockEnabled) {
-            // 回到前台：去掉"最近任务里不显示内容"的标记，再看要不要验证
-            getWindow().clearFlags(WindowManager.LayoutParams.FLAG_SECURE);
             if (internalLaunch && pausedSinceLaunch) {
                 // 刚才是我们自己跳出去的（选文件、问权限、系统安装器）：回来不算"离开过"，不用重新验证。
                 // 是锁屏密码的验证界面的话，结果由它的回调处理：通过了遮罩已经揭开，没通过就继续锁着
@@ -423,11 +450,15 @@ public class MainActivity extends FragmentActivity {
         resumed = false;
         if (internalLaunch) pausedSinceLaunch = true;
         if (lockEnabled) {
-            // 要离开应用了：先盖上遮罩，并且不让系统把内容截进"最近任务"
+            // 要离开应用了：先盖上遮罩
             locked = true;
             showLock();
-            getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
         }
+        // 不让系统把内容截进"最近任务"：余额平时是打码的，但刚点开临时看过的那几项就在画面上。
+        // 1.10.0 起不管开没开应用锁都加；回到前台（onResume）再去掉，所以在前台时截图、录屏照常
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+        // 让页面把临时展开的余额全部收起。页面自己也监听了 visibilitychange / pagehide，这里再叫一次兜底（WebView 里的事件不一定及时）
+        if (webView != null && pageReady) webView.evaluateJavascript(JS_PRIVACY_RELOCK, null);
         super.onPause();
     }
 
@@ -505,6 +536,20 @@ public class MainActivity extends FragmentActivity {
         if (ok) unlock(); else authInFlight = false;
     }
 
+    /** 一次验证有了结果：页面要的二次确认回报给页面，否则是应用锁的解锁 */
+    private void onAuthResult(boolean ok) {
+        if (confirmAction != null) { onConfirmResult(ok); return; }
+        onUnlockResult(ok);
+    }
+
+    /** 页面要的二次确认（导出明文表格、改备份密码）结束：结果告诉页面。开着应用锁时这次验证也算一次解锁 */
+    private void onConfirmResult(boolean ok) {
+        String action = confirmAction;
+        confirmAction = null;
+        if (lockEnabled) onUnlockResult(ok); else authInFlight = false;
+        reportToPage(action, ok, ok ? "" : "cancelled");
+    }
+
     /** 这台设备能不能验证：生物识别库说能验（指纹 / 面容 / 锁屏密码），或者设置了锁屏密码 */
     private boolean canLock() {
         if (BiometricUnlock.available(this)) return true;
@@ -540,21 +585,26 @@ public class MainActivity extends FragmentActivity {
         }
 
         static void prompt(MainActivity activity) {
+            prompt(activity, activity.getString(R.string.lock_title), activity.getString(R.string.lock_subtitle));
+        }
+
+        /** 同一个验证界面，标题可以换（页面要的二次确认用它） */
+        static void prompt(MainActivity activity, String title, String subtitle) {
             BiometricPrompt.PromptInfo info = new BiometricPrompt.PromptInfo.Builder()
-                    .setTitle(activity.getString(R.string.lock_title))
-                    .setSubtitle(activity.getString(R.string.lock_subtitle))
+                    .setTitle(title)
+                    .setSubtitle(subtitle)
                     .setAllowedAuthenticators(AUTHENTICATORS)
                     .build();
             new BiometricPrompt(activity, ContextCompat.getMainExecutor(activity),
                     new BiometricPrompt.AuthenticationCallback() {
                         @Override
                         public void onAuthenticationSucceeded(BiometricPrompt.AuthenticationResult result) {
-                            activity.onUnlockResult(true);
+                            activity.onAuthResult(true);
                         }
 
                         @Override
                         public void onAuthenticationError(int errorCode, CharSequence errString) {
-                            activity.onUnlockResult(false);
+                            activity.onAuthResult(false);
                         }
                     })
                     .authenticate(info);
@@ -737,7 +787,11 @@ public class MainActivity extends FragmentActivity {
         @JavascriptInterface
         public String saveAutoBackup(String name, String mimeType, String base64) {
             SharedPreferences ui = getSharedPreferences(PREFS_UI, MODE_PRIVATE);
-            String where = saveToDownloads(name, mimeType, base64, true, ui.getString(KEY_AUTO_BACKUP_URI, null));
+            String knownUri = ui.getString(KEY_AUTO_BACKUP_URI, null);
+            // 记着的那条不是这个名字（1.9.x 留下的明文 json 记录、或者换过文件名）：不复用，新建一条
+            String knownName = downloadItemName(knownUri);
+            if (knownUri != null && !name.equals(safeFileName(knownName == null ? "" : knownName))) knownUri = null;
+            String where = saveToDownloads(name, mimeType, base64, true, knownUri);
             // 没存成就不记：下次还是重新建一条，免得记成一个别的文件
             if (where != null && lastSavedUri != null) ui.edit().putString(KEY_AUTO_BACKUP_URI, lastSavedUri).apply();
             return where;
@@ -921,6 +975,104 @@ public class MainActivity extends FragmentActivity {
                 if (webView != null) webView.performHapticFeedback(feedback);
             });
         }
+
+        /* ---------- 1.10.0：敏感操作的二次确认、加密备份的密钥 ---------- */
+
+        /**
+         * 让用户验证一下（指纹 / 面容 / 锁屏密码）再继续，用于导出明文表格、改备份密码这类操作。
+         * 返回 "pending"（验证界面已经弹出，结果稍后由页面上的 __salaryNativeResult 以 "device:" + id 收）、
+         * "unavailable"（这台设备既没有指纹也没有锁屏密码，页面改用别的方式验证）或 "error"
+         */
+        @JavascriptInterface
+        public String confirmDevice(String id, String title, String subtitle) {
+            if (id == null || !id.matches("[A-Za-z0-9_-]{1,40}") || title == null || subtitle == null) return "error";
+            if (!canLock()) return "unavailable";
+            final String action = "device:" + id;
+            final String t = title.length() > 60 ? title.substring(0, 60) : title;
+            final String s = subtitle.length() > 120 ? subtitle.substring(0, 120) : subtitle;
+            runOnUiThread(() -> {
+                if (isFinishing()) { reportToPage(action, false, "error"); return; }
+                if (authInFlight || confirmAction != null) { reportToPage(action, false, "busy"); return; }   // 已经有一个验证界面开着
+                authInFlight = true;
+                confirmAction = action;
+                if (BiometricUnlock.available(MainActivity.this)) {
+                    try {
+                        BiometricUnlock.prompt(MainActivity.this, t, s);       // 和应用锁同一个验证界面，结果走 onAuthResult
+                        return;
+                    } catch (RuntimeException e) {
+                        // 系统的验证界面没弹出来：退到锁屏密码的界面
+                    }
+                }
+                KeyguardManager keyguard = (KeyguardManager) getSystemService(Context.KEYGUARD_SERVICE);
+                Intent intent = keyguard != null && keyguard.isDeviceSecure()
+                        ? keyguard.createConfirmDeviceCredentialIntent(t, s) : null;
+                if (intent == null) { authInFlight = false; confirmAction = null; reportToPage(action, false, "unavailable"); return; }
+                leavingInternally(true);                                   // 回来不算离开过：开着应用锁也不用再验一遍，结果由回调交给页面
+                try {
+                    credentialLauncher.launch(intent);
+                } catch (Exception e) {
+                    internalLaunch = false;
+                    launchIsAuth = false;
+                    authInFlight = false;
+                    confirmAction = null;
+                    reportToPage(action, false, "error");
+                }
+            });
+            return "pending";
+        }
+
+        /** 备份加密密码设了没有：JSON { set, salt, iter }（不带密钥本身） */
+        @JavascriptInterface
+        public String getBackupKeyInfo() {
+            SharedPreferences prefs = getSharedPreferences(PREFS_BACKUP, MODE_PRIVATE);
+            JSONObject o = new JSONObject();
+            try {
+                o.put("set", prefs.contains(KEY_BACKUP_WRAPPED));
+                o.put("salt", prefs.getString(KEY_BACKUP_SALT, ""));
+                o.put("iter", prefs.getInt(KEY_BACKUP_ITER, 0));
+            } catch (JSONException ignored) {
+            }
+            return o.toString();
+        }
+
+        /** 存备份密钥（页面用备份密码派生出来的 32 字节，base64）：用系统密钥库里不可导出的主密钥封起来再存 */
+        @JavascriptInterface
+        public boolean setBackupKey(String saltB64, int iterations, String keyB64) {
+            if (saltB64 == null || keyB64 == null || iterations < 1000 || iterations > 10000000) return false;
+            try {
+                byte[] key = Base64.decode(keyB64, Base64.NO_WRAP);
+                if (key.length != 32) return false;
+                SecretKey kek = wrapKey(true);
+                return getSharedPreferences(PREFS_BACKUP, MODE_PRIVATE).edit()
+                        .putString(KEY_BACKUP_SALT, saltB64)
+                        .putInt(KEY_BACKUP_ITER, iterations)
+                        .putString(KEY_BACKUP_WRAPPED, seal(kek, key))
+                        .commit();
+            } catch (Exception e) {
+                return false;
+            }
+        }
+
+        /** 取回备份密钥（base64）；没设过、或者解不开（系统恢复过、密钥库里的主密钥没了）返回 null。
+         *  只给页面在内存里临时用一下（加密一份备份），页面不存它 */
+        @JavascriptInterface
+        public String unwrapBackupKey() {
+            try {
+                String sealed = getSharedPreferences(PREFS_BACKUP, MODE_PRIVATE).getString(KEY_BACKUP_WRAPPED, null);
+                if (sealed == null) return null;
+                SecretKey kek = wrapKey(false);
+                if (kek == null) return null;
+                return Base64.encodeToString(unseal(kek, sealed), Base64.NO_WRAP);
+            } catch (Exception e) {
+                return null;
+            }
+        }
+
+        /** 清掉备份密钥（用户清除了备份密码）。主密钥留着，下次设密码接着用 */
+        @JavascriptInterface
+        public boolean clearBackupKey() {
+            return getSharedPreferences(PREFS_BACKUP, MODE_PRIVATE).edit().clear().commit();
+        }
     }
 
     /**
@@ -1010,6 +1162,89 @@ public class MainActivity extends FragmentActivity {
         String cleaned = name == null ? "" : name.replaceAll("[\\\\/:*?\"<>|\\p{Cntrl}]", "_").trim();
         if (cleaned.isEmpty() || ".".equals(cleaned) || "..".equals(cleaned)) cleaned = "download";
         return cleaned.length() > 120 ? cleaned.substring(cleaned.length() - 120) : cleaned;
+    }
+
+    /** "下载"里那条记录此刻的文件名（Android 10 之前没有记录、记录已经不在了都返回 null） */
+    private String downloadItemName(String uriString) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q || uriString == null || uriString.isEmpty()) return null;
+        try (Cursor c = getContentResolver().query(Uri.parse(uriString),
+                new String[]{ MediaStore.MediaColumns.DISPLAY_NAME }, null, null, null)) {
+            return c != null && c.moveToFirst() ? c.getString(0) : null;
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    /**
+     * 1.9.x 及之前的自动备份是明文 json。升级后跑一次把那一份删掉：偏好里记住的那条记录就是它（自动备份一直是写回同一条），删掉并忘掉——
+     * 下一份自动备份是 .sbook，要新建一条；再按文件名兜底找一遍；Android 10 之前文件在应用自己的目录里。
+     * 做完记一笔，之后的启动不再碰记住的记录（不然每次启动后第一份 .sbook 自动备份都会新建一条，越攒越多）
+     */
+    private void cleanupLegacyPlaintextBackup() {
+        SharedPreferences ui = getSharedPreferences(PREFS_UI, MODE_PRIVATE);
+        if (ui.getBoolean(KEY_LEGACY_CLEANUP_DONE, false)) return;
+        String known = ui.getString(KEY_AUTO_BACKUP_URI, null);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            ContentResolver cr = getContentResolver();
+            if (LEGACY_AUTO_BACKUP.equals(downloadItemName(known))) {
+                try { cr.delete(Uri.parse(known), null, null); } catch (Exception ignored) { /* 删不掉也无妨，下面按名字再找 */ }
+                ui.edit().remove(KEY_AUTO_BACKUP_URI).apply();
+            }
+            String folder = Environment.DIRECTORY_DOWNLOADS + "/" + getString(R.string.app_name);
+            try (Cursor c = cr.query(MediaStore.Downloads.EXTERNAL_CONTENT_URI,
+                    new String[]{ MediaStore.MediaColumns._ID, MediaStore.MediaColumns.RELATIVE_PATH },
+                    MediaStore.MediaColumns.DISPLAY_NAME + " = ?", new String[]{ LEGACY_AUTO_BACKUP }, null)) {
+                while (c != null && c.moveToNext()) {
+                    String relative = c.getString(1);
+                    if (!folder.equals(relative) && !(folder + "/").equals(relative)) continue;   // 同名但不在我们的文件夹里：不是我们的
+                    try { cr.delete(ContentUris.withAppendedId(MediaStore.Downloads.EXTERNAL_CONTENT_URI, c.getLong(0)), null, null); } catch (Exception ignored) { /* 别的应用建的记录删不掉 */ }
+                }
+            } catch (Exception ignored) {
+                // 个别系统查不了"下载"：至少上面记住的那条已经删了
+            }
+        }
+        File dir = getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS);
+        if (dir == null) dir = getFilesDir();
+        File legacy = new File(dir, LEGACY_AUTO_BACKUP);
+        if (legacy.isFile()) legacy.delete();
+        ui.edit().putBoolean(KEY_LEGACY_CLEANUP_DONE, true).apply();
+    }
+
+    /* ---------- 备份密钥的封装：系统密钥库（AndroidKeyStore）里一把不可导出的 AES-256 主密钥，GCM 封装备份密钥 ---------- */
+
+    /** 主密钥；还没有且 create 为 true 时生成一把 */
+    private SecretKey wrapKey(boolean create) throws Exception {
+        KeyStore ks = KeyStore.getInstance("AndroidKeyStore");
+        ks.load(null);
+        SecretKey key = (SecretKey) ks.getKey(KEYSTORE_ALIAS, null);
+        if (key == null && create) {
+            KeyGenerator generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore");
+            generator.init(new KeyGenParameterSpec.Builder(KEYSTORE_ALIAS,
+                    KeyProperties.PURPOSE_ENCRYPT | KeyProperties.PURPOSE_DECRYPT)
+                    .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+                    .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+                    .setKeySize(256)
+                    .setRandomizedEncryptionRequired(true)
+                    .build());
+            key = generator.generateKey();
+        }
+        return key;
+    }
+
+    /** 封装：输出 iv（12 字节）‖ 密文 + 16 字节 tag，base64 */
+    private static String seal(SecretKey kek, byte[] plain) throws Exception {
+        Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
+        cipher.init(Cipher.ENCRYPT_MODE, kek);                 // 每次封一枚随机的 iv（下面 getIV 取出来）
+        byte[] iv = cipher.getIV(), ct = cipher.doFinal(plain);   // 系统密钥库的 GCM 要一口气 doFinal
+        return Base64.encodeToString(ByteBuffer.allocate(iv.length + ct.length).put(iv).put(ct).array(), Base64.NO_WRAP);
+    }
+
+    private static byte[] unseal(SecretKey kek, String sealed) throws Exception {
+        byte[] all = Base64.decode(sealed, Base64.NO_WRAP);
+        if (all.length < 12 + 16) throw new IllegalStateException("short");
+        Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
+        cipher.init(Cipher.DECRYPT_MODE, kek, new GCMParameterSpec(128, all, 0, 12));
+        return cipher.doFinal(all, 12, all.length - 12);       // tag 对不上（主密钥换了、内容被改过）在这里抛 AEADBadTagException
     }
 
     /* ---------- 应用内更新：原生自己流式下载 ----------
