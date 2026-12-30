@@ -6,10 +6,10 @@
   <meta name="description" content="工资分配与收支记账：四账户比例分配、趋势图表、分类构成、月度预算">
   <!-- 版本标记：发布后用来确认线上已是新版。语义化版本号 主.次.修订（如 1.0.0）：修 bug 加修订号，加功能加次版本号，不兼容的大改加主版本号。
        发行版的标签就是它前面加个 v；发布流程见 .github/workflows/android-release.yml -->
-  <meta name="salary-app-version" content="1.11.1">
+  <meta name="salary-app-version" content="1.12.0">
   <!-- 安卓内部的整数版本号（用户看不到）：每次发版都要加大，手机才允许覆盖安装。
        最早三个版本用的是日期编号，整数版本号排到了 2026122703，从 2026122704 起接着排 -->
-  <meta name="salary-app-version-code" content="2026122810">
+  <meta name="salary-app-version-code" content="2026122811">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="apple-mobile-web-app-title" content="资产分配">
@@ -80,10 +80,11 @@
       /* 滑块（分段控件 / 标签栏 / 侧栏 / 浮层 / 时间滚轮的高亮）和按住时接替它的水珠（.drop）共用同一套清透材质：中心只有极淡的透光，
          靠左上一个集中的高光、底部一线透光、清晰的高光边线和贴身的影子显形。原来滑块静止时垫着 44%~74% 的乳白底，按住才化成清透的水珠，
          一松手白底又盖回来，忽白忽透；现在全程是同一种玻璃 */
-      --bead-bg:
-        radial-gradient(46% 38% at 27% 2%, rgba(255, 255, 255, .62), rgba(255, 255, 255, 0) 74%),
+      --bead-shine: radial-gradient(46% 38% at 27% 2%, rgba(255, 255, 255, .62), rgba(255, 255, 255, 0) 74%);   /* 左上那个集中的高光：滑块里是底色三层里的第一层；水珠把它单独放在 .drop__shine 里（拖动时用 transform 挪） */
+      --bead-glass:
         radial-gradient(90% 70% at 50% 126%, rgba(255, 255, 255, .34), rgba(255, 255, 255, 0) 70%),
         linear-gradient(180deg, rgba(255, 255, 255, .09), rgba(255, 255, 255, 0) 44%, rgba(255, 255, 255, 0) 62%, rgba(255, 255, 255, .09));
+      --bead-bg: var(--bead-shine), var(--bead-glass);
       --bead-edge: inset 0 1px 0 rgba(255, 255, 255, .98), inset 0 -1px 0 rgba(255, 255, 255, .6), inset 0 0 0 1px rgba(255, 255, 255, .36), inset 0 -10px 14px -10px rgba(30, 44, 84, .24), 0 2px 4px rgba(30, 44, 84, .14), 0 9px 20px -9px rgba(30, 44, 84, .62);
       --pill-fill: var(--bead-bg);
       --pill-edge: var(--bead-edge);
@@ -143,10 +144,11 @@
       --pop-fill: rgba(20, 24, 40, .74);
       --pop-pill-edge: var(--bead-edge);
       --pop-edge: 0 0 0 1px rgba(0, 0, 0, .3), 0 24px 60px -18px rgba(0, 0, 0, .6);
-      --bead-bg:
-        radial-gradient(46% 38% at 27% 2%, rgba(255, 255, 255, .3), rgba(255, 255, 255, 0) 74%),
+      --bead-shine: radial-gradient(46% 38% at 27% 2%, rgba(255, 255, 255, .3), rgba(255, 255, 255, 0) 74%);
+      --bead-glass:
         radial-gradient(90% 70% at 50% 126%, rgba(255, 255, 255, .12), rgba(255, 255, 255, 0) 70%),
         linear-gradient(180deg, rgba(255, 255, 255, .05), rgba(255, 255, 255, 0) 44%, rgba(255, 255, 255, 0) 62%, rgba(255, 255, 255, .05));
+      --bead-bg: var(--bead-shine), var(--bead-glass);
       --bead-edge: inset 0 1px 0 rgba(255, 255, 255, .34), inset 0 -1px 0 rgba(255, 255, 255, .08), inset 0 0 0 1px rgba(255, 255, 255, .14), inset 0 -10px 14px -10px rgba(0, 0, 0, .6), 0 2px 4px rgba(0, 0, 0, .3), 0 9px 20px -9px rgba(0, 0, 0, .9);
       --bead-tint: rgba(255, 255, 255, .09);
       --seg-track: rgba(120, 132, 160, .16);
@@ -362,12 +364,18 @@
     @media (min-width: 900px) { .tabbar { display: none; } }
     .tabbar__list { position: relative; display: grid; grid-template-columns: repeat(3, 1fr); height: 100%; padding: 7px; touch-action: none; }
     .tab {
-      position: relative; z-index: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
+      position: relative; z-index: 1; display: flex; flex-direction: column; align-items: center; justify-content: center;
       height: 100%; border-radius: 999px; font-size: 12px; font-weight: 650; color: var(--t2);
-      transition: color .3s var(--ease), transform .55s var(--pop);
+      transition: transform .55s var(--pop);
     }
+    /* 墨色两层叠着（1.12.0）：底下是灰的（--t2），上面是选中色的（--t1）、平时全透明；选中 / 拖到这一项时上层淡入。
+       以前是 color 的过渡——颜色过渡只能在主线程上一帧帧重画（每次点底栏之后的 300ms 里，每帧重画标签栏 + 整棵树重新分层，
+       cpu×4 下一帧 10ms），透明度的过渡交给合成器。两层是同样的字和图标、叠在同一个位置，淡入路上的每一刻都正好是两种颜色按比例混合，
+       看起来和颜色过渡一模一样 */
+    .tab__ink { display: flex; flex-direction: column; align-items: center; gap: 3px; }
+    .tab__ink--on { position: absolute; inset: 0; color: var(--t1); opacity: 0; transition: opacity .3s var(--ease); }
+    .tab.active .tab__ink--on, .tab.is-over .tab__ink--on { opacity: 1; }
     .tab:active { transform: scale(.92); }
-    .tab.active, .tab.is-over { color: var(--t1); }
     .tabbar__list.is-dragging .tab:active { transform: none; }
     /* 清透的导航栏：文字和图标贴身一圈光晕（--halo），下方的内容滚过时依然读得清 */
     .tab { text-shadow: var(--halo); }
@@ -417,6 +425,19 @@
         .page:not(.active) { display: grid; }
         .page, .page.active { position: absolute; top: 0; left: 0; z-index: 0; opacity: 0; }
         .page.active { opacity: 1; z-index: 1; }
+        /* 三页一直是合成层（1.12.0）。以前只有当前页带 will-change: transform：切换时旧页的合成层被拆掉、新页的合成层被建起来，
+           两页的内容都要在主线程上重新录一遍显示列表（cpu×4 下 3 倍屏 100ms 出头，正好压在点击之后的第一帧上）。
+           三页常驻合成层，内容平时就录好，切换只是合成器改一下透明度和层级，主线程几乎不用重画。
+           两个要点（都是实测）：
+           · 透明度 0 的层只有挂 will-change: opacity 才留着已经录好的内容（只挂 transform 的照样重录）；
+           · 三页挂的值得一模一样（都是 transform, opacity）。当前页只挂 transform 的话，切换那一下换了合成原因，
+             新旧两页还要各重录一部分（cpu×4 下 10ms + 6ms），一样的话只剩 4ms + 2ms。
+           当前页也带 opacity 不影响页里磨砂玻璃的取样：will-change 本身不建离屏层，取样的还是页面底下的全部内容
+           （带阴影的磨砂顶栏逐像素对过，一样）。规范里 opacity 的 will-change 算 backdrop root，真按规范实现的浏览器上
+           磨砂玻璃会只取样页内——要是哪天出现了，把 .page.active 那条改回只挂 transform 即可（多付上面那 16ms） */
+        .page, .page.active { will-change: transform, opacity; }
+        /* 预热光栅（见脚本 prerasterPages）：空闲时藏着的页以 1% 的透明度露一会儿，用位移把它记住的落点挪到视口里，合成器就把那一块的显存先画好 */
+        .page:not(.active).is-preraster { opacity: .01; transform: translateY(var(--pr-y, 0px)); pointer-events: none; }   /* 露出来的这一下点不到它 */
         .page.is-stale:not(.active) { content-visibility: hidden; }
         /* 一块一块地展开（见脚本里的 warmStep）：页放出来了，还没轮到的卡片先收着 */
         .page.is-warming > :not(.is-warm) { content-visibility: hidden; }
@@ -1013,7 +1034,9 @@
        触发按钮 .pick 看起来还是原来的胶囊 / 输入框；原生控件还在页面里负责存值，只是看不见了 */
     .pick-native {
       position: absolute !important; width: 1px; height: 1px; min-width: 0; margin: 0; padding: 0; border: 0;
-      opacity: 0; pointer-events: none; overflow: hidden; clip-path: inset(50%);
+      opacity: 0; pointer-events: none; overflow: hidden; clip-path: inset(50%); content-visibility: hidden;
+      /* content-visibility: hidden（1.12.0）：只存值、不画。不加的话，祖先的 transform 一动（切页入场动画、横滑翻页、主题切换的交叉淡入），
+         浏览器每帧都要把页里每个 <select> 的内部结构重排一遍——点底栏切页后的 280ms 里每帧多一次排版。存值 / 改值 / 派发 change 都不受影响 */
     }
     .pick__value { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     /* 账户名后面的"(40%)"：窄屏下隐藏，给并排的两个输入框省出宽度（宽屏空间够，完整显示）。
@@ -1036,14 +1059,17 @@
        它在页面最顶层、所有玻璃容器之外，所以能取样到真正的页面内容做折射 */
     .drop-layer { position: fixed; inset: 0; z-index: 1600; pointer-events: none; overflow: hidden; }
     .drop {
-      position: absolute; left: 0; top: 0; display: block; pointer-events: none; opacity: 0;
+      position: absolute; left: 0; top: 0; display: block; pointer-events: none; opacity: 0; overflow: hidden;
       /* 一颗水珠的受光：左上一个集中的高光点、底部一线透光、整体只有很淡的白（和静止的滑块是同一套材质，见 --bead-bg）。
-         形状主要靠高光边缘、下缘的一点厚度、贴身的影子和折射本身（放大 + 边缘弯折由脚本挂的透镜完成） */
-      background: var(--bead-bg); box-shadow: var(--bead-edge);
-      /* 顶部那个集中的高光随手速偏移（脚本写 --hx / --hy，见 paintDrop）：按层指定位置，只挪第一层（左上的高光），其余两层不动 */
-      background-position: var(--hx, 0px) var(--hy, 0px), 0 0, 0 0;
+         形状主要靠高光边缘、下缘的一点厚度、贴身的影子和折射本身（放大 + 边缘弯折由脚本挂的透镜完成）。
+         左上那个高光单独放在子元素 .drop__shine 里（见下），这里只有底部透光和整体的淡白（--bead-glass） */
+      background: var(--bead-glass); box-shadow: var(--bead-edge);
       transition: opacity .18s var(--ease); will-change: transform;
     }
+    /* 左上那个集中的高光：拖动时随手速偏移（脚本见 paintDrop）。以前是每帧改 .drop 的 --hx / --hy 去动 background-position——
+       背景位置不在合成器里，每改一次都要走一遍样式 → 预处理 → 重绘（一次拖动 41 次）。现在高光是独立的一层，脚本只改它的 transform、
+       合成器自己挪，拖动全程不重绘；.drop 的 overflow: hidden 把它裁在圆角里 */
+    .drop__shine { position: absolute; inset: 0; display: block; background: var(--bead-shine); will-change: transform; }
     .drop-layer.is-on .drop { opacity: 1; transition-duration: .1s; }
     /* 浮在卡片里的分段控件上（脚本给水珠层加 is-seg）：阴影换成静止滑块那层贴着槽的浅影（--seg-pill-edge 按外观走，深色下就是水珠自己的投影）。
        底色不套滑块那层 50% 亮白——滑块垫在文字下面，亮白只压着轨道；水珠浮在文字上面，再垫亮白就把字盖住了。
@@ -1455,9 +1481,9 @@
   <nav class="tabbar glass glass--live" data-lens data-lens-depth="12" aria-label="主导航">
     <div class="tabbar__list">
       <span class="tab__pill js-pill"></span>
-      <button class="tab active" id="navOverview" data-nav="overview" onclick="switchPage('overview')"><i data-icon="grid" class="icon"></i><span>总览</span></button>
-      <button class="tab" id="navEntry" data-nav="entry" onclick="switchPage('entry')"><i data-icon="plus" class="icon"></i><span>记账</span></button>
-      <button class="tab" id="navRecords" data-nav="records" onclick="switchPage('records')"><i data-icon="list" class="icon"></i><span>流水</span></button>
+      <button class="tab active" id="navOverview" data-nav="overview" onclick="switchPage('overview')"><span class="tab__ink"><i data-icon="grid" class="icon"></i><span>总览</span></span><span class="tab__ink tab__ink--on" aria-hidden="true"><i data-icon="grid" class="icon"></i><span>总览</span></span></button>
+      <button class="tab" id="navEntry" data-nav="entry" onclick="switchPage('entry')"><span class="tab__ink"><i data-icon="plus" class="icon"></i><span>记账</span></span><span class="tab__ink tab__ink--on" aria-hidden="true"><i data-icon="plus" class="icon"></i><span>记账</span></span></button>
+      <button class="tab" id="navRecords" data-nav="records" onclick="switchPage('records')"><span class="tab__ink"><i data-icon="list" class="icon"></i><span>流水</span></span><span class="tab__ink tab__ink--on" aria-hidden="true"><i data-icon="list" class="icon"></i><span>流水</span></span></button>
     </div>
   </nav>
 
@@ -2937,6 +2963,8 @@
   const PAGE_TITLE = { overview: '资产总览', entry: '记一笔', records: '流水记录' };
   const pageOf = name => document.getElementById(name === 'overview' ? 'pageOverview' : name === 'entry' ? 'pageEntry' : 'pageRecords');
   const isPageActive = name => !!pageOf(name)?.classList.contains('active');
+  // 最近待过的页排在最前面：预热光栅先预热最可能切回去的那一页（见 prerasterPages）
+  const pageOrder = [pageOf('overview'), pageOf('entry'), pageOf('records')].filter(Boolean);
   const activePageName = () => { const el = $$('.page').find(p => p.classList.contains('active')); return el ? el.dataset.page : ''; };
   // 从流水 / 总览的最近流水点"编辑"进来的：保存或取消之后回到原来那一页（它记着的滚动位置也还在）
   function backFromEdit() {
@@ -2944,9 +2972,21 @@
     if (to && to !== 'entry') switchPage(to);
   }
 
+  /* 叠放的页靠透明度藏起来，可透明度 0 的页照样能被程序化 focus、Tab 也能落进去（下面的 focusin 守卫会再 blur，但窗口自己没焦点时它不触发）。
+     彻底禁掉要用 inert——然而 inert 一切换，哪怕只是页元素上的一个属性，浏览器也要把整棵子树的样式重算一遍（cpu×4 下 20ms，
+     真机上一笔不小的尖刺），不能放在切页的关键路径上。所以按需：平时（纯触摸）不碰；真的按下 Tab / 方向键才给藏着的页加上
+     （一次性代价，键盘导航时切页也跟着维护），手指一碰页面就在主线程空闲时撤掉 */
+  let inertGuard = false;
+  const setInertGuard = on => { inertGuard = on; $$('.page').forEach(pg => { pg.inert = on && !pg.classList.contains('active'); }); };
+  document.addEventListener('keydown', e => {
+    if (!inertGuard && stackedOn() && (e.key === 'Tab' || /^Arrow/.test(e.key))) setInertGuard(true);
+  }, true);
+  document.addEventListener('pointerdown', () => { if (inertGuard) whenIdle(() => { if (inertGuard) setInertGuard(false); }); }, { passive: true, capture: true });
+
   function switchPage(page, opts = {}) {
     const target = pageOf(page);
     if (!target) return;
+    const oi = pageOrder.indexOf(target); if (oi > 0) { pageOrder.splice(oi, 1); pageOrder.unshift(target); }
     // 要离开当前页：趁还没换页，先把它此刻的滚动位置记下来
     if (!target.classList.contains('active')) {
       const cur = $$('.page').find(el => el.classList.contains('active'));
@@ -2959,22 +2999,28 @@
     // 手机上三页叠放（见样式表"三页叠放"）：切到刚重新渲染过的页时，先让它重新参与排版，下面的量尺寸才量得到
     finishWarm(target);
     $$('.page').forEach(el => {
-      el.classList.toggle('active', el === target);
-      if (el !== target) el.classList.remove('is-enter');           // 下次切进来时重新播一遍"滑到位"
+      const hidden = el !== target;
+      el.classList.toggle('active', !hidden);
+      if (hidden) el.classList.remove('is-enter');                    // 下次切进来时重新播一遍"滑到位"
       // 叠放的页靠透明度藏起来，读屏软件读得到透明的内容：藏起来的页明确标成不可见
-      if (el === target) { if (el.hasAttribute('aria-hidden')) el.removeAttribute('aria-hidden'); }
-      else {
-        if (el.getAttribute('aria-hidden') !== 'true') el.setAttribute('aria-hidden', 'true');
-        markStale(el);                                                    // 刚离开的页先收起：否则它透明度 0 还要被整页重画一遍
-      }
+      if (!hidden) { if (el.hasAttribute('aria-hidden')) el.removeAttribute('aria-hidden'); }
+      else if (el.getAttribute('aria-hidden') !== 'true') el.setAttribute('aria-hidden', 'true');
+      // 刚离开的页不再 markStale（1.12.0）：markStale 让它 content-visibility: hidden，320ms 后 warmStep 再一块块放回来，
+      // 切回来时 finishWarm 被迫重算几百个节点的样式 + 整页重画（真机上 39ms 的尖刺，正好压在切页进场的路上）——
+      // 直接违背了"三页叠放零重排"的初衷。干净的页就让它继续叠着（透明度 0、压在当前页下面，不重画也不重排）；
+      // 只有真改了内容 / 外观的地方（render、setTheme）才对非前台页 markStale，让重排挪到主线程空闲时做。
+      // 收起时顺带禁掉的焦点和点按，用键盘时由 inert 负责（见 inertGuard）：纯触摸切页一个 inert 都不碰——它一切换就是整棵子树的样式重算
+      if (inertGuard) el.inert = hidden;
     });
     $$('[data-nav]').forEach(el => el.classList.toggle('active', el.dataset.nav === page));
     $$('.title-page').forEach(el => { el.textContent = PAGE_TITLE[page] || '资产分配'; });
 
     closeRecOutside(target);                                              // 离开的页上如果有一行滑开着，直接收起
+    // 先对胶囊、再换占位块的高度：两处都要读布局，把读放在写前面。换完类之后的第一次读（一次强制的样式重算 + 排版）由 syncPills 吸收；
+    // 它只写了胶囊的内联尺寸，fitPages 接着再读只是一次很小的增量排版。反过来的话 fitPages 先读、再改高度，
+    // syncPills 的第一次读就得把整段排版重来一遍（cpu×4 下 5~8ms）
+    syncPills();                                                          // 刚显示出来的页面，里面的胶囊这时才量得到尺寸
     fitPages();                                                          // 占位块的高度换成新一页的（见"三页叠放"）
-    // 刚显示出来的页面，里面的胶囊这时才量得到尺寸
-    syncPills();
     whenIdle(warmDropMaps);                                              // 这一页里滑块的水珠位移图（之前它收着时备不了）
     // 入场（动画定义在样式表"页面与入场动效"里）：
     // 第一次打开卡片依次"升起"（.is-boot，之后由这里和启动代码摘掉）；点标签切换只让整页轻轻滑到位（.is-enter），
@@ -3078,7 +3124,7 @@
         }
       }
       if (pages.length) warmTimer = setTimeout(warmStep, quiet() ? 40 : 150);
-      else { fitPages(); syncPills(); syncTopbar(); whenIdle(warmDropMaps); }   // 展开之前量不到尺寸的胶囊和板块位置，这时再量一遍；水珠的位移图这时才备得了
+      else { fitPages(); syncPills(); syncTopbar(); whenIdle(warmDropMaps); whenIdle(prerasterPages); }   // 展开之前量不到尺寸的胶囊和板块位置，这时再量一遍；水珠的位移图这时才备得了；页重新录好了，再让合成器预热光栅
     }, { timeout: 2000 });
   }
   function warmPages() {                                                // 立刻全部放完（外部要直接用这些页时）
@@ -3088,6 +3134,53 @@
     document.querySelectorAll('.page').forEach(finishWarm);
     fitPages(); syncPills();
   }
+  /* ===== 预热光栅：藏着的页趁空闲先让合成器画进显存 =====
+     透明度 0 的层，合成器不算"画着的"（见样式表里三页的 will-change）：它的内容在主线程上录好了显示列表，
+     分块光栅却要等它第一次露面的那一帧才做——3 倍屏一整页带阴影的内容，在 GPU 上要 100ms 上下（cpu×4 的桌面实测），
+     正好卡在切进去之后的第一帧上，之后再来这一页就不用了（分块留着）。空闲时让藏着的页以 1% 的透明度露一小会儿
+     （最亮和最暗只差 2/255，肉眼看不见），合成器就把它的分块先光栅好；之后切进去只是合成器改一下透明度。
+     页重新渲染过（render / setTheme 把它标脏、warmStep 再展开）之后再来一遍。
+     几个讲究：
+     · 等用户停手 500ms 才开始（换外观的交叉淡入、刚切过去的入场动画都播完了）：预热的那一会儿 GPU 要整页光栅，别叠在动画上；
+     · 一次只露一页，两页之间隔 400ms：两页同时光栅会把帧压得更狠；
+     · 先预热最近离开的那一页（最可能切回去的）；
+     · 露出来的那一块要对准这一页下次切进去时落的位置（它记住的滚动位置 pageScroll）：靠位移挪到当前视口里。
+       容器上下是裁切的，挪出去一截会被裁掉、光栅不到，所以位移有上限：当前页比视口矮（记账页）时只能预热到上半截，剩下的切进去再画；
+     · 一碰页面立刻收回去 */
+  let prerasterTimer = 0, prerasterQueue = [];
+  const prerasterHide = () => {
+    clearTimeout(prerasterTimer); prerasterTimer = 0;
+    $$('.page.is-preraster').forEach(pg => { pg.classList.remove('is-preraster'); pg.style.removeProperty('--pr-y'); });
+  };
+  function prerasterClear() {                                               // 一碰页面：正在露的收回去，排着的也不做了
+    if (!prerasterTimer) return;
+    prerasterHide(); prerasterQueue = [];
+  }
+  function prerasterNext() {
+    const pg = prerasterQueue.shift();
+    if (!pg) { prerasterQueue = []; return; }
+    if (pg.classList.contains('active') || pg.classList.contains('is-stale') || pg.classList.contains('is-warming')) { prerasterNext(); return; }   // 排到它时已经变了：跳过
+    if (!stackedOn() || pagesEl.classList.contains('is-dragging') || pagesEl.classList.contains('is-settling')) { prerasterQueue = []; return; }
+    const s = window.scrollY, vh = window.innerHeight;
+    const act = pageEls.find(el => el.classList.contains('active')), ha = act ? act.offsetHeight : vh;
+    const r = Math.max(0, pageScroll[pg.dataset.page] || 0);              // 这一页下次切进去时落的滚动位置
+    const y = Math.min(s - r, ha + 48 - vh - r);                            // 把它的 [r, r + 视口高] 挪到视口里；下沿不超出容器（裁切边距 48px）
+    pg.style.setProperty('--pr-y', y + 'px'); pg.classList.add('is-preraster');
+    prerasterTimer = setTimeout(() => {                                     // 露 900ms 收回去；还排着下一页、用户也没碰页面的话，隔 400ms 接着预热
+      prerasterHide();
+      if (prerasterQueue.length && performance.now() - lastTouch >= 500) prerasterTimer = setTimeout(prerasterNext, 400);
+      else prerasterQueue = [];
+    }, 900);
+  }
+  function prerasterPages() {
+    const wait = 500 - (performance.now() - lastTouch);                    // 等用户停手
+    if (wait > 0) { prerasterHide(); prerasterQueue = []; prerasterTimer = setTimeout(prerasterPages, wait); return; }
+    prerasterHide();
+    prerasterQueue = pageOrder.filter(pg => !pg.classList.contains('active') && !pg.classList.contains('is-stale') && !pg.classList.contains('is-warming'));
+    prerasterNext();
+  }
+  ['pointerdown', 'wheel', 'touchstart', 'keydown'].forEach(type => document.addEventListener(type, prerasterClear, { passive: true, capture: true }));
+  document.addEventListener('scroll', prerasterClear, { passive: true, capture: true });
   // 键盘 Tab 不会跳进藏起来的页里
   document.addEventListener('focusin', e => {
     const pg = e.target.closest && e.target.closest('.page');
@@ -6101,49 +6194,61 @@
     pts[pts.length - 1] = [pts[pts.length - 1][0], target, 0];
     return pts;
   }
-  // 在 el 上播放一条轨迹：value(x, v) 给出某一刻的 transform 写法。句柄和逐帧版一样（cancel / x / v）；
-  // onCancel：被打断或走完时交回此刻的位置和速度（接着拖、换目标时要有连续性）；onDone：自然走完才调
+  // 在 el 上播放一条轨迹：value(x, v, …) 给出某一刻的 transform 写法（轨迹点上有几维就传几维：位置、速度、鼓起……）。
+  // 句柄和逐帧版一样（cancel / x / v）；onCancel：被打断或走完时交回此刻的位置和速度（接着拖、换目标时要有连续性）；onDone：自然走完才调
   function playTrack(el, track, value, onCancel = null, onDone = null) {
-    const from = track[0][1], velocity = track[0][2], target = track[track.length - 1][1];
+    const first = track[0], last = track[track.length - 1];
+    const from = first[1], velocity = first[2], target = last[1];
     let anim = null, frames = null, total = 0;
     if (el.animate) {
-      const last = track[track.length - 1]; total = Math.max(1, last[0] * 1000);
-      frames = track.map(([t, x, v]) => ({ offset: t * 1000 / total, transform: value(x, v) }));
+      total = Math.max(1, last[0] * 1000);
+      frames = track.map(pt => ({ offset: pt[0] * 1000 / total, transform: value(...pt.slice(1)) }));
       try { anim = el.animate(frames, { duration: total, easing: 'linear', fill: 'forwards' }); } catch (err) { anim = null; }
     }
-    if (!anim) {                                         // 不支持 Web Animations 的老浏览器（或 animate 抛错）：退回逐帧版
-      const h = spring(from, velocity, target, (x, v) => { el.style.transform = value(x, v); }, 230, 20,
+    if (!anim) {                                         // 不支持 Web Animations 的老浏览器（或 animate 抛错）：退回逐帧版（只有位置和速度，鼓起那一维不跟）
+      const rest = first.slice(3);
+      const h = spring(from, velocity, target, (x, v) => { el.style.transform = value(x, v, ...rest); }, 230, 20,
         () => { if (onCancel) onCancel(target, 0); if (onDone) onDone(); });
       const raw = h.cancel;
-      h.cancel = () => { const x = h.x, v = h.v; raw(); el.style.transform = value(x, v); if (onCancel) onCancel(x, v); };
+      h.cancel = () => { const x = h.x, v = h.v; raw(); el.style.transform = value(x, v, ...rest); if (onCancel) onCancel(x, v); };
       return h;
     }
-    const last = track[track.length - 1];
-    const at = time => {                                 // 某一刻（毫秒）的位置和速度
-      if (track.length < 2) return [target, 0];            // 起手就在终点上（没动就松了）：只有一个点，没什么可插值
+    const at = time => {                                 // 某一刻（毫秒）轨迹上的各个量：位置、速度、……线性插值
+      if (track.length < 2) return last.slice(1);          // 起手就在终点上（没动就松了）：只有一个点，没什么可插值
       const s = Math.min(last[0], Math.max(0, time) / 1000);
       let i = 1; while (i < track.length - 1 && track[i][0] < s) i++;
       const p = track[i - 1], q = track[i], f = q[0] > p[0] ? (s - p[0]) / (q[0] - p[0]) : 1;
-      return [p[1] + (q[1] - p[1]) * f, p[2] + (q[2] - p[2]) * f];
+      return p.slice(1).map((d, k) => d + (q[k + 1] - d) * f);
     };
     let finished = false;
-    anim.onfinish = () => { finished = true; anim.cancel(); el.style.transform = value(target, 0); if (onCancel) onCancel(target, 0); if (onDone) onDone(); };
+    anim.onfinish = () => { finished = true; anim.cancel(); el.style.transform = value(...last.slice(1)); if (onCancel) onCancel(target, 0); if (onDone) onDone(); };
     return {
       anim, track,
       get x() { if (finished) return target; const t = anim.currentTime; return t == null ? from : at(t)[0]; },
       get v() { if (finished) return 0; const t = anim.currentTime; return t == null ? velocity : at(t)[1]; },
-      cancel() { if (finished) return; const t = anim.currentTime, p = t == null ? [from, velocity] : at(t); finished = true; anim.cancel(); el.style.transform = value(p[0], p[1]); if (onCancel) onCancel(p[0], p[1]); },
+      get dims() { return finished ? last.slice(1) : anim.currentTime == null ? first.slice(1) : at(anim.currentTime); },   // 此刻轨迹上的全部量（换目标时鼓起要接着当前的走）
+      cancel() { if (finished) return; const t = anim.currentTime, p = t == null ? first.slice(1) : at(t); finished = true; anim.cancel(); el.style.transform = value(...p); if (onCancel) onCancel(p[0], p[1]); },
     };
   }
 
   /* ---------- 滑动胶囊：分段控件、底部标签栏、侧栏共用 ---------- */
   const pillMotion = new WeakMap();
   let pillInstant = false;                  // 换主题的交叉淡入期间滑块不走弹簧，直接落位（见 setTheme）
+  const pillStretch = v => Math.max(-0.22, Math.min(0.32, v / 2800));     // 速度越快，沿运动方向拉得越长
   const pillTransform = (x, v, vertical) => {
-    const stretch = Math.max(-0.22, Math.min(0.32, v / 2800));      // 速度越快，沿运动方向拉得越长
+    const stretch = pillStretch(v);
     return vertical
       ? `translateY(${x}px) scale(${1 - stretch * 0.8}, ${1 + stretch})`
       : `translateX(${x}px) scale(${1 + stretch}, ${1 - stretch * 0.8})`;
+  };
+  // 飞跃中的滑块：拉伸照旧，整体再乘一个鼓起 g（见 flightTrack）。只动 transform，交给合成器播。
+  // 飞跃的拉伸用自己的映射（比拖动时的 v / 2800 温和）：拖动时滑块多半被水珠接替、拉伸看不见；轻点切页时滑块是裸飞的，
+  // 按拖动那套算，一跳两项的中段能拉到 1.47 倍、压到邻项的文字上。
+  // 拉伸只看速度的大小：向左飞和向右飞一样是沿轨道拉长、收腰（带符号的话反向飞会变成压扁变胖，两个方向不对称）
+  const FLIGHT_STRETCH_V = 6500, FLIGHT_STRETCH_MAX = 0.2;
+  const pillFlight = (x, v, g, vertical) => {
+    const stretch = Math.min(FLIGHT_STRETCH_MAX, Math.abs(v) / FLIGHT_STRETCH_V), sx = (g * (1 + stretch)).toFixed(4), sy = (g * (1 - stretch * 0.8)).toFixed(4);
+    return vertical ? `translateY(${x}px) scale(${sy}, ${sx})` : `translateX(${x}px) scale(${sx}, ${sy})`;
   };
   const paintPill = (pill, x, v, vertical) => { pill.style.transform = pillTransform(x, v, vertical); };
   // 滑块的运动状态：x / v 始终是"此刻"的（动画在播时从动画上读），拖动和换目标都从这里接
@@ -6154,30 +6259,66 @@
     set x(val) { this._x = val; },
     set v(val) { this._v = val; },
   });
+  /* 滑块自己飞跃的轨迹（底栏轻点切页、脚本改了选中项、没有水珠接替的场合）：位置还是 springTrack 同一条弹簧，
+     多一路"鼓起" g 写进同一串关键帧，和速度拉伸（拉伸时按面积守恒收腰）配合成一颗液滴的飞跃：
+       起步 / 中段速度快——沿运动方向拉长、收腰（pillFlight 的 v / 6500）；
+       临近落点减速——慢下来的那一小段里鼓起（两向都放大到 1 + FLIGHT_SWELL），像水滴落回表面时摊开的那一下；
+       落定（距离归零）——缩回原尺寸，缩回自己带一点欠阻尼的回弹（果冻感）。
+     鼓起不是一路上都有：那样它会被同时段的收腰盖住（+10% 对 −16%，净效果是一路偏瘦），看不见。
+     整条轨迹交给合成器按时间轴播，主线程一帧都不用追。
+     1.12.0：底栏轻点切页不再往上叠一颗带 SVG 滤镜的水珠（水珠只在按住 / 拖动时出现，见 makeSlidable）——
+     底栏自己就挂着折射滤镜，再叠一层 backdrop-filter 等于每帧两次嵌套回读，是安卓 WebView 上点底栏掉帧的主因 */
+  const FLIGHT_SWELL = 0.10, FLIGHT_SWELL_K = 900, FLIGHT_SWELL_C = 30;   // 鼓起那一路自己的弹簧：欠阻尼（ζ 0.5），落定时颤一下
+  function flightTrack(from, velocity, target, g0 = 1, gv0 = 0) {
+    const h = 1 / 240, hop = Math.max(8, Math.abs(target - from) + Math.abs(velocity) * 0.08), vFull = FLIGHT_STRETCH_MAX * FLIGHT_STRETCH_V; let x = from, v = velocity, g = g0, gv = gv0; const pts = [[0, x, v, g]];
+    for (let i = 1; i < 240 * 4; i++) {                                    // 最长 4 秒
+      if (Math.abs(x - target) < 0.25 && Math.abs(v) < 6 && Math.abs(g - 1) < 0.002 && Math.abs(gv) < 0.05) break;
+      v += (-230 * (x - target) - 20 * v) * h; x += v * h;
+      const slow = 1 - Math.min(1, Math.abs(v) / vFull);                   // 速度项：慢下来才鼓
+      const near = Math.min(1, Math.abs(x - target) / (hop * 0.06));       // 距离项：只在终点附近鼓（过冲的顶点就在这一带），落定后缩回
+      gv += (-FLIGHT_SWELL_K * (g - 1 - FLIGHT_SWELL * slow * near) - FLIGHT_SWELL_C * gv) * h; g += gv * h;
+      pts.push([i / 240, x, v, g]);
+    }
+    const e = pts[pts.length - 1]; pts[pts.length - 1] = [e[0], target, 0, 1];
+    return pts;
+  }
   function movePill(host, index) {
     if (!host) return;
     const pill = host.querySelector('.js-pill'); if (!pill) return;
     const items = [...host.children].filter(el => el.tagName === 'BUTTON');
     // 不传 index 时胶囊去选中项；拖动逻辑会指定去"手指按住的那一项"
     const on = items[index] || items.find(el => el.classList.contains('active')) || items[0]; if (!on) return;
+    // 这一次去的是哪一项，记在宿主上（见下面的快路径和 pillWatcher）：先记，后面藏着的宿主直接返回也算"去过"——
+    // 它露面的时候自会有人再对（弹层打开、翻到宽屏、尺寸变化时的 syncPills / resetPills）
+    const again = host._pillOn === on;
+    host._pillOn = on;
     // 宿主在关着的弹层里时不量：弹层收起之后不再参与布局（见 style.css 的 sheet-stow），这时去读尺寸会逼着浏览器
     // 把整个弹层重算一遍。等它打开时 syncSheets 会再量
     if (host.closest('.modal-overlay:not(.active)')) return;
+    let st = pillMotion.get(host);
+    // 上一次 movePill 去的就是这一项、动画句柄还在（飞着或已经落定）：什么都不用做，连尺寸都不量。
+    // 点一下底栏，按下时胶囊起飞去手指按的那一项，点击让它变成选中项，接着切页的 syncPills 和 pillWatcher 都会再叫一次——
+    // 它们要做的（去选中项）和起飞时是同一件事。量尺寸要读布局：切页刚改完类、改完占位块的高度，这时一读就是一次强制的样式重算 + 排版
+    // （cpu×4 下 5~8ms），一跳之下逼两次。选中只换颜色不换尺寸（样式表 .tab.active / .seg button.active），所以框也不会变
+    if (again && st && st.anim) return;
     // 宿主还藏着时（display:none 的页面、手机上的侧栏）量到的尺寸全是 0，等它显示后再量
     if (!on.offsetWidth) return;
     const vertical = host.dataset.pill === 'y';
+    const target = vertical ? on.offsetTop - items[0].offsetTop : on.offsetLeft - items[0].offsetLeft;
+    const box = [on.offsetWidth + 'px', on.offsetHeight + 'px', items[0].offsetLeft + 'px', items[0].offsetTop + 'px'];
+    // 正在飞的这一程终点就是它、滑块的框也没变：什么都不做。以前每次都把动画取消重建：取消要读一遍 currentTime、逼一次样式，
+    // 重建等于从头播，还把刚积起来的速度清零。1.12.0 起同目标同尺寸直接跳过，一次点按只有按下时那一条轨迹
+    if (st && st.anim && st.target === target && ['width', 'height', 'left', 'top'].every((p, i) => pill.style[p] === box[i])) return;
     // 值没变就不写：写一下内联样式就把它标脏，下一个滑块量尺寸时得先重算一遍——syncPills 一个接一个地量，
     // 等于每个滑块都逼一次排版。切页时胶囊的尺寸位置基本都是原样，省掉的就是这些
-    const size = (prop, v) => { const s = v + 'px'; if (pill.style[prop] !== s) pill.style[prop] = s; };
-    size('width', on.offsetWidth); size('height', on.offsetHeight);
-    size('left', items[0].offsetLeft); size('top', items[0].offsetTop);
-    const target = vertical ? on.offsetTop - items[0].offsetTop : on.offsetLeft - items[0].offsetLeft;
-    let st = pillMotion.get(host);
+    const size = (prop, v) => { if (pill.style[prop] !== v) pill.style[prop] = v; };
+    size('width', box[0]); size('height', box[1]); size('left', box[2]); size('top', box[3]);
     if (!st || !('_x' in st)) { st = pillState(st ? st.x : target, st ? st.v : 0); pillMotion.set(host, st); }   // 旧写法的状态对象换成能跟着动画走的
-    if (st.anim) { st.anim.cancel(); st.anim = null; }
+    let g0 = 1, gv0 = 0;
+    if (st.anim) { g0 = st.anim.dims[2] || 1; st.anim.cancel(); st.anim = null; }   // 半路换目标：鼓起从当前值接着走，不弹回原尺寸再鼓
     st.target = target;                                                   // 滑块这一程的终点：水珠落回时按它判断缩不缩（见 dropSettle）
     if (reducedMotion() || pillInstant || (st.x === target && !st.v)) { st.x = target; st.v = 0; paintPill(pill, target, 0, vertical); return; }
-    st.anim = playTrack(pill, springTrack(st.x, st.v, target), (x, v) => pillTransform(x, v, vertical), (x, v) => { st._x = x; st._v = v; });
+    st.anim = playTrack(pill, flightTrack(st.x, st.v, target, g0), (x, v, g) => pillFlight(x, v, g, vertical), (x, v) => { st._x = x; st._v = v; });
   }
   const syncPills = () => $$('.js-pill').forEach(p => movePill(p.parentElement));
   const resetPills = () => { $$('.js-pill').forEach(p => { pillMotion.delete(p.parentElement); movePill(p.parentElement); }); };
@@ -6206,9 +6347,9 @@
      导航栏、弹层里的滑块本身是玻璃容器的子元素，取样不到页面，拖动时由水滴接替 */
   const dropLayer = document.createElement('div');
   dropLayer.className = 'drop-layer';
-  dropLayer.innerHTML = '<span class="drop"></span>';
+  dropLayer.innerHTML = '<span class="drop"><i class="drop__shine"></i></span>';
   document.body.appendChild(dropLayer);
-  const dropEl = dropLayer.firstElementChild;
+  const dropEl = dropLayer.firstElementChild, dropShine = dropEl.firstElementChild;   // dropShine：左上那个高光，单独一层，拖动时只动它的 transform（见 paintDrop）
   const DROP_SWELL_X = 0.12;                       // 按住时水珠沿轨道方向比滑块大多少
   const DROP_SWELL_Y = 0.28;                       // 垂直轨道方向的膨起；至少要鼓出轨道的边线（见 DROP_RIM），轨道的边线和旁边的文字才穿得过水珠的弧形边缘
   const DROP_RIM = 2.5;                            // 水珠的上下沿至少鼓出轨道边线这么多像素（按"轨道比滑块多出的内缩量 + 它"折成比例，见 dropShow）
@@ -6255,12 +6396,12 @@
     dropEl.style.transform = dropMotion.vertical
       ? `translate3d(${x}px, ${y}px, 0) scale(${p.toFixed(4)}, ${a.toFixed(4)})`
       : `translate3d(${x}px, ${y}px, 0) scale(${a.toFixed(4)}, ${p.toFixed(4)})`;
-    // 顶部的高光随形变轻微偏移：往哪边拉，高光就往哪边挪一点（样式表里 background-position 读 --hx / --hy）。差不到 0.3px 不写
+    // 顶部的高光随形变轻微偏移：往哪边拉，高光就往哪边挪一点。它单独在一层 .drop__shine 上，这里只改 transform，合成器自己挪、不重绘
+    // （1.11.x 是改 .drop 的 --hx / --hy 去动 background-position，每帧都要样式 → 预处理 → 重绘）。差不到 0.3px 不写
     const hx = Math.round(jelly.s * 26 * 10) / 10;
     if (hx !== dropHx) {
       dropHx = hx;
-      dropEl.style.setProperty(dropMotion.vertical ? '--hy' : '--hx', hx + 'px');
-      dropEl.style.setProperty(dropMotion.vertical ? '--hx' : '--hy', '0px');
+      dropShine.style.transform = dropMotion.vertical ? `translate3d(0, ${hx}px, 0)` : `translate3d(${hx}px, 0, 0)`;
     }
   };
   /* 位移图的缓存与编码（水珠的凸透镜、大块玻璃的边缘折射共用）。
@@ -6385,7 +6526,7 @@
     const x = pose ? pose.x : st ? st.x : 0, [w, h] = dropSize(pill, pose && pose.w ? pose.w : dropAnchor.w, dropAnchor.h);
     if (w !== dropMotion.w) { dropMotion.w = w; dropEl.style.width = w + 'px'; }
     if (h !== dropMotion.h) { dropMotion.h = h; dropEl.style.height = h + 'px'; }
-    const br = Math.min(dropMotion.r * dropMotion.perp, h / 2, w / 2);      // 圆角跟着纵向的膨起一起放大：静止时还是一个完整的胶囊
+    const br = dropRadius(dropMotion.r, dropMotion.perp, w, h);  // 圆角跟着纵向的膨起一起放大（见 dropRadius）
     if (br !== dropMotion.br) { dropMotion.br = br; dropEl.style.borderRadius = br + 'px'; }
     dropMotion.x = dropAnchor.cx + (vertical ? 0 : x) - w / 2;            // 水珠从自己的中心拉伸、膨起：位置按中心对齐到滑块中心
     dropMotion.y = dropAnchor.cy + (vertical ? x : 0) - h / 2;
@@ -6415,8 +6556,12 @@
     const inset = Math.max(0, ((vertical ? host.clientWidth : host.clientHeight) - across) / 2);
     return 1 + Math.max(DROP_SWELL_Y, Math.min(0.5, (inset + DROP_RIM) * 2 / Math.max(1, across)));
   };
-  // 水珠静止时的排版尺寸 = 滑块尺寸 ×（沿轨道 1 + DROP_SWELL_X，垂直轨道 perpOf）：鼓出来的一截直接算进排版宽高，不用 transform 拉
-  const dropSize = (pill, w, h) => { const along = 1 + DROP_SWELL_X, p = pill.parentElement.dataset.pill === 'y'; return [quant2(w * (p ? dropMotion.perp : along)), quant2(h * (p ? along : dropMotion.perp))]; };
+  // 水珠静止时的排版尺寸 = 滑块尺寸 ×（沿轨道 1 + DROP_SWELL_X，垂直轨道 perp）：鼓出来的一截直接算进排版宽高，不用 transform 拉。
+  // 尺寸和圆角各有一个纯函数（dropSizeFor / dropRadius）：真按下去时（dropFollow）和空闲时预热（warmDropMaps）必须走同一套算式——
+  // 折射图按量化后的尺寸缓存，两边只要差一个像素的取整，预热就全部落空（1.12.0 修，见 warmDropMaps）
+  const dropSizeFor = (vertical, perp, w, h) => { const along = 1 + DROP_SWELL_X; return [quant2(w * (vertical ? perp : along)), quant2(h * (vertical ? along : perp))]; };
+  const dropRadius = (r, perp, w, h) => Math.min(r * perp, h / 2, w / 2);   // 圆角跟着纵向的膨起一起放大，最大到短边的一半：静止时还是一个完整的胶囊
+  const dropSize = (pill, w, h) => dropSizeFor(pill.parentElement.dataset.pill === 'y', dropMotion.perp, w, h);
   function dropShow(pill) {
     if (!canLens || !lensOn || reducedMotion() || !dropEl._lensFilter) { dropMotion.host = null; return false; }
     // 上一次的落回动画还在跑（松手后很快又按下去）：新的按下接管水珠
@@ -6431,7 +6576,7 @@
     dropToneSync();
     dropMotion.w = 0; dropMotion.h = 0; dropMotion.br = -1;              // 下面的 dropFollow 会把框重新写一遍
     dropMotion.v = 0; jelly.s = 0; jelly.v = 0; dropHx = NaN;              // 高光回正：上一颗水珠的偏移不带过来
-    dropEl.style.setProperty('--hx', '0px'); dropEl.style.setProperty('--hy', '0px');
+    dropShine.style.transform = '';
     dropEl.style.transformOrigin = '50% 50%';
     dropFollow(pill, 0);
     if (!dropMotion.on) { dropMotion.on = true; dropLayer.classList.add('is-on'); }
@@ -6460,7 +6605,7 @@
     // 滑块的宽度在松手时已经定了：再量一次框，落回的路上只从轨迹上读位置，不读布局
     dropAnchor = pillAnchor(pill);
     dropFollow(pill);
-    let still = 0, px = NaN, py = NaN, revealed = false;
+    let still = 0, px = NaN, py = NaN, revealed = false, lastT = 0;
     const track = now => {
       const st = pillMotion.get(host), x = st ? st.x : 0;
       const cx = dropAnchor.cx + (vertical ? 0 : x), cy = dropAnchor.cy + (vertical ? x : 0);   // 比较中心点：水珠从中心拉伸，用外框左上角比较会被形变量带偏
@@ -6479,9 +6624,12 @@
       if (elapsed > life || (elapsed > 160 && still >= 3 && dist < 0.6)) {
         dropLoop.track = null; dropHide(); if (onDone) onDone(); return;
       }
-      // 跟随 + 惯性：速度取滑块自己的（拉伸和高光跟着它），位置每帧追上 45%
+      // 跟随 + 惯性：速度取滑块自己的（拉伸和高光跟着它），位置按真实的时间步长指数趋近——60Hz 下一帧追上 45%（和原来写死的 0.45 一样），
+      // 120Hz 的屏每帧追得少一些、单位时间追过的量相同，掉帧那一帧也不会瞬移。以前按"每帧 45%"写死，帧率一变手感就变
       dropMotion.v = st ? st.v : 0;
-      dropMotion.x += (tx - dropMotion.x) * 0.45; dropMotion.y += (ty - dropMotion.y) * 0.45;
+      const dt = lastT ? Math.min(0.1, (now - lastT) / 1000) : 1 / 60; lastT = now;
+      const catchUp = 1 - Math.exp(-36 * dt);
+      dropMotion.x += (tx - dropMotion.x) * catchUp; dropMotion.y += (ty - dropMotion.y) * catchUp;
     };
     dropLoop.track = track; dropWake();
   }
@@ -6520,7 +6668,14 @@
       paintPill(pill, x, v, vertical);
       return x;
     };
-    let drag = null, holdRaf = 0, dropTimer = 0;
+    let drag = null, holdRaf = 0, dropTimer = 0, clickTimer = 0, clicked = false;
+    // 底栏自己挂着折射滤镜（标签栏的 backdrop-filter 是 SVG 滤镜）：轻点切页时不再往上叠一颗带 SVG 滤镜的水珠——
+    // 两层嵌套的 backdrop-filter 每帧要做两次回读，是安卓 WebView 上点底栏掉帧的主因（1.12.0）。轻点由滑块自己飞跃
+    // （鼓起 / 收腰 / 回弹都编进 playTrack 的关键帧，纯合成器）；水珠只在底栏上按住（≥110ms）或拖动时出现。
+    // 页面里的分段控件（.seg）不嵌在滤镜玻璃上，照旧一按就出水珠
+    const tapDrops = host !== tabHost;
+    // 松手后浏览器会补一次 click：记下来，松手后的兜底就不必再动胶囊（见 finish）；顺手把按住的高亮摘掉（选中项马上由点击自己点亮）
+    host.addEventListener('click', () => { clicked = true; over(items(), -1); }, true);
     // 水珠出现：按住超过一小会儿，或者开始拖动（见 pointerdown 里为什么不一按下去就出）
     const showDrop = () => {
       dropTimer = 0;
@@ -6556,10 +6711,12 @@
       // 但不一按下去就出：水珠要每帧追着滑块跑，松手之后还得再追一小段（dropSettle），这段时间每帧都在重算样式、
       // 逼着排版——点底部标签切页时正好压在页面进场的路上。普通点按从按下到松开不到 100 毫秒，
       // 所以水珠等一等：很快松手的点按不出水珠，按住不动或者拖动时才化出来。
-      // 例外是按在别的项上（点一下就切过去的那种）：胶囊要跨项飞，水珠不等长按、现在就醒来，鼓起着追胶囊飞向目标、落定融回——
-      // 位移图空闲时已经备好（warmDropMaps），这一下不压手势。1.10.x 及之前这种点按是看不到水珠的
-      clearTimeout(dropTimer);
-      if (other) showDrop(); else dropTimer = setTimeout(showDrop, 110);
+      // 例外是页面里的分段控件按在别的项上（点一下就切过去的那种）：胶囊要跨项飞，水珠不等长按、现在就醒来，鼓起着追胶囊飞向目标、落定融回——
+      // 位移图空闲时已经备好（warmDropMaps），这一下不压手势。1.10.x 及之前这种点按是看不到水珠的。
+      // 底栏（tapDrops 为假）没有这个例外：见上
+      clicked = false;
+      clearTimeout(dropTimer); clearTimeout(clickTimer);
+      if (other && tapDrops) showDrop(); else dropTimer = setTimeout(showDrop, 110);
     });
     host.addEventListener('pointermove', e => {
       const d = drag; if (!d || e.pointerId !== d.id) return;
@@ -6593,9 +6750,15 @@
       // 水珠还在时先别露出滑块：落回动画会在水珠缩到滑块尺寸的那一刻放它出来
       if (!dropMotion.on || dropMotion.host !== host) host.classList.remove('is-dropping');
       if (!d.active) {                                                  // 没有拖动：普通点击，交给 click
-        // 水滴轻轻落回去（胶囊可能正滑向按下的那一项）；松手后并没有产生点击时，把高亮和胶囊收回选中项
+        // 水滴轻轻落回去（胶囊可能正滑向按下的那一项）。
+        // 手势被系统打断（pointercancel）：后面不会有 click，把高亮和胶囊收回选中项。
+        // 正常松手：浏览器会补一次 click，但未必马上——可能是下一个任务，也可能隔几十毫秒（无头环境里实测晚于 setTimeout(0) 二十毫秒）。
+        // 等它一小会儿，真没等到才收回。以前松手后立刻判 clicked：click 晚到一步，胶囊就先飞回旧项、再被 click 叫回新项，
+        // 一次点按白飞一趟，还多两次同步排版（1.12.0 去掉）。click 真来了就只把按住的高亮摘掉（见下面 click 的监听）
         dropSettle(pill);
-        setTimeout(() => { if (drag) return; over(items(), -1); movePill(host); }, 0);
+        clearTimeout(clickTimer);
+        if (e.type === 'pointercancel') { over(items(), -1); if (!clicked) movePill(host); }
+        else clickTimer = setTimeout(() => { clickTimer = 0; if (drag) return; over(items(), -1); if (!clicked) movePill(host); }, 300);
         return;
       }
       host.classList.remove('is-dragging');
@@ -7577,6 +7740,9 @@
   const DROP_CA = [.975, 1, 1.025];           // 水珠的色散：R / G / B 各按略不同的倍率位移（蓝光折得多），边缘一线极细的棱镜色边。
                                               // 1.8.1 是 ±8%：那时倒角是 1.2px 的断崖，三个通道在断崖上错开 0.4px，汉字边缘被撕出红蓝锯齿；现在倒角摊开了，±2.5% 只剩一丝微彩
                                               // （试过 ±3.5%：字的边缘在倒角里被压缩后，三个通道错开的距离被放大，还能看出蓝 / 棕的边）
+  // 色散只在桌面上做（主指针是鼠标 / 触控板）；触屏（安卓 WebView、手机）走单路位移——三路位移 + 拆通道叠回的 GPU 开销是单路的三倍，
+  // 而 ±2.5% 的色差在 3× 屏上只有半像素（1.12.0，见 attachLens 里 mapFn 的分支）
+  const DROP_DISPERSION = !matchMedia('(pointer: coarse)').matches;
   const DROP_PRE = 0.5;                       // 位移前先把背后柔化这么多像素：位移后的采样点是隔开取的，不先柔一下字边会出锯齿
   function lensMap(w, h, r, depth) {
     return cachedMap('lens' + depth, quant2(w), quant2(h), Math.round(r), 1, (w, h, r) => {
@@ -7641,25 +7807,30 @@
     const scaleOf = () => el.dataset.lensScale || '44';
     let setScale;
     if (mapFn) {
-      // 水珠：先把背后极轻微地柔化（DROP_PRE，抗锯齿），再让 R / G / B 三个通道各按略不同的倍率位移（色散），
-      // 用 feColorMatrix 拆成三张单通道的图，screen 叠回一张（三张各占一个通道、互不重叠，screen 在这里就是相加：倍率一样时和单次位移一模一样），
-      // 最后按宿主和外观微调透射光的明度（feComponentTransfer，见 dropToneSync）
+      // 水珠：先把背后极轻微地柔化（DROP_PRE，抗锯齿），再按凸透镜的位移图折射，提饱和，最后按宿主和外观微调透射光的明度（feComponentTransfer，见 dropToneSync）。
+      // 色散（R / G / B 各按略不同的倍率位移，DROP_CA）只有桌面保留（DROP_DISPERSION）：它要把位移做三遍、再把三张图各拆出一个通道 screen 叠回去，
+      // 滤镜节点从 5 个涨到 11 个，GPU 位移的开销是单路的三倍——安卓 WebView 上实测掉帧率 +57%，而 ±2.5% 的色差在 3× 屏上只有半像素。
+      // 1.12.0 起触屏走单路位移；14% 的球冠放大、宽倒角的弧边折光、提饱和和提亮都原样保留
       node('feGaussianBlur', { in: 'SourceGraphic', stdDeviation: DROP_PRE, result: 'soft' });
-      // 只留第 row 个通道：1 落在单位矩阵的对角线上（R 行取 R、G 行取 G、B 行取 B），其余两行全 0。
-      // 1.11.0 把选中的那一行写死成 '0 1 0 0 0'，三行全在读 G 列，叠回来是 (G, G, G)：水珠里的红、蓝全丢了，
-      // 压在冰蓝 / 青蓝的轨道和底栏上严重褪色发棕，图标边缘还泛出棕橙的伪影
-      const CHAN_ROW = ['1 0 0 0 0', '0 1 0 0 0', '0 0 1 0 0'];
-      const chan = (src, row) => node('feColorMatrix', { in: src, type: 'matrix', values: [0, 1, 2].map(i => (i === row ? CHAN_ROW[row] : '0 0 0 0 0')).join(' ') + ' 0 0 0 1 0', result: 'ch' + row });
-      const disp = DROP_CA.map((k, i) => node('feDisplacementMap', { in: 'soft', in2: 'map', scale: (+scaleOf() * k).toFixed(2), xChannelSelector: 'R', yChannelSelector: 'G', result: 'disp' + i }));
-      disp.forEach((d, i) => chan('disp' + i, i));
-      node('feBlend', { mode: 'screen', in: 'ch0', in2: 'ch1', result: 'ca01' });
-      node('feBlend', { mode: 'screen', in: 'ca01', in2: 'ch2', result: 'ca' });
+      const ca = DROP_DISPERSION ? DROP_CA : [1];
+      const disp = ca.map((k, i) => node('feDisplacementMap', { in: 'soft', in2: 'map', scale: (+scaleOf() * k).toFixed(2), xChannelSelector: 'R', yChannelSelector: 'G', result: ca.length > 1 ? 'disp' + i : 'ca' }));
+      if (ca.length > 1) {
+        // 用 feColorMatrix 把三张图各拆出自己那个通道，screen 叠回一张（三张各占一个通道、互不重叠，screen 在这里就是相加：倍率一样时和单次位移一模一样）。
+        // 只留第 row 个通道：1 落在单位矩阵的对角线上（R 行取 R、G 行取 G、B 行取 B），其余两行全 0。
+        // 1.11.0 把选中的那一行写死成 '0 1 0 0 0'，三行全在读 G 列，叠回来是 (G, G, G)：水珠里的红、蓝全丢了，
+        // 压在冰蓝 / 青蓝的轨道和底栏上严重褪色发棕，图标边缘还泛出棕橙的伪影
+        const CHAN_ROW = ['1 0 0 0 0', '0 1 0 0 0', '0 0 1 0 0'];
+        const chan = (src, row) => node('feColorMatrix', { in: src, type: 'matrix', values: [0, 1, 2].map(i => (i === row ? CHAN_ROW[row] : '0 0 0 0 0')).join(' ') + ' 0 0 0 1 0', result: 'ch' + row });
+        disp.forEach((d, i) => chan('disp' + i, i));
+        node('feBlend', { mode: 'screen', in: 'ch0', in2: 'ch1', result: 'ca01' });
+        node('feBlend', { mode: 'screen', in: 'ca01', in2: 'ch2', result: 'ca' });
+      }
       // 提饱和也在滤镜里面做（以前是 applyLens 给 backdrop-filter 尾部硬拼一个 saturate(1.6)）：倍率按宿主和外观走，见 dropToneSync。
       // 放在明度微调之前：先调透过来那束光的饱和度，再往上叠白（和静止滑块 saturate(1.8) → 50% 亮白同一个顺序）
       el._lensSat = node('feColorMatrix', { in: 'ca', type: 'saturate', values: '1.6', result: 'vivid' });
       const tone = node('feComponentTransfer', { in: 'vivid' });
       el._lensTone = ['R', 'G', 'B'].map(ch => { const f = document.createElementNS(NS, 'feFunc' + ch); f.setAttribute('type', 'linear'); f.setAttribute('slope', '1'); f.setAttribute('intercept', '0'); tone.appendChild(f); return f; });
-      setScale = s => disp.forEach((d, i) => d.setAttribute('scale', (+s * DROP_CA[i]).toFixed(2)));
+      setScale = s => disp.forEach((d, i) => d.setAttribute('scale', (+s * ca[i]).toFixed(2)));
     } else {
       // 大块玻璃（标签栏、侧栏）：背后先柔化，再按位移图折射（倒角里保持锐利）；同一张柔化图再重度柔化一遍、提饱和，
       // 用位移图 B 通道的掩膜只留在中心——隔着玻璃压在下面的黑字化得开、不留灰影，倒角那一线折射不会被糊平。
@@ -7734,22 +7905,29 @@
     dropToneSync();
   };
   lensToneSync();
-  // 按住拖动之前先把水珠的位移图备好：每个横向的滑块从最窄的项到最宽的项、每 2 像素一张，等页面画出来、主线程空下来时一张一张算。
+  // 按住拖动之前先把水珠的位移图备好：每个滑块从最窄的项到最宽的项、原始宽度每 1 像素一张，等页面画出来、主线程空下来时一张一张算。
   // 不备的话，第一次拖过一个分段控件时每换一种宽度都要现算（3 倍屏上一张几毫秒到十几毫秒），正压在手势上。
   // 算过的直接从缓存里拿，所以翻页、打开弹层之后再来一遍也很便宜
   function warmDropMaps() {
     if (!painted) return;                                                // 首帧之前不算：留给 afterPaint 那一次
-    const jobs = [];
+    const jobs = [], seen = new Set();
     $$('.js-pill').forEach(pill => {
-      const host = pill.parentElement; if (!host || host.dataset.pill === 'y') return;
+      const host = pill.parentElement; if (!host) return;
       if (host.closest('.modal-overlay:not(.active), .page.is-stale') || !pill.offsetWidth) return;   // 关着的弹层、还收着的页：等它们出来再算（见 syncSheets / warmStep）
-      const sizes = [...host.children].filter(el => el.tagName === 'BUTTON' && el.offsetWidth).map(el => el.offsetWidth);
-      if (!sizes.length) return;
-      const h = pill.offsetHeight, r = parseFloat(getComputedStyle(pill).borderTopLeftRadius) || 0;
-      // 水珠的排版尺寸是滑块鼓满时的大小（见 dropSize）、圆角跟着放大：预热的就是这一组
-      const perp = perpOf(host, pill), k = host.dataset.pill === 'y';
-      const dh = quant2(h * (k ? 1 + DROP_SWELL_X : perp)), dr = Math.min(r * perp, dh / 2);
-      for (let w = quant2(Math.min(...sizes)); w <= quant2(Math.max(...sizes)); w += 2) jobs.push([quant2(w * (k ? perp : 1 + DROP_SWELL_X)), dh, dr]);
+      const vertical = host.dataset.pill === 'y';
+      // 沿轨道方向的尺寸各项可能不一样：逐项备；垂直轨道方向滑块都一样高（宽），量滑块自己的那一个
+      const along = [...host.children].filter(el => el.tagName === 'BUTTON' && el.offsetWidth).map(el => vertical ? el.offsetHeight : el.offsetWidth);
+      if (!along.length) return;
+      const cross = vertical ? pill.offsetWidth : pill.offsetHeight, r = parseFloat(getComputedStyle(pill).borderTopLeftRadius) || 999, perp = perpOf(host, pill);   // 圆角的兜底值和 dropShow 一样
+      // 尺寸和圆角都从 dropSizeFor / dropRadius 来，和真按下去时（dropFollow）是同一套算式，缓存键严格一致。
+      // 1.11.x 这里先把宽度 quant2 再乘膨起比例（三星 412px 宽的屏上 125 → 126 → 142），真按下去却是 quant2(125 × 1.12) = 140，
+      // 键永远对不上：预热 100% 落空，首触在主线程上现算 48ms。拖动中滑块的宽度是两项之间插值出来的小数，
+      // 所以原始尺寸按 1 像素步进——量化后能落到的键全都覆盖到；几项一样宽时算出来是同一个键，用 Set 去掉
+      for (let s = Math.min(...along); s <= Math.max(...along) + 0.01; s += 1) {
+        const [dw, dh] = dropSizeFor(vertical, perp, vertical ? cross : s, vertical ? s : cross), dr = dropRadius(r, perp, dw, dh);
+        const key = dw + 'x' + dh + ':' + Math.round(dr);
+        if (!seen.has(key)) { seen.add(key); jobs.push([dw, dh, dr]); }
+      }
     });
     if (!jobs.length) return;
     whenIdle(function step() {                                           // 一次空闲回调只算一张：一碰页面就停（下一次打开 / 翻页时再补）
@@ -8364,8 +8542,15 @@
         const host = record.target.parentElement;
         if (host && host.querySelector(':scope > .js-pill')) hosts.add(host);
       });
-      // 正在按住拖动时，胶囊由拖动逻辑接管
-      hosts.forEach(host => { if (!host.classList.contains('is-dragging')) movePill(host); });
+      // 正在按住拖动时，胶囊由拖动逻辑接管。
+      // 上一次 movePill 去的已经是现在这一项（按下时起飞、点击才让它变成选中项；或者切页的 syncPills 刚对过）就不再叫：
+      // 叫一次就要读一遍布局，而切页那一下主线程正是最紧的时候
+      hosts.forEach(host => {
+        if (host.classList.contains('is-dragging')) return;
+        const on = [...host.children].find(el => el.tagName === 'BUTTON' && el.classList.contains('active'));
+        if (host._pillOn === on) return;
+        movePill(host);
+      });
     });
     $$('.js-pill').forEach(pill => pillWatcher.observe(pill.parentElement, { subtree: true, attributes: true, attributeOldValue: true, attributeFilter: ['class'] }));
     initPicks();
