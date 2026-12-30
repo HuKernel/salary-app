@@ -6,10 +6,10 @@
   <meta name="description" content="工资分配与收支记账：四账户比例分配、趋势图表、分类构成、月度预算">
   <!-- 版本标记：发布后用来确认线上已是新版。语义化版本号 主.次.修订（如 1.0.0）：修 bug 加修订号，加功能加次版本号，不兼容的大改加主版本号。
        发行版的标签就是它前面加个 v；发布流程见 .github/workflows/android-release.yml -->
-  <meta name="salary-app-version" content="1.11.0">
+  <meta name="salary-app-version" content="1.11.1">
   <!-- 安卓内部的整数版本号（用户看不到）：每次发版都要加大，手机才允许覆盖安装。
        最早三个版本用的是日期编号，整数版本号排到了 2026122703，从 2026122704 起接着排 -->
-  <meta name="salary-app-version-code" content="2026122809">
+  <meta name="salary-app-version-code" content="2026122810">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="apple-mobile-web-app-title" content="资产分配">
@@ -1047,7 +1047,7 @@
     .drop-layer.is-on .drop { opacity: 1; transition-duration: .1s; }
     /* 浮在卡片里的分段控件上（脚本给水珠层加 is-seg）：阴影换成静止滑块那层贴着槽的浅影（--seg-pill-edge 按外观走，深色下就是水珠自己的投影）。
        底色不套滑块那层 50% 亮白——滑块垫在文字下面，亮白只压着轨道；水珠浮在文字上面，再垫亮白就把字盖住了。
-       "亮白"改在滤镜里做（dropToneSync：把透过来的光提亮同样的量），字还是清清楚楚地鼓在水珠里 */
+       "亮白"改在滤镜里做（dropToneSync：把透过来的光提亮同样的量，提饱和也收到和那层白底冲淡后差不多的水平），字还是清清楚楚地鼓在水珠里 */
     .drop-layer.is-seg .drop { box-shadow: var(--seg-pill-edge); }
     /* 导航栏全程清透，拖动时不再另抽淡底色。
        只有水珠真的接替了滑块（is-dropping）才让滑块淡出，两层叠在一起会多出一道边线和影子。
@@ -7615,10 +7615,10 @@
   function applyLens() {
     lensTargets.forEach(el => {
       const id = el._lensFilter;
-      // 柔化、提饱和都在滤镜里面按区域做（见 attachLens），尾部不再接 blur：外面再来一道会把倒角刚折出来的边缘又抹平
-      const tail = el === dropEl ? ' saturate(1.6)' : '';
+      // 柔化、提饱和都在滤镜里面按区域做（见 attachLens），尾部不再接 blur / saturate：外面再来一道 blur 会把倒角刚折出来的边缘又抹平，
+      // 水珠的提饱和倍率要按宿主区分（dropToneSync），写死在尾部就分不了
       // 位移图还没挂上之前不引用滤镜（el._lensReady）：feDisplacementMap 的第二张图还没到位时，位移倍率会让整个取样偏掉半格
-      const value = lensOn && id && el._lensReady ? `url(#${id})${tail}` : '';
+      const value = lensOn && id && el._lensReady ? `url(#${id})` : '';
       el.style.backdropFilter = value; el.style.webkitBackdropFilter = value;
     });
   }
@@ -7645,12 +7645,19 @@
       // 用 feColorMatrix 拆成三张单通道的图，screen 叠回一张（三张各占一个通道、互不重叠，screen 在这里就是相加：倍率一样时和单次位移一模一样），
       // 最后按宿主和外观微调透射光的明度（feComponentTransfer，见 dropToneSync）
       node('feGaussianBlur', { in: 'SourceGraphic', stdDeviation: DROP_PRE, result: 'soft' });
-      const chan = (src, row) => node('feColorMatrix', { in: src, type: 'matrix', values: [0, 1, 2].map(i => (i === row ? '0 1 0 0 0' : '0 0 0 0 0')).join(' ') + ' 0 0 0 1 0', result: 'ch' + row });
+      // 只留第 row 个通道：1 落在单位矩阵的对角线上（R 行取 R、G 行取 G、B 行取 B），其余两行全 0。
+      // 1.11.0 把选中的那一行写死成 '0 1 0 0 0'，三行全在读 G 列，叠回来是 (G, G, G)：水珠里的红、蓝全丢了，
+      // 压在冰蓝 / 青蓝的轨道和底栏上严重褪色发棕，图标边缘还泛出棕橙的伪影
+      const CHAN_ROW = ['1 0 0 0 0', '0 1 0 0 0', '0 0 1 0 0'];
+      const chan = (src, row) => node('feColorMatrix', { in: src, type: 'matrix', values: [0, 1, 2].map(i => (i === row ? CHAN_ROW[row] : '0 0 0 0 0')).join(' ') + ' 0 0 0 1 0', result: 'ch' + row });
       const disp = DROP_CA.map((k, i) => node('feDisplacementMap', { in: 'soft', in2: 'map', scale: (+scaleOf() * k).toFixed(2), xChannelSelector: 'R', yChannelSelector: 'G', result: 'disp' + i }));
       disp.forEach((d, i) => chan('disp' + i, i));
       node('feBlend', { mode: 'screen', in: 'ch0', in2: 'ch1', result: 'ca01' });
       node('feBlend', { mode: 'screen', in: 'ca01', in2: 'ch2', result: 'ca' });
-      const tone = node('feComponentTransfer', { in: 'ca' });
+      // 提饱和也在滤镜里面做（以前是 applyLens 给 backdrop-filter 尾部硬拼一个 saturate(1.6)）：倍率按宿主和外观走，见 dropToneSync。
+      // 放在明度微调之前：先调透过来那束光的饱和度，再往上叠白（和静止滑块 saturate(1.8) → 50% 亮白同一个顺序）
+      el._lensSat = node('feColorMatrix', { in: 'ca', type: 'saturate', values: '1.6', result: 'vivid' });
+      const tone = node('feComponentTransfer', { in: 'vivid' });
       el._lensTone = ['R', 'G', 'B'].map(ch => { const f = document.createElementNS(NS, 'feFunc' + ch); f.setAttribute('type', 'linear'); f.setAttribute('slope', '1'); f.setAttribute('intercept', '0'); tone.appendChild(f); return f; });
       setScale = s => disp.forEach((d, i) => d.setAttribute('scale', (+s * DROP_CA[i]).toFixed(2)));
     } else {
@@ -7707,11 +7714,18 @@
   // 水珠在页面最顶层，永远取样得到页面内容；用它自己的凸透镜折射图
   attachLens(dropEl, 0, dropMap);
   // 折射滤镜里"透过来的颜色"按外观走：浅色下提亮一点，深色下只收一收对比。启动时按当前的外观设一次，之后换外观时 setTheme 调它
-  // 水珠自己的那套（见 attachLens 里 mapFn 的分支）：浅色下浮在卡片里的分段控件上时把透射光提亮一点——它底下是灰色轨道，
-  // 不提亮就像一块灰泥（1.10.x 及之前一滑就"变深灰泥团"）；底栏、侧栏和深色外观不动（深色下提亮会把底下的东西洗白）
+  // 水珠自己的那套（见 attachLens 里 mapFn 的分支）按宿主和外观分两档：[提饱和, 提亮]
+  //   底栏 / 侧栏、以及深色外观：提饱和 1.6 的通透鲜亮感，不提亮（深色下提亮会把底下的东西洗白）
+  //   浅色下浮在卡片里的分段控件上：底下是灰色轨道，不提亮就像一块灰泥（1.10.x 及之前一滑就"变深灰泥团"），提到和静止滑块那层
+  //   50% 亮白一样亮；提饱和收到 1.05——静止滑块的 saturate(1.8) 外面还压着一层 50% 纯白，净剩 0.9 倍。水珠没有那层白底（会盖住字），
+  //   照样按 1.6 提的话，卡片透上来的那点暖杏色色斑（--b4）会被放大成一片偏棕的暖色（1.11.0）。
+  //   提亮量按"滑块 = 0.5 × saturate(背景) + 0.5 × 白"对出来的：轨道底色亮度随位置在 217（压着暖斑）~ 222 之间，对应的等价提亮是 .076 ~ .067，
+  //   取中间的 .072 两头都差不到 1.5 级（1.11.0 的 .045 实测偏暗 6~8 级，一按就"沉"一下）
+  const DROP_TONE = { glass: [1.6, 0], seg: [1.05, .072] };
   const dropToneSync = () => {
     const fns = dropEl._lensTone; if (!fns) return;
-    const lift = root.dataset.theme !== 'dark' && dropLayer.classList.contains('is-seg') ? 0.045 : 0;
+    const [sat, lift] = root.dataset.theme !== 'dark' && dropLayer.classList.contains('is-seg') ? DROP_TONE.seg : DROP_TONE.glass;
+    dropEl._lensSat.setAttribute('values', String(sat));
     fns.forEach(f => { f.setAttribute('slope', '1'); f.setAttribute('intercept', String(lift)); });
   };
   lensToneSync = () => {
