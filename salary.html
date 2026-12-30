@@ -6,10 +6,10 @@
   <meta name="description" content="工资分配与收支记账：四账户比例分配、趋势图表、分类构成、月度预算">
   <!-- 版本标记：发布后用来确认线上已是新版。语义化版本号 主.次.修订（如 1.0.0）：修 bug 加修订号，加功能加次版本号，不兼容的大改加主版本号。
        发行版的标签就是它前面加个 v；发布流程见 .github/workflows/android-release.yml -->
-  <meta name="salary-app-version" content="1.12.0">
+  <meta name="salary-app-version" content="1.12.1">
   <!-- 安卓内部的整数版本号（用户看不到）：每次发版都要加大，手机才允许覆盖安装。
        最早三个版本用的是日期编号，整数版本号排到了 2026122703，从 2026122704 起接着排 -->
-  <meta name="salary-app-version-code" content="2026122811">
+  <meta name="salary-app-version-code" content="2026122812">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="apple-mobile-web-app-title" content="资产分配">
@@ -364,17 +364,15 @@
     @media (min-width: 900px) { .tabbar { display: none; } }
     .tabbar__list { position: relative; display: grid; grid-template-columns: repeat(3, 1fr); height: 100%; padding: 7px; touch-action: none; }
     .tab {
-      position: relative; z-index: 1; display: flex; flex-direction: column; align-items: center; justify-content: center;
-      height: 100%; border-radius: 999px; font-size: 12px; font-weight: 650; color: var(--t2);
-      transition: transform .55s var(--pop);
+      position: relative; z-index: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
+      height: 100%; border-radius: 999px; font-size: 12px; font-weight: 650; color: var(--t1); opacity: .76;
+      transition: opacity .3s var(--ease), transform .55s var(--pop);
     }
-    /* 墨色两层叠着（1.12.0）：底下是灰的（--t2），上面是选中色的（--t1）、平时全透明；选中 / 拖到这一项时上层淡入。
-       以前是 color 的过渡——颜色过渡只能在主线程上一帧帧重画（每次点底栏之后的 300ms 里，每帧重画标签栏 + 整棵树重新分层，
-       cpu×4 下一帧 10ms），透明度的过渡交给合成器。两层是同样的字和图标、叠在同一个位置，淡入路上的每一刻都正好是两种颜色按比例混合，
-       看起来和颜色过渡一模一样 */
-    .tab__ink { display: flex; flex-direction: column; align-items: center; gap: 3px; }
-    .tab__ink--on { position: absolute; inset: 0; color: var(--t1); opacity: 0; transition: opacity .3s var(--ease); }
-    .tab.active .tab__ink--on, .tab.is-over .tab__ink--on { opacity: 1; }
+    /* 墨色深浅靠整颗标签的透明度（1.12.1）：浅 / 深两套主题里 --t1 和 --t2 是同一种墨（RGB 都是 --ink），只差透明度
+       （.70 / .92 ≈ .76，.72 / .94 ≈ .77），所以标签一律用选中色 --t1、平时整颗 .76，选中 / 拖到这一项时 1——透明度过渡在合成器里做，
+       主线程不参与。1.12.0 试过两层墨色叠着淡入：上层铺满 52px 却少了居中，和底下居中那份上下错开 4.8px，成了重影；
+       更早的 color 过渡每帧都要在主线程重画。一颗标签只有一组字和图标，也就没有光晕叠加、描边变粗的事 */
+    .tab.active, .tab.is-over { opacity: 1; }
     .tab:active { transform: scale(.92); }
     .tabbar__list.is-dragging .tab:active { transform: none; }
     /* 清透的导航栏：文字和图标贴身一圈光晕（--halo），下方的内容滚过时依然读得清 */
@@ -1481,9 +1479,9 @@
   <nav class="tabbar glass glass--live" data-lens data-lens-depth="12" aria-label="主导航">
     <div class="tabbar__list">
       <span class="tab__pill js-pill"></span>
-      <button class="tab active" id="navOverview" data-nav="overview" onclick="switchPage('overview')"><span class="tab__ink"><i data-icon="grid" class="icon"></i><span>总览</span></span><span class="tab__ink tab__ink--on" aria-hidden="true"><i data-icon="grid" class="icon"></i><span>总览</span></span></button>
-      <button class="tab" id="navEntry" data-nav="entry" onclick="switchPage('entry')"><span class="tab__ink"><i data-icon="plus" class="icon"></i><span>记账</span></span><span class="tab__ink tab__ink--on" aria-hidden="true"><i data-icon="plus" class="icon"></i><span>记账</span></span></button>
-      <button class="tab" id="navRecords" data-nav="records" onclick="switchPage('records')"><span class="tab__ink"><i data-icon="list" class="icon"></i><span>流水</span></span><span class="tab__ink tab__ink--on" aria-hidden="true"><i data-icon="list" class="icon"></i><span>流水</span></span></button>
+      <button class="tab active" id="navOverview" data-nav="overview" onclick="switchPage('overview')"><i data-icon="grid" class="icon"></i><span>总览</span></button>
+      <button class="tab" id="navEntry" data-nav="entry" onclick="switchPage('entry')"><i data-icon="plus" class="icon"></i><span>记账</span></button>
+      <button class="tab" id="navRecords" data-nav="records" onclick="switchPage('records')"><i data-icon="list" class="icon"></i><span>流水</span></button>
     </div>
   </nav>
 
@@ -6269,14 +6267,36 @@
      1.12.0：底栏轻点切页不再往上叠一颗带 SVG 滤镜的水珠（水珠只在按住 / 拖动时出现，见 makeSlidable）——
      底栏自己就挂着折射滤镜，再叠一层 backdrop-filter 等于每帧两次嵌套回读，是安卓 WebView 上点底栏掉帧的主因 */
   const FLIGHT_SWELL = 0.10, FLIGHT_SWELL_K = 900, FLIGHT_SWELL_C = 30;   // 鼓起那一路自己的弹簧：欠阻尼（ζ 0.5），落定时颤一下
-  function flightTrack(from, velocity, target, g0 = 1, gv0 = 0) {
-    const h = 1 / 240, hop = Math.max(8, Math.abs(target - from) + Math.abs(velocity) * 0.08), vFull = FLIGHT_STRETCH_MAX * FLIGHT_STRETCH_V; let x = from, v = velocity, g = g0, gv = gv0; const pts = [[0, x, v, g]];
+  /* 轨道两头的壁（1.12.1）：一跳两项的过冲有 13px 上下，再叠上落定时 10% 的鼓起（124px 宽的滑块两头各多出 6px），滑块会穿出底栏的外框
+     12px——和底栏的边线交叉，看着像多出一道框。壁不是裁剪（底栏上不能加 overflow，会切平圆角、也影响 backdrop-filter 的取样），
+     而是把轨迹算出来的时候就拦在里头：滑块此刻沿轨道多占的（拉伸 × 鼓起，和 pillFlight 同一个算式）两头各一半，
+     它的外沿最多走到离宿主内壁 FLIGHT_WALL_GAP 的地方；鼓得越大能走得越近，缩回去时壁跟着让开，最后正好落在终点上。
+     碰到壁就贴住（速度每步乘 FLIGHT_WALL_STICK，两三帧内归零——拉伸是看速度的，一下子归零的话拉长的滑块会瞬间缩圆），不再往里反弹：
+     鼓起那一路照旧按"没有壁的话它会在哪"（影子 xf）来判断到没到终点附近——
+     自由飞跃里滑块是冲过终点 13px、慢下来、鼓起来、再荡回来；有了壁滑块停在终点上不动，没有影子的话它离终点一直是 0，
+     鼓起根本不会来。所以落地那一下的微鼓和缩回时的颤都和以前一样，少的只有那 13px 的过冲。
+     只有终点在两头的那一程才碰得到壁（过冲只有跳程的 6%，够不着邻项），邻项之间来回的飞跃一个数都不变。
+     room 由 movePill 量好传进来：lo / hi 是第一项和最后一项在轨道上的位置，padLo / padHi 是它们的外沿到宿主内壁的空
+     （底栏 7px、分段控件 4px 的内边距；为 0 的那一侧没有壁——手机侧栏那一列是裸的，没有框可穿），size 是滑块沿轨道的尺寸 */
+  const FLIGHT_WALL_GAP = 2, FLIGHT_WALL_STICK = 0.7;
+  function flightTrack(from, velocity, target, g0 = 1, gv0 = 0, room = null) {
+    const h = 1 / 240, hop = Math.max(8, Math.abs(target - from) + Math.abs(velocity) * 0.08), vFull = FLIGHT_STRETCH_MAX * FLIGHT_STRETCH_V; let x = from, v = velocity, g = g0, gv = gv0, xf = from, vf = velocity; const pts = [[0, x, v, g]];
+    // 起步时就已经在壁外（上一程的过冲还没收又点了别处）这一程不拦：硬拉回壁上会跳一下
+    const wall = room && room.size > 0 && from >= room.lo - room.padLo && from <= room.hi + room.padHi;
     for (let i = 1; i < 240 * 4; i++) {                                    // 最长 4 秒
       if (Math.abs(x - target) < 0.25 && Math.abs(v) < 6 && Math.abs(g - 1) < 0.002 && Math.abs(gv) < 0.05) break;
       v += (-230 * (x - target) - 20 * v) * h; x += v * h;
+      if (wall) { vf += (-230 * (xf - target) - 20 * vf) * h; xf += vf * h; }
       const slow = 1 - Math.min(1, Math.abs(v) / vFull);                   // 速度项：慢下来才鼓
-      const near = Math.min(1, Math.abs(x - target) / (hop * 0.06));       // 距离项：只在终点附近鼓（过冲的顶点就在这一带），落定后缩回
+      const near = Math.min(1, Math.abs((wall ? xf : x) - target) / (hop * 0.06));   // 距离项：只在终点附近鼓（过冲的顶点就在这一带），落定后缩回
       gv += (-FLIGHT_SWELL_K * (g - 1 - FLIGHT_SWELL * slow * near) - FLIGHT_SWELL_C * gv) * h; g += gv * h;
+      if (wall) {
+        const ext = room.size * (g * (1 + Math.min(FLIGHT_STRETCH_MAX, Math.abs(v) / FLIGHT_STRETCH_V)) - 1) / 2;   // 两头各多占的
+        const hi = room.hi + (room.padHi > 0 ? Math.max(0, room.padHi - FLIGHT_WALL_GAP - ext) : Infinity);
+        const lo = room.padLo > 0 ? Math.min(0, FLIGHT_WALL_GAP + ext - room.padLo) : -Infinity;
+        if (x > hi) { x = hi; if (v > 0) v *= FLIGHT_WALL_STICK; }
+        else if (x < lo) { x = lo; if (v < 0) v *= FLIGHT_WALL_STICK; }
+      }
       pts.push([i / 240, x, v, g]);
     }
     const e = pts[pts.length - 1]; pts[pts.length - 1] = [e[0], target, 0, 1];
@@ -6299,13 +6319,18 @@
     // 上一次 movePill 去的就是这一项、动画句柄还在（飞着或已经落定）：什么都不用做，连尺寸都不量。
     // 点一下底栏，按下时胶囊起飞去手指按的那一项，点击让它变成选中项，接着切页的 syncPills 和 pillWatcher 都会再叫一次——
     // 它们要做的（去选中项）和起飞时是同一件事。量尺寸要读布局：切页刚改完类、改完占位块的高度，这时一读就是一次强制的样式重算 + 排版
-    // （cpu×4 下 5~8ms），一跳之下逼两次。选中只换颜色不换尺寸（样式表 .tab.active / .seg button.active），所以框也不会变
+    // （cpu×4 下 5~8ms），一跳之下逼两次。选中只换透明度不换尺寸（样式表 .tab.active / .seg button.active），所以框也不会变
     if (again && st && st.anim) return;
     // 宿主还藏着时（display:none 的页面、手机上的侧栏）量到的尺寸全是 0，等它显示后再量
     if (!on.offsetWidth) return;
     const vertical = host.dataset.pill === 'y';
     const target = vertical ? on.offsetTop - items[0].offsetTop : on.offsetLeft - items[0].offsetLeft;
     const box = [on.offsetWidth + 'px', on.offsetHeight + 'px', items[0].offsetLeft + 'px', items[0].offsetTop + 'px'];
+    // 轨道两头的壁（见 flightTrack）：量的是布局值（offset* / client*），不受 transform 影响。没有内边距的那一侧 pad 为 0、没有壁
+    const last = items[items.length - 1];
+    const room = vertical
+      ? { lo: 0, hi: last.offsetTop - items[0].offsetTop, size: on.offsetHeight, padLo: items[0].offsetTop, padHi: host.clientHeight - last.offsetTop - last.offsetHeight }
+      : { lo: 0, hi: last.offsetLeft - items[0].offsetLeft, size: on.offsetWidth, padLo: items[0].offsetLeft, padHi: host.clientWidth - last.offsetLeft - last.offsetWidth };
     // 正在飞的这一程终点就是它、滑块的框也没变：什么都不做。以前每次都把动画取消重建：取消要读一遍 currentTime、逼一次样式，
     // 重建等于从头播，还把刚积起来的速度清零。1.12.0 起同目标同尺寸直接跳过，一次点按只有按下时那一条轨迹
     if (st && st.anim && st.target === target && ['width', 'height', 'left', 'top'].every((p, i) => pill.style[p] === box[i])) return;
@@ -6318,7 +6343,7 @@
     if (st.anim) { g0 = st.anim.dims[2] || 1; st.anim.cancel(); st.anim = null; }   // 半路换目标：鼓起从当前值接着走，不弹回原尺寸再鼓
     st.target = target;                                                   // 滑块这一程的终点：水珠落回时按它判断缩不缩（见 dropSettle）
     if (reducedMotion() || pillInstant || (st.x === target && !st.v)) { st.x = target; st.v = 0; paintPill(pill, target, 0, vertical); return; }
-    st.anim = playTrack(pill, flightTrack(st.x, st.v, target, g0), (x, v, g) => pillFlight(x, v, g, vertical), (x, v) => { st._x = x; st._v = v; });
+    st.anim = playTrack(pill, flightTrack(st.x, st.v, target, g0, 0, room), (x, v, g) => pillFlight(x, v, g, vertical), (x, v) => { st._x = x; st._v = v; });
   }
   const syncPills = () => $$('.js-pill').forEach(p => movePill(p.parentElement));
   const resetPills = () => { $$('.js-pill').forEach(p => { pillMotion.delete(p.parentElement); movePill(p.parentElement); }); };
